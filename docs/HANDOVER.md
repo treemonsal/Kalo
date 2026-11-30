@@ -1,0 +1,210 @@
+# Kalo: Übergabe für einen neuen Agent
+
+Stand: 30.11.2026, GitHub `main` bei `2ec2b3d` (Merge von PR #15). Dieses Dokument ersetzt als Einstieg die älteren Übergaben unter `docs/` (siehe Abschnitt 13). Bei Widersprüchen gilt dieses Dokument, danach der Code.
+
+## 1. Produkt in einem Satz
+
+Kalo ist eine Karteikarten-Web-App für KV-Lernende (Schweiz), die mit Wischen, Abfragen und FSRS-Wiederholung auf Prüfungen vorbereitet. Sie läuft als ChatGPT Site und ist zusätzlich ein ChatGPT-Plugin (MCP). Live: https://kartenloop.netteddrive.chatgpt.site/
+
+Nutzer und Auftraggeber: Tim, KV-Lernender. Er schreibt Deutsch mit Schweizer Rechtschreibung (ss statt ß) und will kurze, direkte Antworten und harte, ehrliche Kritik. Er testet auf dem iPhone und veröffentlicht selbst über ChatGPT Sites.
+
+## 2. Zwingend und frei: wie dieses Dokument zu lesen ist
+
+- **Zwingend (Z):** technische Randbedingungen. Ein Bruch führt zu Datenverlust, Sicherheitslücken, kaputter Synchronisation oder einem nicht lauffähigen Deployment. Ändern nur mit Migration und Tests.
+- **Nutzerwunsch (N):** ausdrücklich von Tim verlangt. Ändern nur nach Rückfrage bei ihm.
+- **Frei (F):** frühere Design- oder Umsetzungsentscheidungen von Agents (Claude, ChatGPT/Codex). Darf hinterfragt und ersetzt werden, wenn der Ersatz besser begründet und getestet ist.
+
+## 3. Architektur und Stack
+
+| Schicht | Technik | Kat. |
+|---|---|---|
+| Hosting | ChatGPT Sites, darunter Cloudflare Workers | Z |
+| Framework | Next.js App Router über `vinext` (Vite 8, `@vitejs/plugin-rsc`), React 19, TypeScript 5.9 | Z (durch Sites-Starter vorgegeben) |
+| Datenbank | Cloudflare D1 (SQLite), Binding `DB`, Schema mit Drizzle (`db/schema.ts`, Migration `drizzle/0000_optimal_red_shift.sql`) | Z |
+| Validierung | zod 3 an jeder Schnittstelle | Z |
+| Lernplanung | `ts-fsrs` 6 (FSRS-7, Retention 0.9, Lernschritte 1m/10m) | Z: Bibliothek. F: Parameter |
+| Styles | Eigenes CSS mit Tokens (`light-dark()`), kein Tailwind im UI-Code trotz Abhängigkeit | F |
+| Identität | Header `oai-authenticated-user-id/-email/-full-name`, von Sites gesetzt (`app/chatgpt-auth.ts`, `lib/service.ts` `ownerOf`, `nameOf`) | Z |
+| Push | Web Push mit VAPID (`lib/push.ts`), Cron-Handler `scheduled` in `worker/index.ts` | Z: Technik. Live nicht eingerichtet |
+| Wörterbuch | Wiktionary REST (`lib/explanations.ts`), nur kurze Begriffe | Z: Datenschutzregel |
+
+Architekturprinzipien:
+- **Aktionen sind Befehle (Z).** Der Client schickt Aktionen (`{ action: { type, … } }`), und der Server wendet sie auf den neuesten Stand an (`lib/learning.ts` `apply`, rein und deterministisch). Mehrere Geräte können gleichzeitig lernen. Optimistisches Schreiben läuft über `revision` (Compare-and-swap, drei Versuche).
+- **Lokal zuerst (Z).** Lernaktionen (`answer`, `rate`, `sortCard`, `undoSort`, `star`, `cardPass`) landen zuerst in einem dauerhaften Journal im `localStorage` (`lib/learning-sync.ts` `DurableQueue`, Schlüssel `kalo-outbox:<accountId>`). Sie werden mit `requestId`, `clientId` und `sequence` übertragen, der Server bestätigt sie über `syncClients`. `actionShuffle(requestId)` sorgt für dieselbe Rundenreihenfolge auf Gerät und Server. Kompatibilität mit offenen Tabs beachten.
+- **Zürcher Kalendertag (Z)** für Tagesziel, Serie, Fälligkeit und Prüfung (`dayOf` in `lib/learning.ts`).
+
+## 4. Projektstruktur
+
+```
+app/
+  layout.tsx, page.tsx      Einstieg, lädt Design/Theme aus Cookies
+  globals.css               Tokens, Basis, Shell, Controls, Library, Formulare, Deck, Editor
+  styles/learning.css       Kartenmodus, Lernrunden, Chat, Einstellungen, schmale Screens, Barrierefreiheit
+  styles/screens.css        Tagesschleife, Profil, Statistik, Duell, Beispiele, spätere Ergänzungen
+  classic-design.css        Overrides für das Design «Bisherig» (data-design="classic")
+  api/workspace/route.ts    Haupt-API (GET/POST) → lib/service.ts api()
+  api/explain/route.ts      Wörterbuch für eine Karte → explainApi()
+  mcp/route.ts              ChatGPT-Plugin (JSON-RPC MCP) → mcp()
+  kalo/                     UI, eine Datei pro Ansicht
+    app.tsx                 Wurzelkomponente: Daten, Sync, Ansichten, Dock (~760 Zeilen)
+    navigation.ts           Verlauf/Tabs (Home|Profil), navigate, goBack
+    motion.ts               Federn, Haptik, growFromPress, openDialog, trackInput
+    theme.ts                Hell/Dunkel, Design-Cookie, theme-color inkl. Abdunkeln
+    home-, deck-, card-viewer, flashcard, card-face, study-, editor-, import-, chat-,
+    profile-, profile-editor, stats-, settings-, duel-view …
+    examples-button.tsx     Eine Hilfe pro Karte: eigene Beispiele, Wörterbuch, ChatGPT, Lückentext
+lib/
+  learning.ts               Datenmodell (zod), apply(), FSRS, Fragen, Import, Digests
+  learning-sync.ts          Lokales Journal, Projektion, dauerhafte Aktionen
+  progress.ts               Tagesziel, Serie, Woche, Stufen, Prüfungspensum, nächster Schritt
+  service.ts                API, AccountStore (D1), Profil, Bilder, MCP, explainApi
+  social.ts                 Freunde, Teilen, Duelle, Push-Einstellungen
+  examples.ts               Lösung in Beispielen ausblenden, Lückentext
+  explanations.ts           Wiktionary-Abfrage und -Aufbereitung
+  picture.ts                Profilbilder in eigenen Zeilen
+  push.ts, design.ts, appearance.ts, sample.ts, swipe.ts, viewport-lock.ts, connector*.{ts,mts}
+db/schema.ts, drizzle/      D1-Schema und Migration
+worker/index.ts             Worker-Einstieg: fetch (vinext) und scheduled (Push)
+tests/*.test.ts             Unit- und API-Tests (node:test, In-Memory-SQLite)
+tests/e2e/app.e2e.mjs       Browserprüfungen (Playwright) gegen den Dev-Server
+scripts/                    Sites-Build/Dev-Wrapper, VAPID-Schlüssel, Installation
+docs/                       Übergaben, Pläne, Design-Doku
+```
+
+## 5. Bestehende Funktionen
+
+- **Home:** Tagesziel und Serie, eine Hauptaktion (Weiterlernen, Jetzt wiederholen = gemischt über alle aktiven Sets, nächster Schritt), Prüfungshinweis, Prüfungspensum, Entwürfe von ChatGPT, «Zuletzt» (3 Sets), Speicherwarnung ab 85 %. Erster Start: drei Wege und ein Beispielset.
+- **Set:** Fortschrittslinie (grün = sitzt, orange = «Noch nicht»), Lernmodi (Lernen, Wiederholen, Pauken, Karten), unterbrochene Runden, Lernoptionen (Richtung, Filter, Schreiben), Menü ⋯ (Teilen, Duell, Mit ChatGPT lernen), Prüfungsdatum mit Pensum, Kartenliste mit Sternen.
+- **Kartenmodus:** Vollbilddialog, Wischen mit Federphysik, «Noch nicht» und «Kann ich», Rückgängig, Mischen, Von vorne, gespeicherter Durchgang, Ergebnis-Donut, einmalige Wisch-Demo, Drehung beim Umdrehen.
+- **Lernen, Pauken, Wiederholen:** Multiple Choice, danach Schreiben (eine Karte sitzt erst nach zwei geschriebenen richtigen Antworten), höchstens 4 Runden pro Einheit, Gold-Karten, Combo. Wiederholen mit 4 Stufen und angezeigtem nächstem Abstand. Wischen geht weiter. Nach einer falschen Antwort erscheint ein Beispiel.
+- **Beispiele:** Feld `examples` pro Karte. Vor dem Antworten ist die Lösung durch `___` ersetzt. Wiktionary-Beispiele lassen sich übernehmen, aus Beispielen entstehen Lückentext-Karten, und «In ChatGPT vertiefen» ist eingebaut.
+- **Editor und Import:** Karten, Varianten, Beispiele, Prüfung und Fach. Import aus Tab-, Semikolon- oder CSV-Text. ChatGPT-Auftrag.
+- **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, alle Sets mit Suche, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Design Neu/Bisherig, Farbschema, Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
+- **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
+- **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
+
+## 6. Datenbank und APIs
+
+**D1, eine Tabelle (Z):** `accounts(owner TEXT PK, revision INTEGER, payload TEXT)`.
+- `owner` = Konto-ID. Der ganze Arbeitsstand liegt als JSON in `payload` (Typ `Account` in `lib/service.ts`): `workspace` (Sets, Reviews, Fortschritt, Sitzungen, Statistik), `drafts`, `selections`, `friends` (Altfeld `partner`), `published`, `push`, `profile`, `syncClients`.
+- Geteilte Dinge liegen in derselben Tabelle unter Präfix-Schlüsseln: `share:<token>`, `partner:<token>` (Einladung), `duel:<token>`, `picture:<token>` (Profilbild als JPEG-Daten-URL). Echte Konto-IDs enthalten nie einen Doppelpunkt.
+- Grenze: 1 450 000 Bytes pro Zeile (`ACCOUNT_LIMIT`).
+
+**`/api/workspace`**
+- `GET` ohne Parameter liefert den vollen Stand, Freunde, `pushKey` und `storage`.
+- `?known=<revision>` liefert `unchanged`, wenn sich nichts geändert hat (plus Freunde).
+- `?share=`, `?duel=`, `?notice=` sind Vorschauen.
+- `?picture=<uuid>` liefert das Bild ohne Anmeldung (zufälliges Token, kann unbegrenzt zwischengespeichert werden).
+- `POST {action}`: Lernaktionen aus `lib/learning.ts` (`save`, `delete`, `star`, `addExample`, `addCard`, `start` mit optional `mixed`, `continueLearn`, `resumeSession`, `answer`, `rate`, `sortCard`, `undoSort`, `cardPass`, `setGoal`, `setDeckMeta`, `restore`), dazu `share`, `discard`, `revoke`, `profile` sowie die sozialen Aktionen aus `lib/social.ts`.
+- Antworten auf Lernaktionen enthalten keine Freunde (Absicht, siehe Leistung).
+- Schreibende Anfragen nur von der eigenen Seite (`Sec-Fetch-Site`, Z).
+
+**`/api/explain` POST `{deckId, cardId}`:** Wörterbuch für eine eigene Karte.
+
+**`/mcp`:** JSON-RPC, Protokoll `2026-07-28`. Die Werkzeugnamen sind ein Vertrag mit dem Plugin (Z).
+
+Sicherungsformat `kalo` (früher `kartenloop`) muss lesbar bleiben (Z).
+
+## 7. Abhängigkeiten
+
+Exakte Versionen in `package.json`. Kritisch:
+- `vinext` 1.0.0-beta.5 (Beta, an Sites gebunden)
+- `@cloudflare/vite-plugin`, `wrangler` 4.92
+- `ts-fsrs` 6, `zod` 3
+- `playwright` 1.63.0 (exakt, passt zum vorinstallierten Chromium in Claude-Umgebungen)
+
+Node ≥ 22.13, CI nutzt Node 24.
+
+## 8. Wichtige Entscheidungen und Hintergründe
+
+| Entscheidung | Grund | Kat. |
+|---|---|---|
+| GitHub `treemonsal/Kalo` ist die einzige Quelle, GitLab wird nicht mehr gepflegt | Wunsch von Tim (26.11.) | N |
+| Sprache der UI Deutsch, Schweizer Rechtschreibung, wenige Wörter, keine Emojis | Wunsch von Tim | N |
+| Orange (`--again-ink`, `--mark`) für «Noch nicht», Fälligkeit und Dringlichkeit, Grün für «Kann ich», Rot nur für falsche Antworten | Orange war von Tim bewusst gewählt («sense of urgency») | N |
+| Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
+| Dunkel als Standard, Design «Neu» (Graphit/Braun) mit Wahl «Bisherig» | Wunsch von Tim | N |
+| Animationen 20 % ruhiger, nichts soll gestresst wirken. Ansichten und Dialoge wachsen aus dem Druckpunkt | Wunsch von Tim | N (Werte F) |
+| Fortschrittslinie ohne Leuchten, Zahl mittig im Ring, kein blauer Fokusring nach Tippen | Rückmeldung von Tim vom iPhone | N |
+| Lernen: Multiple Choice zählt nicht als «sitzt», Schreiben schon. Max. 4 Runden | Lernwirksamkeit | F |
+| «Kann ich» im Kartenmodus = FSRS-Stufe 2 («Schwer») | Selbsteinschätzung zählt weniger als eine Antwort | F |
+| «Jetzt wiederholen» mischt alle aktiven Sets derselben Richtung | Abwechselndes Üben wie in der Prüfung | F |
+| Die Karte darunter bleibt leer, bis die obere weggewischt wird. Lösung in Beispielen ausgeblendet | Kein Vorab-Verraten | F |
+| Profilbild in eigener Zeile mit Token-URL | Antworten bleiben klein | F (Grenze Z) |
+| Lernantworten ohne Freunde, Freunde parallel lesen | Bei 50 Freunden 50 Abfragen pro Wischen | F |
+| Kein Schriftzug in der Lernzeile | Rückmeldung von Tim, die Leiste war «nicht gut gelöst» | N |
+| Wiktionary statt bezahlter KI für Erklärungen | Keine Kosten, keine fremde Datenweitergabe ausser kurzen Begriffen | Z (Datenschutz), Anbieter F |
+
+## 9. Bekannte Probleme und technische Schulden
+
+1. **Ein JSON-Block pro Konto.** Jede Aktion liest und schreibt das ganze Konto. Die Grenze liegt bei 1,45 MB. Beispiele (bis 6000 Zeichen pro Karte) können die Grenze erreichen. Langfristig: Sets als eigene Zeilen (Migration nötig).
+2. **Push-Erinnerungen** sind gebaut, live aber nicht eingerichtet (VAPID-Secrets und Cron `*/15 * * * *` in Sites fehlen).
+3. **Nie auf echtem iPhone systematisch geprüft:** Haptik (Trick mit verstecktem Switch), Abdunkeln der Statusleiste über `theme-color`, Gesten, Silbentrennung.
+4. **Deploy ist manuell:** Merge auf GitHub ≠ Live. Das Quellrepo von Sites ist getrennt, Tim stösst Updates an.
+5. **Mehrere Agents arbeiten parallel** (Claude und ChatGPT/Codex pushen auf `main`). Vor jeder Arbeit `git fetch origin main` und darauf aufbauen.
+6. **README ist veraltet**: Er nennt GitLab als Quelle, den Sicherungs-Branch und «Erklären» als eigenes Fenster. Dieses Dokument gilt.
+7. **Altlasten:**
+   - Remote-Branch `sync/gitlab-main-20261126` und alte `codex/*`- und `claude/*`-Branches existieren noch (das Löschen wurde von der Umgebung blockiert).
+   - Feld `partner` (Alt) neben `friends`.
+   - `undefined/`-Ordner (Testartefakt, ignoriert).
+8. **Wörterbuch:** nur englisches Wiktionary, Sprache per Heuristik, Bedeutungswahl heuristisch.
+9. **Grosse Dateien:** `app/kalo/app.tsx` mit rund 760 Zeilen. CSS auf drei Dateien verteilt, Reihenfolge wichtig.
+10. **E2E** braucht den Dev-Server mit Mock-Anmeldung und setzt das Testkonto per `restore` zurück.
+11. Eine vollständige ChatGPT-Plugin-Sitzung ist nie Ende-zu-Ende geprüft.
+
+## 10. Lokale Entwicklung und Tests
+
+```sh
+npm ci
+npm run build
+npx --no-install wrangler d1 execute DB --file drizzle/0000_optimal_red_shift.sql --config dist/server/wrangler.json --local --persist-to .wrangler/state   # einmal pro neuer DB
+npm run dev                 # http://127.0.0.1:5173, Mock-Anmeldung seedy@sites.test
+npm run lint && npm run typecheck && npm test && npm run build
+npm run e2e                 # braucht laufenden Dev-Server
+```
+
+- Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
+- Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
+- Unit-Tests: 103 grün (Stand dieses Dokuments). Browserprüfungen: 9 Szenarien in `tests/e2e/app.e2e.mjs`.
+
+## 11. Git, CI und Deploy
+
+- Quelle: GitHub `treemonsal/Kalo`, Branch `main`.
+- Arbeit auf eigenem Branch, Pull Request, Squash-Merge. Push und Merge nur, wenn Tim es verlangt.
+- CI `.github/workflows/checks.yml`: `npm ci`, lint, test, typecheck, build, Playwright Chromium, Migration der lokalen D1, Dev-Server, `npm run e2e`. Ein Merge erst bei grüner CI.
+- In Claude-Cloud-Sitzungen ist der GitHub-MCP abgeschaltet. Für PRs und CI `gh api` (REST) verwenden, Git-Push über die konfigurierte Remote. Commit-Nachrichten auf Deutsch, mit Co-Author-Zeile laut Sitzungsvorgabe.
+- Deploy: ChatGPT Sites (manuell durch Tim). GitLab `hahntim518/kalo` und die `.gitlab-ci.yml` sind Altlasten.
+
+## 12. Werkzeuge für Agents (Stand dieser Sitzung, kann variieren)
+
+- **Skills:**
+  - `anthropic-skills:harte-review`: harte Code-Review
+  - `anthropic-skills:design`: Bauen, Unslop, Review, Motion, Mobile
+  - `code-review`, `security-review`, `simplify`, `run`, `init`
+  - `artifact-design` und `artifact-capabilities` für Artifacts
+  - Lern-Skills (`studypath:*`, `study-desk:*`)
+  - Der Skill `learning-framework:*` war nicht verfügbar.
+- **MCP-Server:** `claude-code-remote` (Sessions, Umgebung, PR-Abos), Figma, Notion, Whimsical, Google Drive/Docs/Sheets/Slides/Calendar/Gmail, Todoist, Hugging Face, browser-use, Claude Docs. Mobbin muss angemeldet werden. GitHub-MCP abgeschaltet, stattdessen `gh api`.
+- **Umgebung:** Playwright/Chromium vorinstalliert (`require('playwright')`, kein `playwright install`). Ausgehender Verkehr über einen Proxy. Wiktionary ist erreichbar.
+
+## 13. Offene und nicht abgeschlossene Punkte
+
+- **Quizlet-Ideen (vorgeschlagen, nicht begonnen, Tim hat die Rückfrage abgebrochen):**
+  - blätterbare Karte direkt auf der Set-Seite
+  - Zähler «Noch nicht» und «Kann ich» links und rechts im Kartenmodus
+  - Kartenliste nach Stand gruppiert
+  - Aussprache per Browser-Stimme
+  - sparsame kurze Ermutigungen
+  - Spielmodus «Zuordnen» auf Zeit
+
+  Vor dem Bau bei Tim nachfragen.
+- Push live einrichten, iPhone-Prüfung, ob die zuletzt gemergten Stände in Sites veröffentlicht sind (bei Tim erfragen).
+- README auf diesen Stand bringen, alte Branches aufräumen (Rechte nötig).
+
+Ältere Dokumente (Historie, teils überholt):
+- [Design und Verhalten](site-design-choice.md): laufend ergänzte Liste der Verhaltensentscheidungen, gültig.
+- [GitHub-Übergabe 26.11.](2026-11-26-github-handoff.md)
+- [Release-Review 26.11.](2026-11-26-release-review.md)
+- [Sites-Übergabe 18.11.](2026-11-18-sites-handoff.md)
+- [Anforderungsprüfung 13.11.](2026-11-13-requirements-audit.md)
+- [Pläne](plans/)
