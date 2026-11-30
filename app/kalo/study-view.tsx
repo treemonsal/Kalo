@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { MAX_LEARN_ROUNDS, dayOf, matches, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
-import { dayStats, goalOf, nextStep, type Step } from "../../lib/progress";
+import { LEARN_UNIT, MAX_LEARN_ROUNDS, matches, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
+import { nextStep, type Step } from "../../lib/progress";
 import { GoalBanner, NextStepActions } from "./progress-ui";
 import { play } from "./sound";
 import { Icon, Key } from "./icons";
@@ -187,8 +187,16 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     <section className="panel milestone" key={current}>
       <Celebration />
       <h2>Runde {session.round - 1} geschafft</h2>
-      <p>{roundCorrect} von {session.initial.length} richtig{mastered.length ? ", " + mastered.length + " davon sitzen schon sicher" : ""}.
-        {" "}{session.queue.length === 1 ? "Eine Karte kommt" : session.queue.length + " Karten kommen"} in Runde {session.round} nochmals{q?.kind === "write" ? ". Jetzt schreibst du die Antworten selbst." : "."}</p>
+      <p className="milestone-score"><strong>{roundCorrect}</strong> von {session.initial.length} richtig{mastered.length ? " · " + mastered.length + " sitzen" : ""}</p>
+      {/* Why the cards come back: recognising is the first step, writing the answer makes it stick. */}
+      <p>{q?.kind === "write"
+        ? (roundCorrect === session.initial.length ? "Alle erkannt. " : "") + "Jetzt schreibst du die Antworten selbst. Erst dann sitzt eine Karte."
+        : (session.queue.length === 1 ? "Eine Karte kommt" : session.queue.length + " Karten kommen") + " in Runde " + session.round + " nochmals."}</p>
+      {/* The cards of this unit with their state: seeing them listed is the progress, not a number. */}
+      <ul className="round-cards">{session.initial.map(id => {
+        const strength = level(session.tally[id]);
+        return <li key={id} data-level={strength}><Icon kind={strength === 3 ? "sparkle" : strength > 0 ? "check" : "repeat"} size="s" filled={strength === 3} /><span>{front(id)}</span></li>;
+      })}</ul>
       <div className="action-bar">
         <span />
         <button className="button primary" autoFocus onClick={() => setOpenedRound(current)}>
@@ -263,8 +271,8 @@ function NextButton({ disabled, auto, onClick }: { disabled?: boolean; auto?: bo
 }
 
 /** The verdict in words and colour, next to «Weiter». */
-function Verdict({ correct, mastered, gold, seed }: { correct: boolean; mastered?: boolean; gold?: boolean; seed: string }) {
-  const text = correct ? (mastered ? "Gelernt" : gold ? "Doppelt gezählt" : pick(praise, seed)) : pick(nudge, seed);
+function Verdict({ correct, mastered, gold, skipped, seed }: { correct: boolean; mastered?: boolean; gold?: boolean; skipped?: boolean; seed: string }) {
+  const text = correct ? (mastered ? "Gelernt" : gold ? "Doppelt gezählt" : pick(praise, seed)) : skipped ? "Merk dir diese" : pick(nudge, seed);
   return <span className={"verdict " + (correct ? "rating-known" : "rating-wrong")} role="status">
     <Icon kind={correct ? (mastered ? "sparkle" : "check") : "close"} filled={mastered} />{text}</span>;
 }
@@ -294,9 +302,10 @@ function Choices({ q, shown, busy, onPick, onNext }: { q: Question; shown: Resul
         <span data-size={textSize(option)}>{option}</span>
       </button>;
     })}{shown && !shown.correct && <ExampleHint examples={q.card.examples} answer={q.answer} />}</div>}
-    actions={shown ? <><Verdict correct={shown.correct} mastered={shown.mastered} gold={q.gold} seed={shown.from} /><NextButton auto={shown.correct} disabled={shown.to === null} onClick={onNext} /></>
+    actions={shown ? <><Verdict correct={shown.correct} mastered={shown.mastered} gold={q.gold} skipped={!shown.submitted} seed={shown.from} /><NextButton auto={shown.correct} disabled={shown.to === null} onClick={onNext} /></>
       // An empty row of the same height keeps the answers still when the verdict appears.
-      : <><span /><span className="next-placeholder" /></>} />;
+      // Guessing teaches nothing: «Weiss ich nicht» shows the answer and brings the card back later.
+      : <><button type="button" className="text-button dont-know" disabled={busy} onClick={() => onPick("")}>Weiss ich nicht</button><span className="next-placeholder" /></>} />;
 }
 
 type AnswerProps = {
@@ -384,8 +393,8 @@ function AnswerArea({ q, busy, direction, storageKey, submit: saveAnswer, rate: 
 
   if (q.kind === "write") return <Frame
     zone={<>
-      <div className="answer-box" data-result="incorrect"><span className="answer-label"><Icon kind="close" /><span className="sr-only">Deine Antwort</span></span><p data-size={textSize(answer)}>{answer.trim() || "Keine Antwort"}</p></div>
-      <div className="answer-box" data-result="correct"><span className="answer-label"><Icon kind="check" /><span className="sr-only">Musterantwort</span></span><p data-size={textSize(q.answer)}>{q.answer}</p>
+      <div className="answer-box" data-result="incorrect"><span className="answer-label"><Icon kind="close" />Deine Antwort</span><p data-size={textSize(answer)}>{answer.trim() || "Keine Antwort"}</p></div>
+      <div className="answer-box" data-result="correct"><span className="answer-label"><Icon kind="check" />Richtig wäre</span><p data-size={textSize(q.answer)}>{q.answer}</p>
         <ExampleHint examples={q.card.examples} answer={q.answer} /></div>
     </>}
     actions={<>{answer.trim() ? <button className="button" disabled={busy} onClick={() => void submit(answer, true, false)}>Sinngemäss richtig</button> : <span />}
@@ -412,8 +421,7 @@ type FinishProps = {
 
 function Finish({ session, workspace, busy, mastered, open, front, now, onBack, onStart, onContinue, onStep, onHome }: FinishProps) {
   const step = nextStep(workspace, now, session.deckId);
-  const goalReached = dayStats(workspace, dayOf(now)).points >= goalOf(workspace);
-  const next = <NextStepActions step={step} goalReached={goalReached} onStep={onStep} onDone={onHome} />;
+  const next = <NextStepActions step={step} deckId={session.deckId} onStep={onStep} onDone={onHome} />;
   const deck = workspace.decks.find(item => item.id === session.deckId);
   const recent = workspace.mistakes[session.deckId + ":" + session.direction] ?? [];
   const selection = deck?.cards.filter(card => session.filter === "all" || (session.filter === "starred" ? card.starred : recent.includes(card.id))) ?? [];
@@ -437,10 +445,12 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
     </div>
     <GoalBanner workspace={workspace} now={now} />
     <div className="actions">
-      {open.length > 0 ? <button className="button primary" autoFocus disabled={busy} onClick={onContinue}><Icon kind="repeat" /> Offene Karten üben</button>
-        : otherOpen > 0 && !goalReached ? <button className="button primary" autoFocus disabled={busy} onClick={() => onStart("learn")}>Nächste Einheit <Icon kind="forward" /></button>
+      {open.length > 0 ? <button className="button primary" autoFocus={finePointer()} disabled={busy} onClick={onContinue}><Icon kind="repeat" /> Offene Karten üben</button>
+        : otherOpen > 0 ? <><button className="button primary next-step" autoFocus={finePointer()} disabled={busy} onClick={() => onStart("learn")}>
+            <span>{otherOpen <= LEARN_UNIT ? (otherOpen === 1 ? "Letzte Karte lernen" : "Letzte " + otherOpen + " Karten") : "Nächste " + LEARN_UNIT + " Karten"}</span><Icon kind="forward" /></button>
+          <button className="button" onClick={onHome}>Fertig für heute</button></>
         : next}
-      <button className="button" onClick={onBack}>Zum Set</button>
+      <button className="text-button" onClick={onBack}>Zum Set</button>
     </div>
   </section>;
 
@@ -452,7 +462,7 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
     <GoalBanner workspace={workspace} now={now} />
     <div className="actions">
       {session.mistakes.length > 0 ? <button className="button primary" autoFocus disabled={busy} onClick={() => onStart("cram", "mistakes")}><Icon kind="bolt" /> Fehler pauken</button> : next}
-      <button className="button" onClick={onBack}>Zum Set</button>
+      <button className="text-button" onClick={onBack}>Zum Set</button>
     </div>
   </section>;
 
@@ -462,6 +472,6 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
     <p>{session.initial.length ? plural(session.initial.length, "Karte", "Karten") + " wiederholt." : "Für diese Auswahl ist gerade nichts zu wiederholen."}
       {nextDue ? " Die nächste kommt am " + dateFormat.format(nextDue) + "." : ""}</p>
     <GoalBanner workspace={workspace} now={now} />
-    <div className="actions">{next}<button className="button" onClick={onBack}>Zum Set</button></div>
+    <div className="actions">{next}<button className="text-button" onClick={onBack}>Zum Set</button></div>
   </section>;
 }

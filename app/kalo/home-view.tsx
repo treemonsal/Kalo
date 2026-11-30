@@ -3,7 +3,7 @@
 import type { Deck, Direction, Workspace } from "../../lib/learning";
 import { examIn, examPace, openCards, recentDecks, type Step } from "../../lib/progress";
 import { DeckTile } from "./deck-tile";
-import { DailyHero } from "./progress-ui";
+import { DailyHero, stepAction } from "./progress-ui";
 import { EmptyState } from "./feedback";
 import { Icon } from "./icons";
 import { dateFormat, plural, type Draft } from "./types";
@@ -30,7 +30,7 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
     ? { label: "Weiterlernen", title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, progress: recent?.mode !== "Karten" ? recent?.progress : undefined, open: () => onStep(step) }
     : recent ? { label: "Weiterlernen · " + recent.mode, title: recent.title, detail: recent.detail, progress: recent.progress, open: recent.onOpen }
       : step.kind === "review" && dueSets[0] ? { label: "Jetzt wiederholen", title: dueSets[0].deck.title, detail: plural(dueCount, "fällige Karte", "fällige Karten"), open: () => onReview(dueSets[0]) }
-        : step.kind !== "done" ? { label: "Als Nächstes", title: step.label, detail: step.detail, open: () => onStep(step) } : null;
+        : step.kind !== "done" ? { label: stepAction(step), title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, open: () => onStep(step) } : null;
 
   return <>
     <header className="page-head"><h1>Was lernst du heute?</h1></header>

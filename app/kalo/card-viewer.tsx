@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openDialog } from "./motion";
 import { lockViewport } from "../../lib/viewport-lock";
-import { dayOf, shuffle, type Deck, type Direction, type Workspace } from "../../lib/learning";
-import { dayStats, goalOf, nextStep, type Step } from "../../lib/progress";
+import { shuffle, type Deck, type Direction, type Workspace } from "../../lib/learning";
+import { nextStep, type Step } from "../../lib/progress";
 import { GoalBanner, NextStepActions, ResultDonut } from "./progress-ui";
 import { play } from "./sound";
 import { ErrorBanner, type Confirm, type Problem } from "./feedback";
@@ -217,7 +217,7 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
       <GoalBanner workspace={workspace} now={now} />
       <div className="actions">
         {later.length > 0 ? <button className="button primary" autoFocus onClick={() => restart(later)}><Icon kind="repeat" /> {later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>
-          : <NextStepActions step={nextStep(workspace, now, deck.id)} goalReached={dayStats(workspace, dayOf(now)).points >= goalOf(workspace)} onStep={onStep} onDone={onHome} />}
+          : <NextStepActions step={nextStep(workspace, now, deck.id)} deckId={deck.id} onStep={onStep} onDone={onHome} />}
         <button className="button" onClick={onHome}>Zu Home</button>
         <button className="button" onClick={() => restart(visible)}><Icon kind="shuffle" /> Neu mischen</button>
         {undoButton}

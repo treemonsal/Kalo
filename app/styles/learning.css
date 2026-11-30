@@ -299,3 +299,30 @@
 @media (max-height: 600px) { .sort-counts { margin-bottom: var(--space-1); } }
 .card-face-header .speak-button { margin-left: auto; width: 40px; height: 40px; color: var(--muted); background: none; }
 .card-face-header .speak-button + .examples-button { margin-left: 0; }
+.dont-know { color: var(--muted); font-size: var(--fs-callout); }
+.milestone-score { color: var(--muted); font-variant-numeric: tabular-nums; }
+.milestone-score strong { color: var(--known-ink); font-size: var(--fs-title); }
+/* Phones: round breaks and results fill the screen with their main action at the bottom edge, like the questions. */
+@media (max-width: 540px) {
+  .shell[data-view="study"] .main:has(> .milestone) { display: flex; flex-direction: column; min-height: 100dvh; }
+  .shell[data-view="study"] .main > .milestone { flex: 1; display: flex; flex-direction: column; align-items: stretch; }
+  .milestone > :is(.celebration, .finish-mark) { align-self: flex-start; }
+  .milestone > :is(.action-bar, .actions):last-child { margin-top: auto; padding-top: var(--space-5); }
+  .milestone > .action-bar .button.primary { flex: 1; }
+  .milestone > .actions:last-child { display: grid; width: 100%; gap: var(--space-2); }
+  .milestone > .actions .button { width: 100%; min-height: 52px; }
+}
+.round-cards { display: grid; gap: 2px; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.round-cards li { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; font-size: var(--fs-callout); animation: answer-in var(--t-base) var(--ease-settle) both; }
+.round-cards li:nth-child(2) { animation-delay: calc(30ms * var(--motion-scale)); } .round-cards li:nth-child(3) { animation-delay: calc(60ms * var(--motion-scale)); }
+.round-cards li:nth-child(4) { animation-delay: calc(90ms * var(--motion-scale)); } .round-cards li:nth-child(n+5) { animation-delay: calc(120ms * var(--motion-scale)); }
+.round-cards span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.round-cards [data-level="0"] { color: var(--again-ink); }
+.round-cards :is([data-level="1"], [data-level="2"]) .icon-svg { color: var(--known-ink); opacity: .7; }
+.round-cards [data-level="3"] .icon-svg { color: var(--known-ink); }
+@media (max-width: 540px) { .milestone > .action-bar > span:empty { display: none; } }
+.next-step { justify-content: space-between; text-align: left; }
+.next-step > span { display: grid; gap: 1px; }
+.next-step small { font-size: var(--fs-caption); font-weight: 500; opacity: .72; }
+.goal-line.done { flex-wrap: wrap; column-gap: var(--space-3); }
+.goal-streak { display: inline-flex; align-items: center; gap: 4px; color: var(--mark); font-weight: 600; }

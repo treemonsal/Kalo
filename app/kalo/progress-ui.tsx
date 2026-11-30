@@ -5,6 +5,7 @@ import { dayOf, type Workspace } from "../../lib/learning";
 import { dayStats, goalOf, levels, streak, type Step } from "../../lib/progress";
 import type { PartnerSummary } from "../../lib/social";
 import { Icon } from "./icons";
+import { finePointer } from "./motion";
 
 
 /** A ring that fills with today's cards. Gold cards count twice. */
@@ -57,12 +58,27 @@ export function NextStepCard({ step, onStep }: { step: Step; onStep: (step: Step
 }
 
 /** Finish screens never end in a dead end: the next useful step, or a clear end once the goal is reached. */
-export function NextStepActions({ step, goalReached, onStep, onDone }: { step: Step; goalReached: boolean; onStep: (step: Step) => void; onDone: () => void }) {
-  if (step.kind === "done") return <button className="button primary" autoFocus onClick={onDone}>Fertig für heute</button>;
-  return goalReached
-    ? <><button className="button primary" autoFocus onClick={onDone}><Icon kind="check" /> Fertig für heute</button>
-      <button className="button" onClick={() => onStep(step)}>Noch eine Runde: {step.label}</button></>
-    : <button className="button primary" autoFocus onClick={() => onStep(step)}>{step.label} <Icon kind="forward" /></button>;
+/** The next step in a few words: what and how much, so one more round feels small and concrete. */
+export function stepAction(step: Step) {
+  if (step.kind === "learn") return step.count === 1 ? "Nächste Karte lernen" : "Nächste " + step.count + " Karten";
+  if (step.kind === "review") return step.count + " fällige wiederholen";
+  if (step.kind === "cram") return step.count + " wacklige pauken";
+  if (step.kind === "resume") return "Runde fortsetzen";
+  return step.label;
+}
+
+/**
+ * After a round: one more small step is the main offer, stopping is always right beside it.
+ * Both are plain choices with no pressure; reaching the daily goal is celebrated separately above.
+ */
+export function NextStepActions({ step, onStep, onDone, deckId }: { step: Step; goalReached?: boolean; onStep: (step: Step) => void; onDone: () => void; deckId?: string }) {
+  if (step.kind === "done") return <button className="button primary" autoFocus={finePointer()} onClick={onDone}><Icon kind="check" /> Fertig für heute</button>;
+  const elsewhere = deckId && step.deckId !== deckId;
+  return <>
+    <button className="button primary next-step" autoFocus={finePointer()} onClick={() => onStep(step)}>
+      <span>{stepAction(step)}{elsewhere && <small>{step.label}</small>}</span><Icon kind="forward" /></button>
+    <button className="button" onClick={onDone}>Fertig für heute</button>
+  </>;
 }
 
 export function GoalBanner({ workspace, now }: { workspace: Workspace; now: number }) {
@@ -70,7 +86,8 @@ export function GoalBanner({ workspace, now }: { workspace: Workspace; now: numb
   const today = dayStats(workspace, dayOf(now));
   if (today.points < goal) return <p className="goal-line" aria-label={goal - today.points + " Punkte bis zum Tagesziel"}><GoalRing points={today.points} goal={goal} size={36} /><span>Noch {goal - today.points} bis zum Tagesziel</span></p>;
   const current = streak(workspace, now);
-  return <p className="goal-line done" aria-label={"Tagesziel erreicht, " + current.days + " Tage Serie"}><GoalRing points={today.points} goal={goal} size={36} /><Icon kind="flame" filled />{current.days}</p>;
+  return <p className="goal-line done"><GoalRing points={today.points} goal={goal} size={36} /><span>Tagesziel erreicht</span>
+    <span className="goal-streak"><Icon kind="flame" filled />{current.days} {current.days === 1 ? "Tag" : "Tage"} in Folge</span></p>;
 }
 
 /** Own picture, or the first letter of the name without one. */
