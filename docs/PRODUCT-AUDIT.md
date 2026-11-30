@@ -10,8 +10,8 @@ Single Source of Truth für die UX-Runde ab 30.11.2026, Branch `claude/product-u
 | Kalo selbst benutzt (lokal, Testkonto) | erledigt 30.11. |
 | Umsetzung | Commits `8a1179f`, `3cb73d3` und folgende |
 | Unabhängige Review | erledigt 30.11., Ergebnisse unten |
-| Screenshots für Tim | offen |
-| GitHub | nichts gepusht, wartet auf Freigabe |
+| Screenshots für Tim | 41 Bilder und 1 Video von `211cbf3`, Revisionsseite als Artifact, lokal unter `07 Claude/03_Codex/Kalo_Revision_2026-11-30` |
+| GitHub | nichts gepusht, wartet auf Tims ausdrückliche Freigabe |
 
 ## Beobachtet bei Quizlet (nicht angenommen)
 
