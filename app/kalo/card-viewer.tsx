@@ -205,6 +205,11 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
       <span>{sorted ? visible.length : position + 1} von {visible.length}</span>
     </div>
     <span className="sr-only" role="status">{announce}</span>
+    {/* Left and right like the swipe: what goes left is counted on the left. The number bumps on every rating. */}
+    {!sorted && card && <div className="sort-counts">
+      <span className="sort-count again" key={"a" + later.length} data-bump={later.length > 0 || undefined} aria-label={later.length + " noch nicht"}><b>{later.length}</b></span>
+      <span className="sort-count known" key={"k" + known} data-bump={known > 0 || undefined} aria-label={known + " kann ich"}><b>{known}</b></span>
+    </div>}
 
     {sorted || !card ? <section className="panel finish">
       <h2>{later.length ? "Set durchgesehen" : "Alles gewusst"}</h2>

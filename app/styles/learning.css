@@ -253,3 +253,49 @@
 /* Study screens share one column, so header, progress and question line up on wide screens. */
 .shell[data-view="study"] .main > * { width: min(100%, 720px); margin-inline: auto; }
 
+
+/* Answer feedback (30.11.2026): readable at a glance, like Quizlet. Colour, edge, icon and a few words together. */
+.answer[data-result="correct"], .answer[data-result="missed"] { border-color: var(--known-ink); background: var(--known-bg); box-shadow: inset 0 0 0 1px var(--known-ink); }
+.answer[data-result="missed"] { border-style: dashed; box-shadow: none; background: transparent; animation: none; }
+.answer[data-result="incorrect"] { border-color: var(--wrong-ink); background: var(--wrong-bg); box-shadow: inset 0 0 0 1px var(--wrong-ink); animation: nudge calc(320ms * var(--motion-scale)) var(--ease-settle); }
+.answer[data-result="missed"] .answer-mark { color: var(--known-ink); }
+.answer[data-result="faded"] { opacity: .38; }
+@keyframes nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
+.verdict { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; font-size: var(--fs-headline); animation: verdict-in var(--t-base) var(--ease-spring) both; }
+.verdict .icon-svg { width: 20px; height: 20px; }
+.rating-wrong { color: var(--wrong-ink); }
+@keyframes verdict-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
+/* «Weiter»: a real labelled button. After a correct answer it fills while the short pause runs. */
+.next-button { position: relative; overflow: hidden; min-width: 132px; min-height: 52px; isolation: isolate; }
+.next-button[data-auto]::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--on-primary) 16%, transparent);
+  transform-origin: left; animation: auto-fill var(--auto-ms, 1100ms) linear both;
+}
+@keyframes auto-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* On phones the decision sits where the thumb is: the action row sticks to the bottom edge while a long list scrolls. */
+@media (max-width: 540px) {
+  .question { padding-bottom: var(--space-4); }
+  .question .action-bar:has(button) { position: sticky; bottom: max(var(--space-3), env(safe-area-inset-bottom)); z-index: 2; margin-inline: calc(-1 * var(--space-2)); padding: var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .question .action-bar { min-height: 68px; }
+  .question .next-button { flex: 1; max-width: 60%; }
+}
+@media (prefers-reduced-motion: reduce) { .next-button[data-auto]::after { animation: none; } }
+/* Phones: the question stays on top, the answers sit at the bottom where the thumb rests (like a native quiz app). */
+@media (max-width: 540px) {
+  .shell[data-view="study"] .main:has(> .question) { display: flex; flex-direction: column; min-height: 100dvh; }
+  .shell[data-view="study"] .main > .question { flex: 1; display: flex; flex-direction: column; }
+  .question > .answer-zone { margin-top: auto; min-height: 0; }
+  .answer[data-result="missed"] { border-width: 2px; padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px); }
+}
+
+/* Card mode counters: orange left, green right, mirroring the swipe direction. */
+.sort-counts { display: flex; justify-content: space-between; align-items: center; margin: calc(-1 * var(--space-2)) 0 var(--space-3); font-size: var(--fs-footnote); font-weight: 600; }
+.sort-count { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sort-count b { display: inline-grid; place-items: center; min-width: 34px; height: 26px; padding: 0 8px; border: 1.5px solid currentColor; border-radius: var(--radius-pill); font-variant-numeric: tabular-nums; }
+.sort-count.again { --c: var(--again-ink); color: var(--c); }
+.sort-count.known { --c: var(--known-ink); color: var(--c); }
+.sort-count[data-bump] b { animation: count-bump calc(420ms * var(--motion-scale)) var(--ease-spring); }
+@keyframes count-bump { 0% { transform: scale(1); } 35% { transform: scale(1.22); background: var(--c); color: var(--page); } 100% { transform: scale(1); } }
+@media (max-height: 600px) { .sort-counts { margin-bottom: var(--space-1); } }
+.card-face-header .speak-button { margin-left: auto; width: 40px; height: 40px; color: var(--muted); background: none; }
+.card-face-header .speak-button + .examples-button { margin-left: 0; }

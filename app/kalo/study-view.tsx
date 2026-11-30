@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { MAX_LEARN_ROUNDS, dayOf, matches, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { dayStats, goalOf, nextStep, type Step } from "../../lib/progress";
 import { GoalBanner, NextStepActions } from "./progress-ui";
@@ -21,6 +21,16 @@ type Result = { q: Question; submitted: string; correct: boolean; from: string; 
 const modeTitle = { learn: "Lernen", cram: "Pauken", review: "Wiederholen" };
 // One vocabulary everywhere: «Noch nicht» (orange) and «Kann ich» (green); the review adds two steps in between.
 const grades = ["Noch nicht", "Schwer", "Gut", "Einfach"] as const;
+/** Short, varied, human: one is picked per question, so it does not flicker while the result is shown. */
+const praise = ["Richtig", "Genau", "Stimmt", "Sitzt", "Sauber", "Perfekt"] as const;
+const nudge = ["Noch nicht ganz", "Nicht ganz", "Knapp daneben"] as const;
+/** Pause before a correct answer moves on by itself: long enough to see it, short enough to keep the flow. */
+export const AUTO_ADVANCE_MS = 1100;
+function pick<T>(list: readonly T[], seed: string) {
+  let hash = 0;
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  return list[Math.abs(hash) % list.length];
+}
 const normal = (text: string) => text.normalize("NFC").toLocaleLowerCase("de-CH").trim().replace(/\s+/g, " ");
 
 export function positionOf(session: Session | null | undefined) {
@@ -147,6 +157,16 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     return true;
   });
 
+  // A correct answer moves on by itself once it is saved; only mistakes wait for «Weiter», because that is where learning happens.
+  const autoKey = shown?.correct && shown.to ? shown.from : "";
+  useEffect(() => {
+    if (!autoKey) return;
+    const timer = window.setTimeout(() => advance(), shown?.mastered ? AUTO_ADVANCE_MS + 500 : AUTO_ADVANCE_MS);
+    return () => window.clearTimeout(timer);
+  // advance only reads refs and the latest state setter.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoKey]);
+
   const header = <>
     <div className="study-top">
       <button className="icon-button" aria-label={session.done ? "Zum Set" : "Lernen unterbrechen"} title={session.done ? "Zum Set" : "Unterbrechen"} onClick={onBack}><Icon kind="back" /></button>
@@ -206,7 +226,9 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
           element.style.transform = "";
         }
       }}
-      onPointerCancel={() => { swipe.current = null; if (panel.current) panel.current.style.transform = ""; }}>
+      onPointerCancel={() => { swipe.current = null; if (panel.current) panel.current.style.transform = ""; }}
+      // While a correct answer waits, a tap anywhere on the card skips the pause.
+      onClick={event => { if (autoKey && !(event.target as HTMLElement).closest("button, a, input, textarea, details")) advance(); }}>
       <ExamplesButton key={shown ? shown.from : current} card={{ cardId: view.card.id, deckId: view.deck.id, question: view.prompt, answer: view.answer, examples: view.card.examples }} revealed={Boolean(shown)} />
       <div className="question-content" key={"prompt:" + (shown ? shown.from : current)}>
         {view.gold && <span className="question-top"><span className="gold-badge"><Icon kind="sparkle" filled /> Gold · zählt doppelt</span></span>}
@@ -215,7 +237,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
       {view.kind === "choice"
         ? <Choices q={view} shown={shown} busy={busy} onPick={option => void submit(option)} onNext={() => advance()} />
         : shown ? <Frame zone={<CorrectAnswer submitted={shown.submitted} answer={view.answer} mastered={shown.mastered} />}
-            actions={<><span /><NextButton disabled={shown.to === null} onClick={() => advance()} /></>} />
+            actions={<><Verdict correct mastered={shown.mastered} seed={shown.from} gold={view.gold} /><NextButton auto disabled={shown.to === null} onClick={() => advance()} /></>} />
           : q && <AnswerArea key={"answer:" + current} storageKey={draftKey + ":" + current} q={q} busy={busy} direction={session.direction} submit={submit}
               intervals={q.kind === "rate" ? previewIntervals(workspace, q.card.id, session.direction, now) : undefined}
               rate={async grade => Boolean(await mutate({ type: "rate", sessionId: session.id, cursor: session.cursor, grade }))} />}
@@ -234,8 +256,17 @@ function Frame({ zone, actions }: { zone: ReactNode; actions: ReactNode }) {
   return <><div className="answer-zone">{zone}</div>{actions && <div className="action-bar">{actions}</div>}</>;
 }
 
-function NextButton({ disabled, onClick }: { disabled?: boolean; onClick: () => void }) {
-  return <button className="button primary" disabled={disabled} autoFocus={finePointer()} aria-label="Weiter" onClick={onClick}><Icon kind="forward" /></button>;
+/** «Weiter». After a correct answer it fills up while the pause runs, so moving on by itself is never a surprise. */
+function NextButton({ disabled, auto, onClick }: { disabled?: boolean; auto?: boolean; onClick: () => void }) {
+  return <button className="button primary next-button" data-auto={auto && !disabled ? true : undefined} disabled={disabled} autoFocus={finePointer()} onClick={onClick}
+    style={{ "--auto-ms": AUTO_ADVANCE_MS + "ms" } as CSSProperties}>Weiter <Icon kind="forward" /></button>;
+}
+
+/** The verdict in words and colour, next to «Weiter». */
+function Verdict({ correct, mastered, gold, seed }: { correct: boolean; mastered?: boolean; gold?: boolean; seed: string }) {
+  const text = correct ? (mastered ? "Gelernt" : gold ? "Doppelt gezählt" : pick(praise, seed)) : pick(nudge, seed);
+  return <span className={"verdict " + (correct ? "rating-known" : "rating-wrong")} role="status">
+    <Icon kind={correct ? (mastered ? "sparkle" : "check") : "close"} filled={mastered} />{text}</span>;
 }
 
 function CorrectAnswer({ submitted, answer, mastered }: { submitted: string; answer: string; mastered?: boolean }) {
@@ -254,17 +285,18 @@ function Choices({ q, shown, busy, onPick, onNext }: { q: Question; shown: Resul
   });
   return <Frame
     zone={<div className="answers">{q.options.map((option, i) => {
-      const state = shown && (option === q.answer ? "correct" : option === shown.submitted ? "incorrect" : "faded");
+      // The right answer looks different when it was not the one picked: dashed, as a correction, not a success.
+      const state = shown && (option === q.answer ? (shown.correct ? "correct" : "missed") : option === shown.submitted ? "incorrect" : "faded");
       return <button key={option} className="answer" disabled={busy || !!shown} data-result={state || undefined} onClick={() => onPick(option)}>
-        {state === "correct" ? <span className="answer-mark"><Icon kind="check" /><span className="sr-only">Richtige Antwort:</span></span>
+        {state === "correct" || state === "missed" ? <span className="answer-mark"><Icon kind="check" /><span className="sr-only">Richtige Antwort:</span></span>
           : state === "incorrect" ? <span className="answer-mark"><Icon kind="close" /><span className="sr-only">Deine Antwort, falsch:</span></span>
           : <Key>{String(i + 1)}</Key>}
         <span data-size={textSize(option)}>{option}</span>
       </button>;
     })}{shown && !shown.correct && <ExampleHint examples={q.card.examples} answer={q.answer} />}</div>}
-    actions={shown ? <><span className={"action-hint " + (shown.correct ? "rating-known" : "rating-again")} aria-label={shown.correct ? "Richtig" : "Noch nicht ganz"}><Icon kind={shown.correct ? "check" : "close"} />
-      {shown.mastered && <span className="mastered-stamp" aria-label="Gemeistert"><Icon kind="sparkle" filled /></span>}</span><NextButton disabled={shown.to === null} onClick={onNext} /></>
-      : <><span /><span /></>} />;
+    actions={shown ? <><Verdict correct={shown.correct} mastered={shown.mastered} gold={q.gold} seed={shown.from} /><NextButton auto={shown.correct} disabled={shown.to === null} onClick={onNext} /></>
+      // An empty row of the same height keeps the answers still when the verdict appears.
+      : <><span /><span className="next-placeholder" /></>} />;
 }
 
 type AnswerProps = {
@@ -357,7 +389,7 @@ function AnswerArea({ q, busy, direction, storageKey, submit: saveAnswer, rate: 
         <ExampleHint examples={q.card.examples} answer={q.answer} /></div>
     </>}
     actions={<>{answer.trim() ? <button className="button" disabled={busy} onClick={() => void submit(answer, true, false)}>Sinngemäss richtig</button> : <span />}
-      <button className="button primary" disabled={busy} autoFocus={finePointer()} aria-label="Weiter" onClick={() => void submit(answer, false, false)}><Icon kind="forward" /></button></>} />;
+      <button className="button primary next-button" disabled={busy} autoFocus={finePointer()} onClick={() => void submit(answer, false, false)}>Weiter <Icon kind="forward" /></button></>} />;
 
   // One way to reveal: the whole answer area is the button.
   if (phase === "input") return <Frame

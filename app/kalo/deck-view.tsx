@@ -5,6 +5,8 @@ import { dayOf, dueCards, reviewQueue, secure, type Deck, type Direction, type F
 import { examIn, examPace, sitting } from "../../lib/progress";
 import { Icon, type IconKind } from "./icons";
 import ProgressBeam from "./progress-beam";
+import DeckPreview from "./deck-preview";
+import { bestTime, seconds } from "./match-view";
 
 type Props = {
   workspace: Workspace; deck: Deck; time: number; busy: boolean;
@@ -13,7 +15,7 @@ type Props = {
   onHome: () => void; backLabel: string; onEdit: () => void; onCards: () => void; onStart: (mode: "learn" | "cram" | "review") => void;
   onChat: () => void; onResume?: () => void; onStar: (cardId: string, starred: boolean) => void;
   onResumeSession: (session: Session) => void;
-  shareToken?: string; onShare: () => void; onDuel: () => void;
+  shareToken?: string; onShare: () => void; onDuel: () => void; onMatch: () => void;
 };
 
 /** When nothing is due: «später» (today), «ab morgen» or «in 3 Tagen», by calendar day in Zurich. Short enough for one line in the tile. */
@@ -44,6 +46,8 @@ export default function DeckView(props: Props) {
   const exam = examIn(deck, time);
   const pace = examPace(workspace, deck, time);
   const [imports, setImports] = useState<number | null>(null);
+  const [best, setBest] = useState<number | null>(null);
+  useEffect(() => { queueMicrotask(() => setBest(bestTime(deck.id))); }, [deck.id]);
   const menu = useRef<HTMLDetailsElement>(null);
   const closeMenu = () => menu.current?.removeAttribute("open");
   // The menu closes on a tap outside or Escape, like a native menu.
@@ -61,12 +65,18 @@ export default function DeckView(props: Props) {
       .then(body => { if (active && body?.share) setImports(body.share.imports); }).catch(() => undefined);
     return () => { active = false; };
   }, [props.shareToken]);
-  const allModes: { mode: "cards" | "learn" | "cram" | "review"; icon: IconKind; title: string; text: string }[] = [
+  const allModes: { mode: "cards" | "learn" | "cram" | "review" | "match"; icon: IconKind; title: string; text: string }[] = [
     { mode: "learn", icon: "target", title: "Lernen", text: open ? Math.min(open, 8) + " neu" : "0 neu" },
     { mode: "review", icon: "repeat", title: "Wiederholen", text: due ? due + " fällig" : Number.isFinite(next) ? whenDue(next, time) : "0 fällig" },
     { mode: "cram", icon: "bolt", title: "Pauken", text: String(visible.length) },
     { mode: "cards", icon: "cards", title: "Karten", text: resume ? "weiter bei " + (resume.index + 1) + " von " + visible.length : String(visible.length) },
+    { mode: "match", icon: "match", title: "Zuordnen", text: best ? "Bestzeit " + seconds(best) : "auf Zeit" },
   ];
+  // The list shows where each card stands, like Quizlet: what you are working on first, then new cards, then what sits.
+  const stage = (id: string) => sits(id) ? "sits" : (workspace.progress[id + ":" + direction]?.seen || workspace.reviews[id + ":" + direction]
+    || workspace.mistakes[deck.id + ":" + direction]?.includes(id)) ? "learning" : "new";
+  const groups = ([["learning", "Am Lernen"], ["new", "Neu"], ["sits", "Sitzt"]] as const)
+    .map(([key, label]) => ({ key, label, cards: deck.cards.filter(card => stage(card.id) === key) })).filter(group => group.cards.length);
   // Eine Hauptaktion: neue Karten lernen, sonst fällige wiederholen. Die übrigen Modi stehen kleiner darunter.
   const lead = !open && (due || ready) ? "review" : "learn";
   const modes = [...allModes.filter(m => m.mode === lead), ...allModes.filter(m => m.mode !== lead)];
@@ -100,6 +110,8 @@ export default function DeckView(props: Props) {
       </div>
     </header>
 
+    {visible.length > 0 && <DeckPreview key={deck.id + ":" + direction + ":" + filter} cards={visible} direction={direction} onExpand={props.onCards} />}
+
     {props.onResume && <button className="continue-card compact" onClick={props.onResume}>
       <span className="continue-copy"><strong>Weitermachen</strong><span className="continue-meter">Offene Runde</span></span>
       <span className="continue-go" aria-hidden="true"><Icon kind="forward" /></span>
@@ -117,8 +129,8 @@ export default function DeckView(props: Props) {
     </details>}
 
     <div className="study-modes">
-      {modes.map(item => <button key={item.mode} className={item.mode === lead ? "mode lead" : "mode"} data-mode={item.mode} data-quiet={item.mode === lead && props.onResume ? true : undefined} disabled={!visible.length || (busy && item.mode !== "cards")}
-        onClick={() => item.mode === "cards" ? props.onCards() : props.onStart(item.mode)}>
+      {modes.map(item => <button key={item.mode} className={item.mode === lead ? "mode lead" : "mode"} data-mode={item.mode} data-quiet={item.mode === lead && props.onResume ? true : undefined} disabled={item.mode === "match" ? visible.length < 2 : !visible.length || (busy && item.mode !== "cards")}
+        onClick={() => item.mode === "cards" ? props.onCards() : item.mode === "match" ? props.onMatch() : props.onStart(item.mode)}>
         <span className="mode-icon"><Icon kind={item.icon} /></span><strong>{item.title}</strong><small className="mode-count">{item.text}</small>
       </button>)}
     </div>
@@ -138,11 +150,14 @@ export default function DeckView(props: Props) {
 
     <section className="set-list" aria-labelledby="cards-title">
       <div className="section-head"><h2 id="cards-title">{deck.cards.length} {deck.cards.length === 1 ? "Karte" : "Karten"}</h2></div>
-      <ul className="panel card-rows">{deck.cards.map(item => <li key={item.id}>
-        <span className="row-front">{item.front}</span><span className="row-back">{item.back}</span>
-        <button className="icon-button star" aria-label={(item.starred ? "Markierung entfernen: " : "Markieren: ") + item.front} aria-pressed={item.starred}
-          title={item.starred ? "Markierung entfernen" : "Markieren"} onClick={() => props.onStar(item.id, !item.starred)}><Icon kind="star" filled={item.starred} /></button>
-      </li>)}</ul>
+      {groups.map(group => <div key={group.key} className="card-group" data-stage={group.key}>
+        <h3 className="group-head"><span className="stage-dot" aria-hidden="true" />{group.label}<span className="group-count">{group.cards.length}</span></h3>
+        <ul className="panel card-rows">{group.cards.map(item => <li key={item.id}>
+          <span className="row-front">{item.front}</span><span className="row-back">{item.back}</span>
+          <button className="icon-button star" aria-label={(item.starred ? "Markierung entfernen: " : "Markieren: ") + item.front} aria-pressed={item.starred}
+            title={item.starred ? "Markierung entfernen" : "Markieren"} onClick={() => props.onStar(item.id, !item.starred)}><Icon kind="star" filled={item.starred} /></button>
+        </li>)}</ul>
+      </div>)}
     </section>
   </>;
 }

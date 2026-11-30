@@ -134,7 +134,9 @@ await scenario("Navigation: Zurück führt in den Tab, Menü im Set", phone, asy
   await page.locator(".deck-tile").first().click();
   await page.locator(".more-menu summary").click();
   assert.equal(await page.locator(".more-list button").count(), 3);
-  await page.mouse.click(30, 760);
+  // A tap on plain content next to the menu, not on a control below it.
+  const heading = await page.locator(".page-head h1").boundingBox();
+  await page.mouse.click(heading.x + 4, heading.y + 4);
   assert.equal(await page.locator(".more-menu").evaluate(element => element.open), false, "schliesst bei Tipp daneben");
 });
 
@@ -308,6 +310,58 @@ await scenario("Lernleiste: neutral bei Start, Fortsetzen und neuer Einheit, Ler
   const continued = await workspace();
   assert.notEqual(continued.session.id, previous.session.id, "tatsächlich eine neue Einheit");
   assert.deepEqual(continued.progress, previous.progress, "neue Einheit erhält den bisherigen Abrufstand");
+});
+
+await scenario("Quizlet-Runde: Vorschaukarte, Gruppen, richtige Antwort geht von selbst weiter", phone, async page => {
+  await save(page, "Vorschau", vocabulary);
+  await page.locator(".deck-tile").first().click();
+  const preview = page.locator(".preview-card");
+  assert.equal((await preview.innerText()).split("\n")[0], "die Rechnung");
+  await preview.click();
+  await page.waitForFunction(() => document.querySelector(".preview-card")?.textContent?.includes("invoice"));
+  await page.getByRole("button", { name: "Nächste Karte" }).click();
+  await page.waitForFunction(() => document.querySelector(".preview-count")?.textContent === "2 / 5");
+  assert.equal(await page.locator(".card-group[data-stage=new] li").count(), 5, "alle Karten neu");
+  await page.locator(".mode.lead").click();
+  await page.waitForSelector("#prompt");
+  const prompt = await page.locator("#prompt").innerText();
+  const answer = vocabulary.find(card => card.front === prompt)?.back;
+  await page.locator(".answer", { hasText: answer }).click();
+  await page.waitForSelector(".verdict.rating-known");
+  // No tap needed: the next question arrives by itself.
+  await page.waitForFunction(old => document.querySelector("#prompt")?.textContent !== old, prompt, { timeout: 4000 });
+  const next = await page.locator("#prompt").innerText();
+  const wrong = await page.locator(".answer").filter({ hasNotText: vocabulary.find(card => card.front === next)?.back }).first();
+  await wrong.click();
+  await page.waitForSelector(".answer[data-result=missed]");
+  await page.waitForTimeout(1600);
+  assert.equal(await page.locator("#prompt").innerText(), next, "nach einem Fehler wartet die Frage auf «Weiter»");
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.waitForFunction(old => document.querySelector("#prompt")?.textContent !== old, next);
+});
+
+await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, async page => {
+  await save(page, "Spiel", vocabulary);
+  await page.locator(".deck-tile").first().click();
+  await page.locator(".mode", { hasText: "Zuordnen" }).click();
+  await page.getByRole("button", { name: "Spiel starten" }).click();
+  assert.equal(await page.locator(".match-tile").count(), 10);
+  const pairs = Object.fromEntries(vocabulary.flatMap(card => [[card.front, card.back], [card.back, card.front]]));
+  const texts = await page.locator(".match-tile").allInnerTexts();
+  await page.locator(".match-tile", { hasText: texts[0] }).click();
+  await page.locator(".match-tile").filter({ hasText: texts.find(text => text !== texts[0] && pairs[texts[0]] !== text) }).first().click();
+  await page.waitForSelector(".match-time[data-penalty]");
+  await page.waitForTimeout(600);
+  for (const text of texts) {
+    const tile = page.locator(".match-tile:not([disabled])").filter({ hasText: new RegExp("^" + text + "$") });
+    if (!await tile.count()) continue;
+    await tile.click();
+    await page.locator(".match-tile:not([disabled])").filter({ hasText: new RegExp("^" + pairs[text] + "$") }).click();
+  }
+  await page.getByRole("heading", { name: "Erste Bestzeit" }).waitFor();
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("kalo-match-best:"))), "Bestzeit gespeichert");
+  await page.getByRole("button", { name: "Zum Set", exact: true }).click();
+  await page.waitForSelector(".mode >> text=Bestzeit");
 });
 
 for (const [state, text] of results) console.log((state === "ok" ? "ok   " : "FAIL ") + text);

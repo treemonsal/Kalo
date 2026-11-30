@@ -30,6 +30,7 @@ import { SAMPLE_SET } from "../../lib/sample";
 import StatsView from "./stats-view";
 import { parseStored, readStored, useStored, writeStored } from "./storage";
 import StudyView from "./study-view";
+import MatchView from "./match-view";
 import { applyAppearance, applyDesign, syncThemeColor } from "./theme";
 import { DurableQueue, WorkspaceProjection, isDurableAction, type SyncState } from "../../lib/learning-sync";
 import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
@@ -700,7 +701,10 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
           onResumeSession={saved => void resumeSaved(saved)}
           onStar={(cardId, starred) => void mutate({ type: "star", deckId: deck.id, cardId, starred }, { queue: true })}
           shareToken={data?.published?.[deck.id]}
-          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} />}
+          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onMatch={() => navigate("match")} />}
+
+        {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={deck.cards.filter(card => filter === "all" || (filter === "starred"
+          ? card.starred : workspace?.mistakes[deck.id + ":" + direction]?.includes(card.id)))} onBack={returnToDeck} />}
 
         {data && view === "editor" && editor && <EditorView editor={editor} busy={writingBusy} subjects={[...new Set(workspace?.decks.map(item => item.subject).filter((item): item is string => Boolean(item)))]} onChange={changeEditor} onSave={save} onImportNew={() => importText("new")} onChat={() => openChat()} onDiscard={() => void discardDraft()}
           onBack={returnToDeck} onImport={() => importText("append")} onDelete={() => void removeDeck()} />}
@@ -740,7 +744,7 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
             return true;
           }} />}
 
-        {data && ["deck", "cards"].includes(view) && !deck && <EmptyState icon="cards" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
+        {data && ["deck", "cards", "match"].includes(view) && !deck && <EmptyState icon="cards" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
           <button className="button primary" onClick={() => navigate("home")}>Zu Home</button></EmptyState>}
         {data && view === "study" && !session && <EmptyState icon="target" title="Keine offene Runde" text="Diese Runde wurde beendet, vielleicht auf einem anderen Gerät.">
           <button className="button primary" onClick={returnToDeck}>Zurück</button></EmptyState>}
