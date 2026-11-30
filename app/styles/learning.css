@@ -328,3 +328,17 @@
 .goal-streak { display: inline-flex; align-items: center; gap: 4px; color: var(--mark); font-weight: 600; }
 .dont-know { white-space: nowrap; }
 @media (pointer: coarse) { .key { display: none; } }
+
+/* Design pass (01.12.2026). The verdict colours the whole bottom row, so the result reads at a glance. */
+.question .action-bar:has(> .verdict) { margin-inline: calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); animation: answer-in var(--t-base) var(--ease-settle) both; }
+.question .action-bar:has(> .verdict.rating-known) { background: var(--known-bg); border-color: var(--known-line); }
+.question .action-bar:has(> .verdict.rating-wrong) { background: var(--wrong-bg); border-color: var(--wrong-line); }
+.question .action-bar:has(> .verdict.rating-again) { background: var(--again-bg); border-color: var(--again-line); }
+@media (max-width: 540px) { .question .action-bar:has(> .verdict) { backdrop-filter: none; -webkit-backdrop-filter: none; } }
+.milestone .round-cards { margin-bottom: var(--space-2); }
+/* Card mode result: one calm column on phones instead of buttons wrapping two by two. */
+@media (max-width: 540px) {
+  .finish .actions { display: grid; width: 100%; gap: var(--space-2); }
+  .finish .actions .button { width: 100%; min-height: 52px; }
+  .finish .actions .text-button { justify-self: center; }
+}

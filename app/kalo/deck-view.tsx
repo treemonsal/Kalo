@@ -45,6 +45,7 @@ export default function DeckView(props: Props) {
   const saved = workspace.passes?.[deck.id + ":" + direction];
   const resume = saved && !saved.done && saved.filter === filter && saved.index > 0 ? saved : null;
   const exam = examIn(deck, time);
+  const live = workspace.session?.deckId === deck.id && !workspace.session.done ? workspace.session : null;
   const pace = examPace(workspace, deck, time);
   const [imports, setImports] = useState<number | null>(null);
   const [best, setBest] = useState<number | null>(null);
@@ -114,7 +115,10 @@ export default function DeckView(props: Props) {
     {visible.length > 0 && <DeckPreview key={deck.id + ":" + direction + ":" + filter} cards={visible} direction={direction} onExpand={props.onCardsAt} />}
 
     {props.onResume && <button className="continue-card compact" onClick={props.onResume}>
-      <span className="continue-copy"><strong>Weitermachen</strong><span className="continue-meter">Offene Runde</span></span>
+      {/* Says what continues and where, so the choice between resuming and starting anew is clear. */}
+      <span className="continue-copy"><strong>Weitermachen</strong><span className="continue-meter">{live
+        ? { learn: "Lernen", cram: "Pauken", review: "Wiederholen" }[live.mode] + (live.mode === "learn" ? " · Runde " + live.round : " · Frage " + (live.cursor + 1) + " von " + live.queue.length)
+        : "Unterbrochene Runde"}</span></span>
       <span className="continue-go" aria-hidden="true"><Icon kind="forward" /></span>
     </button>}
 

@@ -277,7 +277,8 @@ function NextButton({ disabled, auto, onClick }: { disabled?: boolean; auto?: bo
 /** The verdict in words and colour, next to «Weiter». */
 function Verdict({ correct, mastered, gold, skipped, seed }: { correct: boolean; mastered?: boolean; gold?: boolean; skipped?: boolean; seed: string }) {
   const text = correct ? (mastered ? "Gelernt" : gold ? "Doppelt gezählt" : pick(praise, seed)) : skipped ? "Merk dir diese" : pick(nudge, seed);
-  return <span className={"verdict " + (correct ? "rating-known" : "rating-wrong")} role="status">
+  // Not knowing is not a mistake: it gets the orange of «Noch nicht», not the red of a wrong pick.
+  return <span className={"verdict " + (correct ? "rating-known" : skipped ? "rating-again" : "rating-wrong")} role="status">
     <Icon kind={correct ? (mastered ? "sparkle" : "check") : "close"} filled={mastered} />{text}</span>;
 }
 
@@ -443,10 +444,11 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
     {open.length ? <span className="finish-mark open"><Icon kind="target" size="l" /></span> : <Celebration />}
     <h2>{open.length ? "Lerneinheit beendet" : "Lerneinheit geschafft"}</h2>
     <p>{mastered.length} von {session.initial.length} Karten sitzen sicher{open.length ? ". " + plural(open.length, "Karte bleibt", "Karten bleiben") + " offen." : " und kommen zur Wiederholung, wenn sie fällig sind."}</p>
-    <div className="summary">
-      {mastered.length > 0 && <div><h3><Icon kind="check" /> Sitzt <span>{mastered.length}</span></h3><ul>{mastered.map(id => <li key={id}>{front(id)}</li>)}</ul></div>}
-      {open.length > 0 && <div className="open"><h3><Icon kind="repeat" /> Noch offen <span>{open.length}</span></h3><ul>{open.map(id => <li key={id}>{front(id)}</li>)}</ul></div>}
-    </div>
+    {/* The same list as in the round break, so the unit reads as one story from start to finish. */}
+    <ul className="round-cards">
+      {mastered.map(id => <li key={id} data-level={3}><Icon kind="sparkle" size="s" filled /><span>{front(id)}</span></li>)}
+      {open.map(id => <li key={id} data-level={0}><Icon kind="repeat" size="s" /><span>{front(id)}</span></li>)}
+    </ul>
     <GoalBanner workspace={workspace} now={now} />
     <div className="actions">
       {open.length > 0 ? <button className="button primary" autoFocus={finePointer()} disabled={busy} onClick={onContinue}><Icon kind="repeat" /> Offene Karten üben</button>
