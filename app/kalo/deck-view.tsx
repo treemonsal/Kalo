@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { dayOf, dueCards, reviewQueue, secure, type Deck, type Direction, type Filter, type Workspace, type Session } from "../../lib/learning";
 import { examIn, examPace, sitting } from "../../lib/progress";
 import { Icon, type IconKind } from "./icons";
-import ProgressBeam from "./progress-beam";
+import ProgressLine from "./progress-beam";
 import DeckPreview from "./deck-preview";
 import { bestTime } from "./match-best";
 import { seconds } from "../../lib/match";
@@ -34,7 +34,6 @@ export default function DeckView(props: Props) {
   // The same rule as the tile on Home and in the profile, so a set never shows two different numbers.
   const done = sitting(workspace, deck);
   const sits = (id: string) => secure(workspace, id, "front") || secure(workspace, id, "back");
-  const missed = (workspace.mistakes[deck.id + ":" + direction] ?? []).filter(id => deck.cards.some(card => card.id === id) && !sits(id)).length;
   // When the next card of this side comes due, for «0 fällig · morgen».
   const next = visible.reduce((soonest, card) => {
     const at = Date.parse(workspace.reviews[card.id + ":" + direction]?.due ?? "");
@@ -104,8 +103,7 @@ export default function DeckView(props: Props) {
         <h1>{deck.title}</h1>
         <div className="deck-summary">
           {/* The same line as in the card mode: green for cards that sit, orange for cards marked «Noch nicht». */}
-          <ProgressBeam progress={(done + missed) / Math.max(1, deck.cards.length)}
-            colors={[...Array(done).fill("var(--known-ink)"), ...Array(missed).fill("var(--again-ink)")]} />
+          <ProgressLine progress={done / Math.max(1, deck.cards.length)} />
           <span aria-label={done + " von " + deck.cards.length + " Karten gelernt"}>{done}/{deck.cards.length}</span>
           {due > 0 && <span className="due-badge" aria-label={due + " fällig"}><Icon kind="repeat" size="s" />{due}</span>}
         </div>
@@ -118,12 +116,12 @@ export default function DeckView(props: Props) {
       {/* Says what continues and where, so the choice between resuming and starting anew is clear. */}
       <span className="continue-copy"><strong>Weitermachen</strong><span className="continue-meter">{live
         ? { learn: "Lernen", cram: "Pauken", review: "Wiederholen" }[live.mode] + (live.mode === "learn" ? " · Runde " + live.round : " · Frage " + (live.cursor + 1) + " von " + live.queue.length)
-        : "Unterbrochene Runde"}</span></span>
+        : "Offene Runde"}</span></span>
       <span className="continue-go" aria-hidden="true"><Icon kind="forward" /></span>
     </button>}
 
     {workspace.pausedSessions?.some(s => s.deckId === deck.id) && <details className="advanced paused-rounds">
-      <summary><Icon kind="clock" size="s" /> Unterbrochene Runden ({workspace.pausedSessions.filter(s => s.deckId === deck.id).length})</summary>
+      <summary><Icon kind="clock" size="s" /> Offene Runden ({workspace.pausedSessions.filter(s => s.deckId === deck.id).length})</summary>
       <ul>{workspace.pausedSessions.filter(s => s.deckId === deck.id).map(s => <li key={s.id}>
         <button onClick={() => props.onResumeSession(s)} disabled={busy}>
           <Icon kind={s.mode === "learn" ? "target" : s.mode === "cram" ? "bolt" : "repeat"} />

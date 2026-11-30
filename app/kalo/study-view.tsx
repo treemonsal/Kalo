@@ -11,7 +11,7 @@ import { clozeFrom, exampleLines } from "../../lib/examples";
 import { finePointer, motionDuration, prefersReducedMotion, textSize } from "./motion";
 import { dateFormat, plural, type Mutate } from "./types";
 import { parseStored, readStored, writeStored } from "./storage";
-import ProgressBeam from "./progress-beam";
+import ProgressLine from "./progress-beam";
 
 type Session = NonNullable<Workspace["session"]>;
 type Question = NonNullable<ReturnType<typeof question>>;
@@ -66,15 +66,9 @@ function level(tally: Session["tally"][string] | undefined) {
   return tally.seen && !tally.missed ? 1 : 0;
 }
 
-function Mastery({ session, answeredHere }: { session: Session; answeredHere: ReadonlySet<string> }) {
-  return <ProgressBeam colors={session.initial.map(id => {
-    if (!answeredHere.has(id)) return "var(--line)";
-    const tally = session.tally[id];
-    if (tally?.missed) return "var(--again-ink)";
-    const strength = level(tally);
-    return strength === 3 ? "var(--known-ink)" : strength === 2 ? "color-mix(in srgb, var(--known-ink) 55%, var(--line))"
-      : strength === 1 ? "color-mix(in srgb, var(--known-ink) 25%, var(--line))" : "var(--line)";
-  })} />;
+/** How far the unit is: every card has three steps (recognised, written once, written twice). Already reached steps count from the start. */
+export function unitProgress(session: Session) {
+  return session.initial.reduce((sum, id) => sum + level(session.tally[id]), 0) / Math.max(1, session.initial.length * 3);
 }
 
 type Props = {
@@ -87,9 +81,12 @@ type Props = {
 export default function StudyView({ workspace, session, busy, mutate, now, draftKey, onBack, onStart, onStep, onHome }: Props) {
   const [result, setResult] = useState<Result | null>(null);
   const [openedRound, setOpenedRound] = useState("");
-  // The beam starts neutral on entry; inherited recall streaks still guide learning, but are not new answers.
-  const [beamStart] = useState(() => ({ round: session.round, cursor: session.cursor, queue: [...session.queue],
-    pending: session.initial.filter(id => (session.tally[id]?.streak ?? 0) < 2) }));
+  // A wrong answer resets a card, but the line never runs backwards inside one visit, like a lesson bar.
+  const [peak, setPeak] = useState(0);
+  const reached = session.done ? 1 : unitProgress(session);
+  // Derived state, adjusted during render (React's pattern for remembering a previous value).
+  if (reached > peak) setPeak(reached);
+  const unit = Math.max(peak, reached);
   const swipe = useRef<{ id: number; x: number; dx: number } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const leaving = useRef(false);
@@ -117,11 +114,6 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   const shown = result && (result.to === current || (result.to === null && result.from === current)) ? result : null;
   const deck = workspace.decks.find(item => item.id === session.deckId);
   const decks = sessionDecks(workspace, session);
-  // Use actual question advancement, including retries, rather than changing the saved mastery data.
-  const answeredHere = new Set(session.round === beamStart.round ? session.queue.slice(beamStart.cursor, session.cursor)
-    : session.round === beamStart.round + 1 ? [...beamStart.queue.slice(beamStart.cursor), ...session.queue.slice(0, session.cursor)]
-      // A whole later round has finished: every card that was pending on entry has now been answered here.
-      : session.round > beamStart.round + 1 ? beamStart.pending : []);
   const mastered = session.initial.filter(id => (session.tally[id]?.streak ?? 0) >= 2);
   const open = session.initial.filter(id => (session.tally[id]?.streak ?? 0) < 2);
   const roundBreak = session.mode === "learn" && !session.done && session.round > 1 && session.cursor === 0 && openedRound !== current && !shown;
@@ -176,11 +168,11 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
         <Icon kind="flame" filled /> {session.combo}</span>}
     </div>
     {session.mode === "learn" && session.initial.length > 0 ? <div className="study-progress">
-      <Mastery session={session} answeredHere={answeredHere} />
+      <ProgressLine progress={unit} />
       {/* «sitzen» is said every time: multiple choice alone never counts, so the number must not look broken. */}
       <span>{mastered.length} von {session.initial.length} sitzen{session.done ? "" : " · Runde " + session.round + "/" + MAX_LEARN_ROUNDS}</span>
     </div> : !session.done || shown ? <div className="study-progress">
-      <div className="meter"><i style={{ width: (answered / total) * 100 + "%" }} /></div>
+      <ProgressLine progress={answered / total} />
       <span>{answered} von {total} beantwortet</span>
     </div> : null}
   </>;

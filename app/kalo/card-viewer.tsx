@@ -12,7 +12,7 @@ import Flashcard, { type FlashcardHandle } from "./flashcard";
 import { Icon, Key } from "./icons";
 import type { CardsStart, LastActivity, PassSnapshot } from "./types";
 import { readStored, writeStored } from "./storage";
-import ProgressBeam from "./progress-beam";
+import ProgressLine from "./progress-beam";
 
 export type UndoResult = "ok" | "conflict" | "offline";
 type Swipe = { id: string; cardId: string; at: number; known: boolean };
@@ -200,8 +200,7 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     </header>
     {problem && <ErrorBanner problem={problem} onDismiss={() => onProblem(null)} />}
     <div className="study-progress">
-      <ProgressBeam progress={completed / Math.max(1, visible.length)}
-        colors={visible.slice(0, completed).map(id => pass[id] === false ? "var(--again-ink)" : "var(--known-ink)")} />
+      <ProgressLine progress={completed / Math.max(1, visible.length)} />
       <span>{sorted ? visible.length : position + 1} von {visible.length}</span>
     </div>
     <span className="sr-only" role="status">{announce}</span>
@@ -227,16 +226,12 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
         card={{ key: card.id, question: card[direction], answer: card[other], examples: card.examples }}
         next={nextCard && { key: nextCard.id, question: nextCard[direction], answer: nextCard[other] }}
         hint={position === 0 && !last} demo={demo && position === 0 && !last} onFlip={() => setFlipped(value => !value)} onSwipe={sort} />
-      {/* No explanation line: the one-time swipe demo shows the gesture, the large buttons name it. */}
-      <div className="swipe-status"><span />{undoButton}</div>
-      <div className="swipe-actions">
+      {/* One row under the card, at the thumb: take back on the left, the two ratings in the middle, skip on the right. */}
+      <div className="card-dock">
+        <button className="icon-button" disabled={!last} aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button>
         <button className="button rate-again" onClick={() => flashcard.current?.fling(false)}><Icon kind="repeat" /> Noch nicht <Key>1</Key></button>
         <button className="button rate-known" onClick={() => flashcard.current?.fling(true)}><Icon kind="check" /> Kann ich <Key>2</Key></button>
-      </div>
-      <div className="card-controls">
-        <button className="icon-button" disabled={position === 0} aria-label="Vorherige Karte" title="Vorherige Karte" onClick={() => step(-1)}><Icon kind="chevronLeft" /></button>
-        <span />
-        <button className="icon-button" disabled={position === visible.length - 1} aria-label="Nächste Karte ohne Bewertung" title="Nächste Karte" onClick={() => step(1)}><Icon kind="chevronRight" /></button>
+        <button className="icon-button" disabled={position === visible.length - 1} aria-label="Weiter ohne Bewertung" title="Weiter ohne Bewertung" onClick={() => step(1)}><Icon kind="chevronRight" /></button>
       </div>
     </>}
   </section>;

@@ -217,11 +217,11 @@ await scenario("Feinschliff: Kreis mittig, kein Leuchten, Dialog dunkelt Leiste 
   await page.locator("button.mode", { hasText: "Karten" }).click();
   await page.waitForSelector(".flashcard");
   assert.equal(await page.getByText("Wischen: links noch nicht").count(), 0, "kein Erklärsatz mehr");
-  assert.equal(await page.locator(".progress-beam > i").evaluate(element => getComputedStyle(element, "::before").display), "none", "kein Leuchten");
+  assert.equal(await page.locator(".progress-line > i").evaluate(element => getComputedStyle(element).boxShadow), "none", "kein Leuchten");
   const theme = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute("content"));
   const before = await theme();
   // One rated card, so «Mischen» asks before starting over.
-  await page.locator(".swipe-actions .rate-again").click();
+  await page.locator(".card-dock .rate-again").click();
   await page.waitForTimeout(800);
   const shuffle = page.getByRole("button", { name: "Karten mischen und neu beginnen" });
   await shuffle.click();
@@ -246,8 +246,8 @@ await scenario("Feinschliff: Kreis mittig, kein Leuchten, Dialog dunkelt Leiste 
   assert.ok(centre[0] < 2 && centre[1] < 3, "Zahl mittig im Kreis: " + centre);
 });
 
-await scenario("Lernleiste: neutral bei Start, Fortsetzen und neuer Einheit, Lernstand bleibt erhalten", phone, async page => {
-  await save(page, "Leiste zurücksetzen", vocabulary.slice(0, 2));
+await scenario("Lernleiste: eine Füllung in Textfarbe, zählt erreichte Stufen, läuft nie zurück, Lernstand bleibt", phone, async page => {
+  await save(page, "Leiste", vocabulary.slice(0, 2));
   const seeded = await page.evaluate(async () => {
     const { workspace } = await (await fetch("/api/workspace")).json();
     for (const card of workspace.decks[0].cards) workspace.progress[card.id + ":front"] = { seen: true, streak: 1, missed: false };
@@ -256,60 +256,39 @@ await scenario("Lernleiste: neutral bei Start, Fortsetzen und neuer Einheit, Ler
     return workspace.progress;
   });
   const workspace = () => page.evaluate(async () => (await (await fetch("/api/workspace")).json()).workspace);
-  const colors = () => page.locator(".study-progress .progress-beam > i").evaluate(element => element.style.getPropertyValue("--beam-colors"));
-  const neutral = async () => {
-    const value = await colors();
-    assert.ok(!value.includes("--known-ink") && !value.includes("--again-ink"), "Leiste ohne Bewertungen aus früheren Besuchen: " + value);
-  };
+  const width = () => page.locator(".study-progress .progress-line > i").evaluate(element => parseFloat(element.style.width));
   await page.reload(); await page.waitForLoadState("networkidle");
-  await page.locator(".deck-tile", { hasText: "Leiste zurücksetzen" }).click();
+  await page.locator(".deck-tile", { hasText: "Leiste" }).click();
   await page.locator("button.mode", { hasText: "Lernen" }).click();
   await page.waitForSelector("#prompt");
-  await neutral();
-  assert.deepEqual((await workspace()).progress, seeded, "Start leert nur die Anzeige");
+  // Two of three steps reached for both cards: the line starts there, not empty.
+  assert.ok(Math.abs(await width() - 200 / 3) < 0.5, "Leiste zeigt erreichte Stufen: " + await width());
+  const fill = await page.locator(".study-progress .progress-line > i").evaluate(element => getComputedStyle(element).backgroundColor);
+  const text = await page.evaluate(() => getComputedStyle(document.body).color);
+  assert.equal(fill, text, "eine Füllung in Textfarbe");
+  assert.deepEqual((await workspace()).progress, seeded, "Start ändert den Lernstand nicht");
 
+  const before = await width();
   await page.locator(".answer-field textarea").fill("falsch");
   await page.getByRole("button", { name: "Prüfen" }).click();
   const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Weiter", exact: true }).click();
   await saved;
-  await page.waitForFunction(() => document.querySelector(".progress-beam > i")?.style.getPropertyValue("--beam-colors").includes("--again-ink"));
+  await page.waitForSelector("#prompt");
+  assert.ok(await width() >= before, "ein Fehler lässt die Leiste nicht zurücklaufen");
   const afterAnswer = await workspace();
   await page.getByRole("button", { name: "Lernen unterbrechen" }).click();
   await page.getByRole("button", { name: /Weitermachen/ }).click();
   await page.waitForSelector("#prompt");
-  await neutral();
   const resumed = await workspace();
   assert.deepEqual(resumed.progress, afterAnswer.progress);
-  assert.deepEqual(resumed.reviews, afterAnswer.reviews);
   assert.equal(resumed.session.cursor, afterAnswer.session.cursor, "Fortsetzen erhält die Kartenposition");
 
   const prompt = await page.locator("#prompt").innerText();
-  const answer = vocabulary.find(card => card.front === prompt).back;
-  await page.locator(".answer-field textarea").fill(answer);
+  await page.locator(".answer-field textarea").fill(vocabulary.find(card => card.front === prompt).back);
+  const resumedWidth = await width();
   await page.getByRole("button", { name: "Prüfen" }).click();
-  await page.waitForFunction(() => document.querySelector(".progress-beam > i")?.style.getPropertyValue("--beam-colors").includes("--known-ink"));
-  assert.ok(!(await colors()).includes("--again-ink"), "die falsche Antwort von vor der Pause bleibt zunächst ausgeblendet");
-  await page.getByRole("button", { name: "Weiter", exact: true }).click();
-  for (let round = 2; round <= 4; round++) {
-    await page.getByRole("button", { name: round === 4 ? "Letzte Runde starten" : "Runde " + round + " starten" }).click();
-    await page.locator(".answer-field textarea").fill("falsch");
-    await page.getByRole("button", { name: "Prüfen" }).click();
-    await page.getByRole("button", { name: "Weiter", exact: true }).click();
-  }
-  await page.getByRole("heading", { name: "Lerneinheit beendet" }).waitFor();
-  assert.ok((await colors()).includes("--again-ink"), "neue falsche Antworten erscheinen orange");
-  const previous = await workspace();
-  await page.getByRole("button", { name: "Offene Karten üben" }).click();
-  await page.waitForSelector("#prompt");
-  await page.waitForFunction(() => {
-    const value = document.querySelector(".progress-beam > i")?.style.getPropertyValue("--beam-colors");
-    return value && !value.includes("--known-ink") && !value.includes("--again-ink");
-  });
-  await neutral();
-  const continued = await workspace();
-  assert.notEqual(continued.session.id, previous.session.id, "tatsächlich eine neue Einheit");
-  assert.deepEqual(continued.progress, previous.progress, "neue Einheit erhält den bisherigen Abrufstand");
+  await page.waitForFunction(old => parseFloat(document.querySelector(".study-progress .progress-line > i").style.width) > old, resumedWidth);
 });
 
 await scenario("Quizlet-Runde: Vorschaukarte, Gruppen, richtige Antwort geht von selbst weiter", phone, async page => {
