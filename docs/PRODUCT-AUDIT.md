@@ -8,8 +8,8 @@ Single Source of Truth für die UX-Runde ab 30.11.2026, Branch `claude/product-u
 |---|---|
 | Quizlet im Browser untersucht (Tims Konto, mobil 375 px) | erledigt 30.11. |
 | Kalo selbst benutzt (lokal, Testkonto) | erledigt 30.11. |
-| Umsetzung | siehe Tabelle Entscheide |
-| Unabhängige Review | offen |
+| Umsetzung | Commits `8a1179f`, `3cb73d3` und folgende |
+| Unabhängige Review | erledigt 30.11., Ergebnisse unten |
 | Screenshots für Tim | offen |
 | GitHub | nichts gepusht, wartet auf Freigabe |
 
@@ -45,28 +45,64 @@ Schwächen von Quizlet, die Kalo nicht übernimmt: Werbung und Upsells, App-Bann
 
 | # | Entscheid | Grund | Status |
 |---|---|---|---|
-| 1 | Richtige Antwort geht nach kurzer Pause automatisch weiter, Tippen überspringt die Pause | Fluss wie Quizlet, Kernproblem | offen |
-| 2 | Deutliches Feedback: Rahmen und Fläche in Farbe, kurzer Satz, richtige Lösung nach Fehler gestrichelt | Lesbar mit einem Blick | offen |
-| 3 | «Weiter» nach Fehler als grosser Knopf am unteren Rand | Daumen | offen |
-| 4 | Kartenmodus: Zähler «Noch nicht» links, «Kann ich» rechts mit +1 | Geste ohne Text verstehen | offen |
-| 5 | Set-Seite: blätterbare Vorschaukarte oben | Sofort anfangen | offen |
-| 6 | Kartenliste nach Stand gruppiert | Fortschritt sichtbar | offen |
-| 7 | Neuer Modus «Zuordnen» mit Bestzeit | Kurzes Erfolgserlebnis, freiwilliges Weiterlernen | offen |
-| 8 | Aussprache per Browser-Stimme | Hilfreich für DE/EN-Sets | offen |
+| 1 | Richtige Antwort geht nach kurzer Pause automatisch weiter, Tippen überspringt die Pause | Fluss wie Quizlet, Kernproblem | umgesetzt, im Browser geprüft |
+| 2 | Deutliches Feedback: Rahmen und Fläche in Farbe, kurzer Satz, richtige Lösung nach Fehler gestrichelt | Lesbar mit einem Blick | umgesetzt, im Browser geprüft |
+| 3 | «Weiter» nach Fehler als grosser Knopf am unteren Rand | Daumen | umgesetzt, im Browser geprüft |
+| 4 | Kartenmodus: Zähler «Noch nicht» links, «Kann ich» rechts mit +1 | Geste ohne Text verstehen | umgesetzt, im Browser geprüft |
+| 5 | Set-Seite: blätterbare Vorschaukarte oben | Sofort anfangen | umgesetzt, im Browser geprüft |
+| 6 | Kartenliste nach Stand gruppiert | Fortschritt sichtbar | umgesetzt, im Browser geprüft |
+| 7 | Neuer Modus «Zuordnen» mit Bestzeit | Kurzes Erfolgserlebnis, freiwilliges Weiterlernen | umgesetzt, im Browser geprüft |
+| 8 | Aussprache per Browser-Stimme | Hilfreich für DE/EN-Sets | umgesetzt, im Browser geprüft |
+
+| 9 | «Weiss ich nicht» bei Multiple Choice | Raten lehrt nichts | umgesetzt, im Browser geprüft |
+| 10 | Rundenpause listet die Karten der Einheit, Aktion unten | Fortschritt sehen statt Zahl | umgesetzt, im Browser geprüft |
+| 11 | Nach einer Einheit: «Nächste 8 Karten» als Hauptaktion, «Fertig für heute» daneben | Kleiner, konkreter nächster Schritt fördert freiwilliges Weiterlernen ohne Druck | umgesetzt, im Browser geprüft |
+| 12 | Home: Set als Titel, Aktion darunter | Lesbarkeit | umgesetzt |
+
+Gefundene und behobene Fehler beim Selbsttest: Zuordnen mischte das Feld bei jedem Neurendern neu (jetzt einmal pro Spiel gegeben); Tipps während der Drehanimation der Vorschaukarte gingen verloren (Animationen jetzt unterbrechbar); Layoutsprung beim Erscheinen von «Weiter» (Platz reserviert); 320 px Modusraster.
 
 Bewusst nicht übernommen: Test-Modus als eigener Bereich (Pauken deckt Abfrage ab, Prüfungssimulation später), Live-Spiele, öffentliche Sets, KI-Erstellung im Editor (läuft über ChatGPT-Plugin), Werbung.
 
 Nutzerwünsche aus HANDOVER (N) bleiben: Orange für «Noch nicht», Navigation Home/Profil links und Plus rechts, Dunkel als Standard, ruhige Animationen, kein Leuchten.
+
+## Unabhängige Review (Subagent, Playwright gegen laufende App)
+
+| Befund | Entscheid |
+|---|---|
+| Kritisch: «Weiss ich nicht» bei Multiple Choice vom Server abgelehnt | behoben (`""` erlaubt, zählt falsch), Unit-Test |
+| Kritisch: gleiche Frage auf zwei Karten, richtige Antwort als falsch gewertet | behoben (`accepts`: Antwort der Zwillingskarte gilt, erscheint nie als falsche Wahl), Unit-Test |
+| «0 von 8» trotz voller Leiste | Text sagt jetzt immer «sitzen» |
+| Rundentext nach zweiter Schreibrunde falsch | behoben, erklärt «zweimal richtig» |
+| Vollbild aus der Vorschau startet bei Karte 1 | behoben, öffnet bei der gezeigten Karte |
+| Schnelle Tipps im Kartenmodus gehen verloren | nicht reproduziert (4 von 4, Touch und Maus), Warteschlange existiert |
+| Zuordnen mit langen Texten sprengt das Raster | kurze Karten bevorzugt, Zeilen begrenzt, Text gekürzt |
+| Zuordnen deaktiviert ohne Grund | «ab 2 Karten» |
+| Dock verdeckt Inhalt am Seitenende | Abstand unten erhöht |
+| Unterbrochene Runden nur als Symbol und Zahl | beschriftet |
+| «42/20 Punkte» | «Tagesziel erreicht» |
+| «Lernen 8 neu» unklar | «8 von 12 offen» |
+| Tastenhinweise auf Touch | auch bei grobem Zeiger ausgeblendet |
+| «Noch nicht ganz» bei klar falscher Wahl | «Nicht richtig», «Leider falsch» |
+| Fehlerfarbe Zuordnen orange, Lernen rot | vereinheitlicht auf Rot (Fehler), Orange bleibt «Noch nicht» |
+| Kartenmodus-Ende führt zu Home | «Zum Set» |
+| Kontrast Hinweis «Tippen zum Umdrehen» | auf `--muted` |
+| «Weiss ich nicht» bricht bei 320 px um | kein Umbruch |
+| Prüfungsdatum-Hinweis auf Home wirkt nörgelnd | bleibt: ausdrücklicher Wunsch von Tim (N) |
+| Blauer Fokusring | bleibt: Blau ist dem Tastaturfokus vorbehalten (N) |
+| Bestzeit nur auf diesem Gerät | offen, bräuchte Datenfeld im Konto; als Einschränkung dokumentiert |
+| Beispiele-Blatt wiederholt das Wort, Punkte zählen auch falsche Antworten | vorbestehend, nicht Teil dieser Runde |
 
 ## Testing
 
 | Prüfung | Stand |
 |---|---|
 | lint, typecheck, 103 Unit-Tests, build (Ausgangslage) | grün |
-| Browser mobil | offen |
-| e2e | offen |
+| Browser mobil (375 px, dunkel) und Desktop (hell) | geprüft |
+| e2e | 12 von 12 (2 neue Szenarien) |
+| Unit-Tests | 109 grün (6 neue) |
 
 ## Bekannte Einschränkungen
 
 - Haptik und Aussprache hängen vom Browser ab, auf dem echten iPhone nicht geprüft.
 - Deploy auf ChatGPT Sites macht Tim selbst.
+- Zuordnen-Bestzeit liegt im lokalen Speicher des Geräts, nicht im Konto.

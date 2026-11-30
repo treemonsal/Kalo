@@ -12,7 +12,7 @@ type Props = {
   workspace: Workspace; deck: Deck; time: number; busy: boolean;
   direction: Direction; filter: Filter; writing: boolean;
   onDirection: (value: Direction) => void; onFilter: (value: Filter) => void; onWriting: (value: boolean) => void;
-  onHome: () => void; backLabel: string; onEdit: () => void; onCards: () => void; onStart: (mode: "learn" | "cram" | "review") => void;
+  onHome: () => void; backLabel: string; onEdit: () => void; onCards: () => void; onCardsAt: (cardId: string) => void; onStart: (mode: "learn" | "cram" | "review") => void;
   onChat: () => void; onResume?: () => void; onStar: (cardId: string, starred: boolean) => void;
   onResumeSession: (session: Session) => void;
   shareToken?: string; onShare: () => void; onDuel: () => void; onMatch: () => void;
@@ -66,11 +66,11 @@ export default function DeckView(props: Props) {
     return () => { active = false; };
   }, [props.shareToken]);
   const allModes: { mode: "cards" | "learn" | "cram" | "review" | "match"; icon: IconKind; title: string; text: string }[] = [
-    { mode: "learn", icon: "target", title: "Lernen", text: open ? Math.min(open, 8) + " neu" : "0 neu" },
+    { mode: "learn", icon: "target", title: "Lernen", text: open > 8 ? "8 von " + open + " offen" : open + " offen" },
     { mode: "review", icon: "repeat", title: "Wiederholen", text: due ? due + " fällig" : Number.isFinite(next) ? whenDue(next, time) : "0 fällig" },
     { mode: "cram", icon: "bolt", title: "Pauken", text: String(visible.length) },
     { mode: "cards", icon: "cards", title: "Karten", text: resume ? "weiter bei " + (resume.index + 1) + " von " + visible.length : String(visible.length) },
-    { mode: "match", icon: "match", title: "Zuordnen", text: best ? "Bestzeit " + seconds(best) : "auf Zeit" },
+    { mode: "match", icon: "match", title: "Zuordnen", text: visible.length < 2 ? "ab 2 Karten" : best ? "Bestzeit " + seconds(best) : "auf Zeit" },
   ];
   // The list shows where each card stands, like Quizlet: what you are working on first, then new cards, then what sits.
   const stage = (id: string) => sits(id) ? "sits" : (workspace.progress[id + ":" + direction]?.seen || workspace.reviews[id + ":" + direction]
@@ -110,7 +110,7 @@ export default function DeckView(props: Props) {
       </div>
     </header>
 
-    {visible.length > 0 && <DeckPreview key={deck.id + ":" + direction + ":" + filter} cards={visible} direction={direction} onExpand={props.onCards} />}
+    {visible.length > 0 && <DeckPreview key={deck.id + ":" + direction + ":" + filter} cards={visible} direction={direction} onExpand={props.onCardsAt} />}
 
     {props.onResume && <button className="continue-card compact" onClick={props.onResume}>
       <span className="continue-copy"><strong>Weitermachen</strong><span className="continue-meter">Offene Runde</span></span>
@@ -118,7 +118,7 @@ export default function DeckView(props: Props) {
     </button>}
 
     {workspace.pausedSessions?.some(s => s.deckId === deck.id) && <details className="advanced paused-rounds">
-      <summary aria-label="Unterbrochene Lernrunden"><Icon kind="clock" size="s" /> {workspace.pausedSessions.filter(s => s.deckId === deck.id).length}</summary>
+      <summary><Icon kind="clock" size="s" /> Unterbrochene Runden ({workspace.pausedSessions.filter(s => s.deckId === deck.id).length})</summary>
       <ul>{workspace.pausedSessions.filter(s => s.deckId === deck.id).map(s => <li key={s.id}>
         <button onClick={() => props.onResumeSession(s)} disabled={busy}>
           <Icon kind={s.mode === "learn" ? "target" : s.mode === "cram" ? "bolt" : "repeat"} />

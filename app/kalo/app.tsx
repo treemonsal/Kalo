@@ -477,7 +477,7 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
   }
 
   /** Opens the card mode and continues an unfinished pass of this set, direction and selection. */
-  function openCards(target: Deck, side: Direction, selection: Filter, fallback?: { order: string[]; index: number; flipped: boolean }) {
+  function openCards(target: Deck, side: Direction, selection: Filter, fallback?: { order: string[]; index: number; flipped: boolean }, atCard?: string) {
     const saved = workspace?.passes?.[target.id + ":" + side];
     const ids = cardsIn(target, side, saved && !saved.done && !fallback ? saved.filter : selection);
     if (saved && !saved.done && (fallback || saved.filter === selection)) {
@@ -485,9 +485,12 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
       for (const id of ids) if (!order.includes(id)) order.push(id);
       const pass = Object.fromEntries([...saved.known.map(id => [id, true]), ...saved.later.map(id => [id, false])]);
       setFilter(saved.filter);
-      setCardsStart({ key: crypto.randomUUID(), order, index: Math.min(saved.index, Math.max(0, order.length - 1)), flipped: false, filter: saved.filter, pass });
+      // From the preview: open on the card that was just shown, inside the running pass.
+      const at = atCard ? order.indexOf(atCard) : -1;
+      setCardsStart({ key: crypto.randomUUID(), order, index: at >= 0 ? at : Math.min(saved.index, Math.max(0, order.length - 1)), flipped: false, filter: saved.filter, pass });
     } else {
-      setCardsStart({ key: crypto.randomUUID(), order: fallback?.order ?? ids, index: fallback?.index ?? 0, flipped: fallback?.flipped ?? false, filter: selection, pass: {} });
+      const at = atCard ? ids.indexOf(atCard) : -1;
+      setCardsStart({ key: crypto.randomUUID(), order: fallback?.order ?? ids, index: at >= 0 ? at : fallback?.index ?? 0, flipped: fallback?.flipped ?? false, filter: selection, pass: {} });
     }
     navigate("cards");
   }
@@ -695,7 +698,7 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
 
         {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy}
           direction={direction} filter={filter} writing={writing} onDirection={setDirection} onFilter={setFilter} onWriting={setWriting}
-          onHome={() => goBack(tab)} backLabel={tab === "profile" ? "Profil" : "Home"} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onStart={mode => void start(mode)}
+          onHome={() => goBack(tab)} backLabel={tab === "profile" ? "Profil" : "Home"} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
           onChat={() => openChat(deck)} onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
           onResumeSession={saved => void resumeSaved(saved)}

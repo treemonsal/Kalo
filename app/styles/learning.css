@@ -326,3 +326,5 @@
 .next-step small { font-size: var(--fs-caption); font-weight: 500; opacity: .72; }
 .goal-line.done { flex-wrap: wrap; column-gap: var(--space-3); }
 .goal-streak { display: inline-flex; align-items: center; gap: 4px; color: var(--mark); font-weight: 600; }
+.dont-know { white-space: nowrap; }
+@media (pointer: coarse) { .key { display: none; } }

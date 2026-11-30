@@ -6,7 +6,7 @@ import { Icon } from "./icons";
 import { motionDuration, prefersReducedMotion, textSize } from "./motion";
 import { canSpeak, speak } from "./speak";
 
-type Props = { cards: Card[]; direction: Direction; onExpand: () => void };
+type Props = { cards: Card[]; direction: Direction; onExpand: (cardId: string) => void };
 
 /**
  * The set page starts with a card you can use right away, like Quizlet: tap to turn it, swipe or use the arrows to browse.
@@ -115,7 +115,7 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
       <button type="button" className="icon-button" aria-label="Vorherige Karte" disabled={position === 0} onClick={() => void go(-1)}><Icon kind="chevronLeft" /></button>
       <span className="preview-count" aria-live="polite">{position + 1} / {cards.length}</span>
       <button type="button" className="icon-button" aria-label="Nächste Karte" disabled={position === cards.length - 1} onClick={() => void go(1)}><Icon kind="chevronRight" /></button>
-      <button type="button" className="icon-button preview-expand" aria-label="Kartenmodus im Vollbild" title="Vollbild" onClick={onExpand}><Icon kind="expand" /></button>
+      <button type="button" className="icon-button preview-expand" aria-label="Kartenmodus im Vollbild" title="Vollbild" onClick={() => onExpand(card.id)}><Icon kind="expand" /></button>
     </div>
   </section>;
 }

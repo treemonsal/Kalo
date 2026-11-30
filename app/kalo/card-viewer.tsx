@@ -218,7 +218,7 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
       <div className="actions">
         {later.length > 0 ? <button className="button primary" autoFocus onClick={() => restart(later)}><Icon kind="repeat" /> {later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>
           : <NextStepActions step={nextStep(workspace, now, deck.id)} deckId={deck.id} onStep={onStep} onDone={onHome} />}
-        <button className="button" onClick={onHome}>Zu Home</button>
+        <button className="button" onClick={leave}>Zum Set</button>
         <button className="button" onClick={() => restart(visible)}><Icon kind="shuffle" /> Neu mischen</button>
         {undoButton}
       </div>

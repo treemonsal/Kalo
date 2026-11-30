@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { LEARN_UNIT, MAX_LEARN_ROUNDS, matches, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
+import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
 import { GoalBanner, NextStepActions } from "./progress-ui";
 import { play } from "./sound";
@@ -23,7 +23,7 @@ const modeTitle = { learn: "Lernen", cram: "Pauken", review: "Wiederholen" };
 const grades = ["Noch nicht", "Schwer", "Gut", "Einfach"] as const;
 /** Short, varied, human: one is picked per question, so it does not flicker while the result is shown. */
 const praise = ["Richtig", "Genau", "Stimmt", "Sitzt", "Sauber", "Perfekt"] as const;
-const nudge = ["Noch nicht ganz", "Nicht ganz", "Knapp daneben"] as const;
+const nudge = ["Nicht richtig", "Leider falsch", "Das war's nicht"] as const;
 /** Pause before a correct answer moves on by itself: long enough to see it, short enough to keep the flow. */
 export const AUTO_ADVANCE_MS = 1100;
 function pick<T>(list: readonly T[], seed: string) {
@@ -135,7 +135,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     if (!q || submitted.current === current) return false;
     submitted.current = current;
     const from = current;
-    const correct = self ?? (q.kind === "choice" ? value === q.answer : matches(q.card, session.direction, value));
+    const correct = self ?? (value !== "" && (q.kind === "choice" ? value === q.answer : accepts(q.deck.cards, q.card, session.direction, value)));
     // Sound and colour on the same frame, before the server answers.
     if (show) { setResult({ q, submitted: value, correct, from, to: null }); play(correct ? (q.gold ? "gold" : "correct") : "wrong"); }
     const wasSecure = secure(workspace, q.card.id, session.direction);
@@ -161,7 +161,8 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   const autoKey = shown?.correct && shown.to ? shown.from : "";
   useEffect(() => {
     if (!autoKey) return;
-    const timer = window.setTimeout(() => advance(), shown?.mastered ? AUTO_ADVANCE_MS + 500 : AUTO_ADVANCE_MS);
+    // Someone who opened the examples is reading: then «Weiter» waits for them.
+    const timer = window.setTimeout(() => { if (!document.querySelector("dialog[open]")) advance(); }, shown?.mastered ? AUTO_ADVANCE_MS + 500 : AUTO_ADVANCE_MS);
     return () => window.clearTimeout(timer);
   // advance only reads refs and the latest state setter.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -176,7 +177,8 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     </div>
     {session.mode === "learn" && session.initial.length > 0 ? <div className="study-progress">
       <Mastery session={session} answeredHere={answeredHere} />
-      <span>{mastered.length} von {session.initial.length}{session.done ? " sitzen" : " · Runde " + session.round + "/" + MAX_LEARN_ROUNDS}</span>
+      {/* «sitzen» is said every time: multiple choice alone never counts, so the number must not look broken. */}
+      <span>{mastered.length} von {session.initial.length} sitzen{session.done ? "" : " · Runde " + session.round + "/" + MAX_LEARN_ROUNDS}</span>
     </div> : !session.done || shown ? <div className="study-progress">
       <div className="meter"><i style={{ width: (answered / total) * 100 + "%" }} /></div>
       <span>{answered} von {total} beantwortet</span>
@@ -190,7 +192,9 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
       <p className="milestone-score"><strong>{roundCorrect}</strong> von {session.initial.length} richtig{mastered.length ? " · " + mastered.length + " sitzen" : ""}</p>
       {/* Why the cards come back: recognising is the first step, writing the answer makes it stick. */}
       <p>{q?.kind === "write"
-        ? (roundCorrect === session.initial.length ? "Alle erkannt. " : "") + "Jetzt schreibst du die Antworten selbst. Erst dann sitzt eine Karte."
+        ? (session.initial.some(id => (session.tally[id]?.streak ?? 0) === 1)
+          ? "Einmal richtig geschrieben zählt halb. Schreib sie nochmals, dann sitzen sie."
+          : (roundCorrect === session.initial.length ? "Alle erkannt. " : "") + "Jetzt schreibst du die Antworten selbst. Zweimal richtig, dann sitzt eine Karte.")
         : (session.queue.length === 1 ? "Eine Karte kommt" : session.queue.length + " Karten kommen") + " in Runde " + session.round + " nochmals."}</p>
       {/* The cards of this unit with their state: seeing them listed is the progress, not a number. */}
       <ul className="round-cards">{session.initial.map(id => {
@@ -374,7 +378,7 @@ function AnswerArea({ q, busy, direction, storageKey, submit: saveAnswer, rate: 
 
   function check() {
     if (!answer.trim() || busy) return;
-    if (matches(q.card, direction, answer)) void submit(answer);
+    if (accepts(q.deck.cards, q.card, direction, answer)) void submit(answer);
     else { setPhase("wrong"); play("wrong"); }
   }
 

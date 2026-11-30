@@ -13,7 +13,10 @@ export const seconds = (ms: number) => (Math.floor(ms / 100) / 10).toLocaleStrin
 export function pickPairs(cards: Card[], count = MATCH_PAIRS): Card[] {
   const texts = new Set<string>();
   const picked: Card[] = [];
-  for (const card of shuffle(cards)) {
+  // Tiles are small: long texts only join when there are not enough short ones.
+  const short = (card: Card) => card.front.length <= 70 && card.back.length <= 70;
+  const pool = [...shuffle(cards.filter(short)), ...shuffle(cards.filter(card => !short(card)))];
+  for (const card of pool) {
     const front = card.front.trim().toLocaleLowerCase("de-CH"), back = card.back.trim().toLocaleLowerCase("de-CH");
     if (!front || !back || front === back || texts.has(front) || texts.has(back)) continue;
     texts.add(front); texts.add(back);
