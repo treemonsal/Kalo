@@ -6,7 +6,8 @@ import { examIn, examPace, sitting } from "../../lib/progress";
 import { Icon, type IconKind } from "./icons";
 import ProgressBeam from "./progress-beam";
 import DeckPreview from "./deck-preview";
-import { bestTime, seconds } from "./match-view";
+import { bestTime } from "./match-best";
+import { seconds } from "../../lib/match";
 
 type Props = {
   workspace: Workspace; deck: Deck; time: number; busy: boolean;

@@ -6,16 +6,10 @@ import { PENALTY_MS, pickPairs, seconds, tileSize, tilesFor, type Tile } from ".
 import { Icon } from "./icons";
 import { haptic } from "./motion";
 import { play } from "./sound";
-import { readStored, writeStored } from "./storage";
+import { bestTime, saveBestTime } from "./match-best";
 
 type Phase = "ready" | "play" | "done";
 const clock = () => Date.now();
-export const bestKey = (deckId: string) => "kalo-match-best:" + deckId;
-export function bestTime(deckId: string) {
-  const value = Number(readStored(bestKey(deckId)));
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
-export { seconds } from "../../lib/match";
 
 type Props = { deck: Deck; cards: Card[]; onBack: () => void };
 
@@ -56,7 +50,7 @@ export default function MatchView({ deck, cards, onBack }: Props) {
   function finish(total: number) {
     const previous = bestTime(deck.id);
     const record = previous === null || total < previous;
-    if (record) writeStored(bestKey(deck.id), String(total));
+    if (record) saveBestTime(deck.id, total);
     setBest(record ? total : previous);
     setResult({ ms: total, best: previous, record });
     setPhase("done");

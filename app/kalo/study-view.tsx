@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
-import { GoalBanner, NextStepActions } from "./progress-ui";
+import { ContinueOrStop, GoalBanner, NextStepActions } from "./progress-ui";
 import { play } from "./sound";
 import { Icon, Key } from "./icons";
 import ExamplesButton from "./examples-button";
@@ -450,9 +450,9 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
     <GoalBanner workspace={workspace} now={now} />
     <div className="actions">
       {open.length > 0 ? <button className="button primary" autoFocus={finePointer()} disabled={busy} onClick={onContinue}><Icon kind="repeat" /> Offene Karten üben</button>
-        : otherOpen > 0 ? <><button className="button primary next-step" autoFocus={finePointer()} disabled={busy} onClick={() => onStart("learn")}>
-            <span>{otherOpen <= LEARN_UNIT ? (otherOpen === 1 ? "Letzte Karte lernen" : "Letzte " + otherOpen + " Karten") : "Nächste " + LEARN_UNIT + " Karten"}</span><Icon kind="forward" /></button>
-          <button className="button" onClick={onHome}>Fertig für heute</button></>
+        // The same set and selection go on; only when it is done does the next step look elsewhere.
+        : otherOpen > 0 ? <ContinueOrStop busy={busy} onGo={() => onStart("learn")} onDone={onHome}
+            label={otherOpen > LEARN_UNIT ? "Nächste " + LEARN_UNIT + " Karten" : otherOpen === 1 ? "Letzte Karte lernen" : "Letzte " + otherOpen + " Karten"} />
         : next}
       <button className="text-button" onClick={onBack}>Zum Set</button>
     </div>

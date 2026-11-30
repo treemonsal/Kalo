@@ -71,12 +71,16 @@ export function stepAction(step: Step) {
  * After a round: one more small step is the main offer, stopping is always right beside it.
  * Both are plain choices with no pressure; reaching the daily goal is celebrated separately above.
  */
-export function NextStepActions({ step, onStep, onDone, deckId }: { step: Step; goalReached?: boolean; onStep: (step: Step) => void; onDone: () => void; deckId?: string }) {
+export function NextStepActions({ step, onStep, onDone, deckId }: { step: Step; onStep: (step: Step) => void; onDone: () => void; deckId?: string }) {
   if (step.kind === "done") return <button className="button primary" autoFocus={finePointer()} onClick={onDone}><Icon kind="check" /> Fertig für heute</button>;
-  const elsewhere = deckId && step.deckId !== deckId;
+  return <ContinueOrStop label={stepAction(step)} detail={deckId && step.deckId !== deckId ? step.label : undefined} onGo={() => onStep(step)} onDone={onDone} />;
+}
+
+/** One more small step or stop: the same pair after every kind of round. */
+export function ContinueOrStop({ label, detail, busy, onGo, onDone }: { label: string; detail?: string; busy?: boolean; onGo: () => void; onDone: () => void }) {
   return <>
-    <button className="button primary next-step" autoFocus={finePointer()} onClick={() => onStep(step)}>
-      <span>{stepAction(step)}{elsewhere && <small>{step.label}</small>}</span><Icon kind="forward" /></button>
+    <button className="button primary next-step" autoFocus={finePointer()} disabled={busy} onClick={onGo}>
+      <span>{label}{detail && <small>{detail}</small>}</span><Icon kind="forward" /></button>
     <button className="button" onClick={onDone}>Fertig für heute</button>
   </>;
 }

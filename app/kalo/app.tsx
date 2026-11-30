@@ -471,10 +471,12 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
     navigate("study");
   }
 
-  function cardsIn(target: Deck, side: Direction, selection: Filter) {
+  /** The cards of a set in the chosen selection; every mode uses this one rule. */
+  function selected(target: Deck, side: Direction, selection: Filter) {
     const recent = workspace?.mistakes[target.id + ":" + side] ?? [];
-    return target.cards.filter(card => selection === "all" || (selection === "starred" ? card.starred : recent.includes(card.id))).map(card => card.id);
+    return target.cards.filter(card => selection === "all" || (selection === "starred" ? card.starred : recent.includes(card.id)));
   }
+  const cardsIn = (target: Deck, side: Direction, selection: Filter) => selected(target, side, selection).map(card => card.id);
 
   /** Opens the card mode and continues an unfinished pass of this set, direction and selection. */
   function openCards(target: Deck, side: Direction, selection: Filter, fallback?: { order: string[]; index: number; flipped: boolean }, atCard?: string) {
@@ -706,8 +708,7 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
           shareToken={data?.published?.[deck.id]}
           onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onMatch={() => navigate("match")} />}
 
-        {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={deck.cards.filter(card => filter === "all" || (filter === "starred"
-          ? card.starred : workspace?.mistakes[deck.id + ":" + direction]?.includes(card.id)))} onBack={returnToDeck} />}
+        {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} onBack={returnToDeck} />}
 
         {data && view === "editor" && editor && <EditorView editor={editor} busy={writingBusy} subjects={[...new Set(workspace?.decks.map(item => item.subject).filter((item): item is string => Boolean(item)))]} onChange={changeEditor} onSave={save} onImportNew={() => importText("new")} onChat={() => openChat()} onDiscard={() => void discardDraft()}
           onBack={returnToDeck} onImport={() => importText("append")} onDelete={() => void removeDeck()} />}
