@@ -21,16 +21,8 @@ type Result = { q: Question; submitted: string; correct: boolean; from: string; 
 const modeTitle = { learn: "Lernen", cram: "Pauken", review: "Wiederholen" };
 // One vocabulary everywhere: «Noch nicht» (orange) and «Kann ich» (green); the review adds two steps in between.
 const grades = ["Noch nicht", "Schwer", "Gut", "Einfach"] as const;
-/** Short, varied, human: one is picked per question, so it does not flicker while the result is shown. */
-const praise = ["Richtig", "Genau", "Stimmt", "Sitzt", "Sauber", "Perfekt"] as const;
-const nudge = ["Nicht richtig", "Leider falsch", "Das war's nicht"] as const;
 /** Pause before a correct answer moves on by itself: long enough to see it, short enough to keep the flow. */
 export const AUTO_ADVANCE_MS = 1100;
-function pick<T>(list: readonly T[], seed: string) {
-  let hash = 0;
-  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return list[Math.abs(hash) % list.length];
-}
 const normal = (text: string) => text.normalize("NFC").toLocaleLowerCase("de-CH").trim().replace(/\s+/g, " ");
 
 export function positionOf(session: Session | null | undefined) {
@@ -52,10 +44,6 @@ function useKeys(active: boolean, handler: (key: string) => boolean) {
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   });
-}
-
-function Celebration() {
-  return <div className="celebration" aria-hidden="true"><span><Icon kind="check" size="l" /></span><i /><i /><i /><i /><i /><i /></div>;
 }
 
 /** Recognised in a choice, recalled once, or learned (recalled twice). */
@@ -179,15 +167,8 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
 
   if (roundBreak) return <>{header}
     <section className="panel milestone" key={current}>
-      <Celebration />
       <h2>Runde {session.round - 1} geschafft</h2>
       <p className="milestone-score"><strong>{roundCorrect}</strong> von {session.initial.length} richtig{mastered.length ? " · " + mastered.length + " sitzen" : ""}</p>
-      {/* Why the cards come back: recognising is the first step, writing the answer makes it stick. */}
-      <p>{q?.kind === "write"
-        ? (session.initial.some(id => (session.tally[id]?.streak ?? 0) === 1)
-          ? "Einmal richtig geschrieben zählt halb. Schreib sie nochmals, dann sitzen sie."
-          : (roundCorrect === session.initial.length ? "Alle erkannt. " : "") + "Jetzt schreibst du die Antworten selbst. Zweimal richtig, dann sitzt eine Karte.")
-        : (session.queue.length === 1 ? "Eine Karte kommt" : session.queue.length + " Karten kommen") + " in Runde " + session.round + " nochmals."}</p>
       {/* The cards of this unit with their state: seeing them listed is the progress, not a number. */}
       <ul className="round-cards">{session.initial.map(id => {
         const strength = level(session.tally[id]);
@@ -241,7 +222,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
       {view.kind === "choice"
         ? <Choices q={view} shown={shown} busy={busy} onPick={option => void submit(option)} onNext={() => advance()} />
         : shown ? <Frame zone={<CorrectAnswer submitted={shown.submitted} answer={view.answer} mastered={shown.mastered} />}
-            actions={<><Verdict correct mastered={shown.mastered} seed={shown.from} gold={view.gold} /><NextButton auto disabled={shown.to === null} onClick={() => advance()} /></>} />
+            actions={<NextButton auto disabled={shown.to === null} onClick={() => advance()} />} />
           : q && <AnswerArea key={"answer:" + current} storageKey={draftKey + ":" + current} q={q} busy={busy} direction={session.direction} submit={submit}
               intervals={q.kind === "rate" ? previewIntervals(workspace, q.card.id, session.direction, now) : undefined}
               rate={async grade => Boolean(await mutate({ type: "rate", sessionId: session.id, cursor: session.cursor, grade }))} />}
@@ -266,20 +247,17 @@ function NextButton({ disabled, auto, onClick }: { disabled?: boolean; auto?: bo
     style={{ "--auto-ms": AUTO_ADVANCE_MS + "ms" } as CSSProperties}>Weiter <Icon kind="forward" /></button>;
 }
 
-/** The verdict in words and colour, next to «Weiter». */
-function Verdict({ correct, mastered, gold, skipped, seed }: { correct: boolean; mastered?: boolean; gold?: boolean; skipped?: boolean; seed: string }) {
-  const text = correct ? (mastered ? "Gelernt" : gold ? "Doppelt gezählt" : pick(praise, seed)) : skipped ? "Merk dir diese" : pick(nudge, seed);
-  // Not knowing is not a mistake: it gets the orange of «Noch nicht», not the red of a wrong pick.
-  return <span className={"verdict " + (correct ? "rating-known" : skipped ? "rating-again" : "rating-wrong")} role="status">
-    <Icon kind={correct ? (mastered ? "sparkle" : "check") : "close"} filled={mastered} />{text}</span>;
+/** A result as one line: the mark and the words, no box. Green check for right, red cross for a wrong answer. */
+function AnswerLine({ correct, text, label }: { correct: boolean; text: string; label: string }) {
+  return <p className="answer-line" data-result={correct ? "correct" : "incorrect"}>
+    <Icon kind={correct ? "check" : "close"} /><span className="sr-only">{label}: </span><span data-size={textSize(text)}>{text}</span></p>;
 }
 
-function CorrectAnswer({ submitted, answer, mastered }: { submitted: string; answer: string; mastered?: boolean }) {
-  return <div className="answer-box" data-result="correct">
-    <span className="answer-label"><Icon kind="check" /><span className="sr-only">Richtig</span>{mastered && <span className="mastered-stamp" aria-label="Gemeistert"><Icon kind="sparkle" filled /></span>}</span>
-    <p data-size={textSize(submitted)}>{submitted}</p>
+function CorrectAnswer({ submitted, answer }: { submitted: string; answer: string; mastered?: boolean }) {
+  return <>
+    <AnswerLine correct text={submitted} label="Richtig" />
     {normal(submitted) !== normal(answer) && <p className="answer-note">Musterantwort: {answer}</p>}
-  </div>;
+  </>;
 }
 
 function Choices({ q, shown, busy, onPick, onNext }: { q: Question; shown: Result | null; busy: boolean; onPick: (option: string) => void; onNext: () => void }) {
@@ -299,7 +277,7 @@ function Choices({ q, shown, busy, onPick, onNext }: { q: Question; shown: Resul
         <span data-size={textSize(option)}>{option}</span>
       </button>;
     })}{shown && !shown.correct && <ExampleHint examples={q.card.examples} answer={q.answer} />}</div>}
-    actions={shown ? <><Verdict correct={shown.correct} mastered={shown.mastered} gold={q.gold} skipped={!shown.submitted} seed={shown.from} /><NextButton auto={shown.correct} disabled={shown.to === null} onClick={onNext} /></>
+    actions={shown ? <NextButton auto={shown.correct} disabled={shown.to === null} onClick={onNext} />
       // An empty row of the same height keeps the answers still when the verdict appears.
       // Guessing teaches nothing: «Weiss ich nicht» shows the answer and brings the card back later.
       : <><button type="button" className="text-button dont-know" disabled={busy} onClick={() => onPick("")}>Weiss ich nicht</button><span className="next-placeholder" /></>} />;
@@ -390,12 +368,13 @@ function AnswerArea({ q, busy, direction, storageKey, submit: saveAnswer, rate: 
 
   if (q.kind === "write") return <Frame
     zone={<>
-      <div className="answer-box" data-result="incorrect"><span className="answer-label"><Icon kind="close" />Deine Antwort</span><p data-size={textSize(answer)}>{answer.trim() || "Keine Antwort"}</p></div>
-      <div className="answer-box" data-result="correct"><span className="answer-label"><Icon kind="check" />Richtig wäre</span><p data-size={textSize(q.answer)}>{q.answer}</p>
-        <ExampleHint examples={q.card.examples} answer={q.answer} /></div>
+      {answer.trim() && <AnswerLine correct={false} text={answer} label="Deine Antwort" />}
+      <AnswerLine correct text={q.answer} label="Richtige Antwort" />
+      <ExampleHint examples={q.card.examples} answer={q.answer} />
     </>}
-    actions={<>{answer.trim() ? <button className="button" disabled={busy} onClick={() => void submit(answer, true, false)}>Sinngemäss richtig</button> : <span />}
-      <button className="button primary next-button" disabled={busy} autoFocus={finePointer()} onClick={() => void submit(answer, false, false)}>Weiter <Icon kind="forward" /></button></>} />;
+    actions={<>
+      <button className="button primary next-button" disabled={busy} autoFocus={finePointer()} onClick={() => void submit(answer, false, false)}>Weiter <Icon kind="forward" /></button>
+      {answer.trim() && <button className="text-button self-correct" disabled={busy} onClick={() => void submit(answer, true, false)}>Meine Antwort war sinngemäss richtig</button>}</>} />;
 
   // One way to reveal: the whole answer area is the button.
   if (phase === "input") return <Frame
@@ -426,14 +405,12 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
   const nextDue = session.initial.map(id => Date.parse(workspace.reviews[id + ":" + session.direction]?.due ?? "")).filter(Number.isFinite).sort((a, b) => a - b)[0];
 
   if (session.mode === "learn" && !session.initial.length) return <section className="panel milestone">
-    <span className="finish-mark"><Icon kind="check" size="l" /></span>
     <h2>Hier sitzt schon alles</h2>
     <p>Alle Karten dieser Auswahl hast du sicher gelernt. Sie kommen zur Wiederholung, sobald sie fällig sind.</p>
-    <div className="actions"><button className="button primary" autoFocus onClick={onBack}>Zum Set</button><button className="button" onClick={() => onStart("cram")}><Icon kind="bolt" /> Trotzdem pauken</button></div>
+    <div className="actions"><button className="button primary" autoFocus={finePointer()} onClick={onBack}>Zum Set</button><button className="button" onClick={() => onStart("cram")}><Icon kind="bolt" /> Trotzdem pauken</button></div>
   </section>;
 
   if (session.mode === "learn") return <section className="panel milestone">
-    {open.length ? <span className="finish-mark open"><Icon kind="target" size="l" /></span> : <Celebration />}
     <h2>{open.length ? "Lerneinheit beendet" : "Lerneinheit geschafft"}</h2>
     <p>{mastered.length} von {session.initial.length} Karten sitzen sicher{open.length ? ". " + plural(open.length, "Karte bleibt", "Karten bleiben") + " offen." : " und kommen zur Wiederholung, wenn sie fällig sind."}</p>
     {/* The same list as in the round break, so the unit reads as one story from start to finish. */}
@@ -453,7 +430,6 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
   </section>;
 
   if (session.mode === "cram") return <section className="panel milestone">
-    {session.mistakes.length ? <span className="finish-mark open"><Icon kind="bolt" size="l" /></span> : <Celebration />}
     <h2>Paukrunde beendet</h2>
     <p>{session.correct} von {session.initial.length} Antworten waren richtig.</p>
     {session.mistakes.length > 0 && <div className="summary"><div className="open"><h3><Icon kind="repeat" /> Nochmals üben <span>{session.mistakes.length}</span></h3><ul>{session.mistakes.map(id => <li key={id}>{front(id)}</li>)}</ul></div></div>}
@@ -465,7 +441,6 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
   </section>;
 
   return <section className="panel milestone">
-    {session.initial.length ? <Celebration /> : <span className="finish-mark"><Icon kind="check" size="l" /></span>}
     <h2>{session.initial.length ? "Wiederholung erledigt" : "Nichts fällig"}</h2>
     <p>{session.initial.length ? plural(session.initial.length, "Karte", "Karten") + " wiederholt." : "Für diese Auswahl ist gerade nichts zu wiederholen."}
       {nextDue ? " Die nächste kommt am " + dateFormat.format(nextDue) + "." : ""}</p>

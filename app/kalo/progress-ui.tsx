@@ -152,7 +152,8 @@ export function ResultDonut({ known, later, total }: { known: number; later: num
     { key: "skipped", value: skipped, className: "donut-skipped" },
   ].filter(item => item.value > 0);
   // A small gap separates the segments when there is more than one.
-  const gap = segments.length > 1 ? 4 : 0;
+  // Segments meet without a gap: a gap showed the dark track between green and orange.
+  const gap = 0;
   let offset = 0;
   return <div className="result" role="img" aria-label={percent + " Prozent kannst du. " + known + " kann ich, " + later + " noch nicht" + (skipped ? ", " + skipped + " übersprungen" : "") + "."}>
     <span className="donut">
@@ -169,9 +170,9 @@ export function ResultDonut({ known, later, total }: { known: number; later: num
       <span className="donut-label"><strong>{percent}<small>%</small></strong><span>kannst du</span></span>
     </span>
     <ul className="donut-legend" aria-hidden="true">
-      <li className="donut-known"><i /><span>Kann ich</span><strong>{known}</strong></li>
-      <li className="donut-later"><i /><span>Noch nicht</span><strong>{later}</strong></li>
-      {skipped > 0 && <li className="donut-skipped"><i /><span>Übersprungen</span><strong>{skipped}</strong></li>}
+      <li className="donut-known"><span>Kann ich</span><strong>{known}</strong></li>
+      <li className="donut-later"><span>Noch nicht</span><strong>{later}</strong></li>
+      {skipped > 0 && <li className="donut-skipped"><span>Übersprungen</span><strong>{skipped}</strong></li>}
     </ul>
   </div>;
 }

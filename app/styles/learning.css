@@ -270,16 +270,13 @@
 /* On phones the decision sits where the thumb is: the action row sticks to the bottom edge while a long list scrolls. */
 @media (max-width: 540px) {
   .question { padding-bottom: var(--space-4); }
-  .question .action-bar:has(button) { position: sticky; bottom: max(var(--space-3), env(safe-area-inset-bottom)); z-index: 2; margin-inline: calc(-1 * var(--space-2)); padding: var(--space-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
   .question .action-bar { min-height: 68px; }
-  .question .next-button { flex: 1; max-width: 60%; }
 }
 @media (prefers-reduced-motion: reduce) { .next-button[data-auto]::after { animation: none; } }
 /* Phones: the question stays on top, the answers sit at the bottom where the thumb rests (like a native quiz app). */
 @media (max-width: 540px) {
   .shell[data-view="study"] .main:has(> .question) { display: flex; flex-direction: column; min-height: 100dvh; }
   .shell[data-view="study"] .main > .question { flex: 1; display: flex; flex-direction: column; }
-  .question > .answer-zone { margin-top: auto; min-height: 0; }
   .answer[data-result="missed"] { border-width: 2px; padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px); }
 }
 
@@ -300,9 +297,8 @@
 /* Phones: round breaks and results fill the screen with their main action at the bottom edge, like the questions. */
 @media (max-width: 540px) {
   .shell[data-view="study"] .main:has(> .milestone) { display: flex; flex-direction: column; min-height: 100dvh; }
-  .shell[data-view="study"] .main > .milestone { flex: 1; display: flex; flex-direction: column; align-items: stretch; }
+  .shell[data-view="study"] .main > .milestone { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
   .milestone > :is(.celebration, .finish-mark) { align-self: flex-start; }
-  .milestone > :is(.action-bar, .actions):last-child { margin-top: auto; padding-top: var(--space-5); }
   .milestone > .action-bar .button.primary { flex: 1; }
   .milestone > .actions:last-child { display: grid; width: 100%; gap: var(--space-2); }
   .milestone > .actions .button { width: 100%; min-height: 52px; }
@@ -312,7 +308,7 @@
 .round-cards li:nth-child(2) { animation-delay: calc(30ms * var(--motion-scale)); } .round-cards li:nth-child(3) { animation-delay: calc(60ms * var(--motion-scale)); }
 .round-cards li:nth-child(4) { animation-delay: calc(90ms * var(--motion-scale)); } .round-cards li:nth-child(n+5) { animation-delay: calc(120ms * var(--motion-scale)); }
 .round-cards span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.round-cards [data-level="0"] { color: var(--again-ink); }
+.round-cards [data-level="0"] .icon-svg { color: var(--again-ink); }
 .round-cards :is([data-level="1"], [data-level="2"]) .icon-svg { color: var(--known-ink); opacity: .7; }
 .round-cards [data-level="3"] .icon-svg { color: var(--known-ink); }
 @media (max-width: 540px) { .milestone > .action-bar > span:empty { display: none; } }
@@ -324,12 +320,6 @@
 .dont-know { white-space: nowrap; }
 @media (pointer: coarse) { .key { display: none; } }
 
-/* Design pass (01.12.2026). The verdict colours the whole bottom row, so the result reads at a glance. */
-.question .action-bar:has(> .verdict) { margin-inline: calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); animation: answer-in var(--t-base) var(--ease-settle) both; }
-.question .action-bar:has(> .verdict.rating-known) { background: var(--known-bg); border-color: var(--known-line); }
-.question .action-bar:has(> .verdict.rating-wrong) { background: var(--wrong-bg); border-color: var(--wrong-line); }
-.question .action-bar:has(> .verdict.rating-again) { background: var(--again-bg); border-color: var(--again-line); }
-@media (max-width: 540px) { .question .action-bar:has(> .verdict) { backdrop-filter: none; -webkit-backdrop-filter: none; } }
 .milestone .round-cards { margin-bottom: var(--space-2); }
 /* Card mode result: one calm column on phones instead of buttons wrapping two by two. */
 @media (max-width: 540px) {
@@ -342,7 +332,21 @@
 .card-dock .icon-button { width: 48px; height: 48px; color: var(--muted); }
 .card-dock .icon-button:disabled { opacity: .3; }
 .card-dock .button { min-height: 56px; padding-inline: var(--space-3); font-size: var(--fs-headline); white-space: nowrap; }
-.card-dock .button.rate-again { border: 1px solid var(--again-line); background: var(--again-bg); color: var(--again-ink); }
-.card-dock .button.rate-known { border: 1px solid var(--known-line); background: var(--known-bg); color: var(--known-ink); }
+.card-dock .button.rate-again, .card-dock .button.rate-known { border: 0; background: none; box-shadow: none; }
 @media (max-height: 600px) { .card-dock { margin-top: var(--space-2); } .card-dock .button { min-height: 48px; } }
 @media (max-width: 359px) { .card-dock { grid-template-columns: 40px 1fr 1fr 40px; gap: 6px; } .card-dock .icon-button { width: 40px; } .card-dock .button { font-size: var(--fs-callout); } .card-dock .button .icon-svg { display: none; } }
+
+/* 01.12.2026, Tims Rückmeldung: the round sits in the middle of the screen, results are plain lines, «Weiter» spans the row. */
+@media (max-width: 540px) { .shell[data-view="study"] .main > .question { justify-content: center; } }
+.question .action-bar:has(.next-button) { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: var(--space-2); }
+.question .next-button { width: 100%; min-height: 56px; }
+.self-correct { justify-self: center; color: var(--muted); font-size: var(--fs-callout); }
+.answer-line { display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-1) 0; font-weight: 600; font-size: var(--fs-headline); overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; animation: answer-in var(--t-base) var(--ease-settle) both; }
+.answer-line .icon-svg { flex: none; width: 22px; height: 22px; }
+.answer-line[data-result="correct"] .icon-svg { color: var(--known-ink); }
+.answer-line[data-result="incorrect"] .icon-svg { color: var(--wrong-ink); }
+.answer-line[data-result="incorrect"] > span:last-child { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.answer-line + .answer-line { animation-delay: calc(60ms * var(--motion-scale)); }
+.answer-line [data-size] { font-size: inherit; line-height: 1.35; }
+.question .action-bar > .next-button { margin-left: 0; }
+.answer-line[data-result] { border: 0; background: none; }

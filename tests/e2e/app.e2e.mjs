@@ -300,13 +300,14 @@ await scenario("Quizlet-Runde: Vorschaukarte, Gruppen, richtige Antwort geht von
   await page.waitForFunction(() => document.querySelector(".preview-card")?.textContent?.includes("invoice"));
   await page.getByRole("button", { name: "Nächste Karte" }).click();
   await page.waitForFunction(() => document.querySelector(".preview-count")?.textContent === "2 / 5");
-  assert.equal(await page.locator(".card-group[data-stage=new] li").count(), 5, "alle Karten neu");
+  assert.equal(await page.locator(".card-rows li").count(), 5, "alle Karten in einer Liste");
   await page.locator(".mode.lead").click();
   await page.waitForSelector("#prompt");
   const prompt = await page.locator("#prompt").innerText();
   const answer = vocabulary.find(card => card.front === prompt)?.back;
   await page.locator(".answer", { hasText: answer }).click();
-  await page.waitForSelector(".verdict.rating-known");
+  await page.waitForSelector(".answer[data-result=correct]");
+  assert.ok(await page.locator(".next-button[data-auto]").count(), "Weiter füllt sich");
   // No tap needed: the next question arrives by itself.
   await page.waitForFunction(old => document.querySelector("#prompt")?.textContent !== old, prompt, { timeout: 4000 });
   const next = await page.locator("#prompt").innerText();

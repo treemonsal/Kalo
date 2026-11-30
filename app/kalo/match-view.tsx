@@ -108,7 +108,6 @@ export default function MatchView({ deck, cards, onBack }: Props) {
     </div>}
 
     {phase === "done" && result && <div className="match-done" role="status">
-      <span className="match-mark done" aria-hidden="true"><Icon kind="check" size="l" /></span>
       <h2>{result.record ? (result.best === null ? "Erste Bestzeit" : "Neue Bestzeit") : "Geschafft"}</h2>
       <p className="match-score">{seconds(result.ms)}</p>
       <p className="muted">{result.record && result.best !== null ? seconds(result.best - result.ms) + " schneller als bisher."
