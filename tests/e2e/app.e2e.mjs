@@ -188,8 +188,8 @@ await scenario("Gemischtes Wiederholen: Hilfe und Lückentext bleiben im richtig
     await page.waitForSelector("text=Als Karte gespeichert");
     await page.getByRole("button", { name: "Beispiele schliessen" }).click();
     await page.waitForSelector(".examples-dialog", { state: "detached" });
-    await page.locator(".answer-box.placeholder").click();
-    await page.locator('.grades button[data-grade="3"]').click();
+    await page.getByRole("button", { name: "Antwort aufdecken" }).click();
+    await page.locator('.dock-main button[data-grade="3"]').click();
     // Ratings are stored asynchronously in the local journal; wait for the next question before reading it.
     if (i === 0) await page.waitForFunction(previous => {
       const question = document.querySelector("#prompt");

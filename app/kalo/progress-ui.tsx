@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { ReactNode } from "react";
 import { dayOf, type Workspace } from "../../lib/learning";
 import { dayStats, goalOf, levels, streak, type Step } from "../../lib/progress";
 import type { PartnerSummary } from "../../lib/social";
@@ -68,21 +68,21 @@ export function stepAction(step: Step) {
 }
 
 /**
- * After a round: one more small step is the main offer, stopping is always right beside it.
- * Both are plain choices with no pressure; reaching the daily goal is celebrated separately above.
+ * The row at the bottom of every study screen: one wide main action, a quiet second one below.
+ * Both slots always keep their height, so the main button never moves between questions and results.
  */
-export function NextStepActions({ step, onStep, onDone, deckId }: { step: Step; onStep: (step: Step) => void; onDone: () => void; deckId?: string }) {
-  if (step.kind === "done") return <button className="button primary" autoFocus={finePointer()} onClick={onDone}><Icon kind="check" /> Fertig für heute</button>;
-  return <ContinueOrStop label={stepAction(step)} detail={deckId && step.deckId !== deckId ? step.label : undefined} onGo={() => onStep(step)} onDone={onDone} />;
+export function Dock({ main, more }: { main?: ReactNode; more?: ReactNode }) {
+  return <div className="stage-dock"><div className="dock-main">{main}</div><div className="dock-more">{more}</div></div>;
 }
 
-/** One more small step or stop: the same pair after every kind of round. */
-export function ContinueOrStop({ label, detail, busy, onGo, onDone }: { label: string; detail?: string; busy?: boolean; onGo: () => void; onDone: () => void }) {
-  return <>
-    <button className="button primary next-step" autoFocus={finePointer()} disabled={busy} onClick={onGo}>
-      <span>{label}{detail && <small>{detail}</small>}</span><Icon kind="forward" /></button>
-    <button className="button" onClick={onDone}>Fertig für heute</button>
-  </>;
+/** After a round: one more small step as the main action, stopping for today right below it. */
+export function nextDock(step: Step, deckId: string, onStep: (step: Step) => void, onDone: () => void) {
+  if (step.kind === "done") return { main: <button className="button primary" autoFocus={finePointer()} onClick={onDone}>Fertig für heute</button>, more: null };
+  return {
+    main: <button className="button primary next-step" autoFocus={finePointer()} onClick={() => onStep(step)}>
+      <span>{stepAction(step)}{step.deckId !== deckId && <small>{step.label}</small>}</span></button>,
+    more: <button className="text-button" onClick={onDone}>Fertig für heute</button>,
+  };
 }
 
 export function GoalBanner({ workspace, now }: { workspace: Workspace; now: number }) {
@@ -146,26 +146,16 @@ export function ResultDonut({ known, later, total }: { known: number; later: num
   const length = 2 * Math.PI * radius;
   const skipped = Math.max(0, total - known - later);
   const percent = Math.round((known / Math.max(1, total)) * 100);
-  const segments = [
-    { key: "known", value: known, className: "donut-known" },
-    { key: "later", value: later, className: "donut-later" },
-    { key: "skipped", value: skipped, className: "donut-skipped" },
-  ].filter(item => item.value > 0);
-  // A small gap separates the segments when there is more than one.
-  // Segments meet without a gap: a gap showed the dark track between green and orange.
-  const gap = 0;
-  let offset = 0;
+  const unit = length / Math.max(1, total);
+  // «Noch nicht» is the whole ring underneath and «Kann ich» lies on top: the two colours meet without a seam.
+  const arc = (value: number, start: number, className: string) => value > 0 && <circle cx="64" cy="64" r={radius} className={"donut-segment " + className}
+    strokeDasharray={value * unit + " " + (length - value * unit)} strokeDashoffset={-start * unit} />;
   return <div className="result" role="img" aria-label={percent + " Prozent kannst du. " + known + " kann ich, " + later + " noch nicht" + (skipped ? ", " + skipped + " übersprungen" : "") + "."}>
     <span className="donut">
       <svg viewBox="0 0 128 128" aria-hidden="true">
-        <circle cx="64" cy="64" r={radius} className="donut-track" />
-        {segments.map(item => {
-          const size = Math.max(0, (item.value / Math.max(1, total)) * length - gap);
-          const circle = <circle key={item.key} cx="64" cy="64" r={radius} className={"donut-segment " + item.className}
-            strokeDasharray={size + " " + (length - size)} strokeDashoffset={-offset} style={{ "--size": size + "px", "--rest": length - size + "px" } as CSSProperties} />;
-          offset += (item.value / Math.max(1, total)) * length;
-          return circle;
-        })}
+        <circle cx="64" cy="64" r={radius} className={later > 0 ? "donut-segment donut-later" : "donut-track"} />
+        {arc(known, 0, "donut-known")}
+        {arc(skipped, known + later, "donut-skipped")}
       </svg>
       <span className="donut-label"><strong>{percent}<small>%</small></strong><span>kannst du</span></span>
     </span>

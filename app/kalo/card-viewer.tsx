@@ -5,7 +5,7 @@ import { openDialog } from "./motion";
 import { lockViewport } from "../../lib/viewport-lock";
 import { shuffle, type Deck, type Direction, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
-import { GoalBanner, NextStepActions, ResultDonut } from "./progress-ui";
+import { Dock, GoalBanner, ResultDonut, nextDock } from "./progress-ui";
 import { play } from "./sound";
 import { ErrorBanner, type Confirm, type Problem } from "./feedback";
 import Flashcard, { type FlashcardHandle } from "./flashcard";
@@ -183,7 +183,6 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     onBack();
   }
 
-  const undoButton = last && <button className="text-button" onClick={() => undo()}><Icon kind="undo" /> Rückgängig <Key>Z</Key></button>;
   const content = !card && !sorted
     ? <section className="panel flow"><h1>Karte nicht verfügbar</h1><p>Diese Karte wurde inzwischen gelöscht.</p><button className="button" onClick={leave}>Zum Set</button></section>
     : <section className="card-viewer">
@@ -191,9 +190,11 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
       <button className="icon-button" aria-label="Zurück zum Set" title="Zurück zum Set" onClick={leave}><Icon kind="back" /></button>
       {/* Same layout as every learning mode: mode and set on top, bar and counter below. */}
       <div className="toolbar-title"><h1>Karten</h1><span className="counter">{deck.title}</span></div>
+      {/* At the result the last rating can still be taken back, where «Von vorne» would do nothing. */}
+      {sorted && last ? <button className="icon-button" aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button> :
       <button className="icon-button" aria-label="Von vorne beginnen" title="Von vorne" disabled={sorted || position === 0} onClick={async () => {
         if (await confirm({ title: "Von vorne beginnen?", message: "Der Durchgang startet wieder bei Karte 1. Deine Bewertungen bleiben gespeichert.", confirm: "Von vorne" })) startOver();
-      }}><Icon kind="repeat" /></button>
+      }}><Icon kind="repeat" /></button>}
       <button className="icon-button" aria-label="Karten mischen und neu beginnen" title="Mischen" onClick={async () => {
         if (position === 0 || await confirm({ title: "Mischen und neu beginnen?", message: "Der Durchgang startet gemischt wieder bei Karte 1.", confirm: "Mischen" })) restart(visible);
       }}><Icon kind="shuffle" /></button>
@@ -210,17 +211,17 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
       <span className="sort-count known" key={"k" + known} data-bump={known > 0 || undefined} aria-label={known + " kann ich"}><b>{known}</b></span>
     </div>}
 
-    {sorted || !card ? <section className="panel finish">
-      <h2>{later.length ? "Set durchgesehen" : "Alles gewusst"}</h2>
-      <ResultDonut known={known} later={later.length} total={visible.length} />
-      <GoalBanner workspace={workspace} now={now} />
-      <div className="actions">
-        {later.length > 0 ? <button className="button primary" autoFocus onClick={() => restart(later)}><Icon kind="repeat" /> {later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>
-          : <NextStepActions step={nextStep(workspace, now, deck.id)} deckId={deck.id} onStep={onStep} onDone={onHome} />}
-        <button className="button" onClick={leave}>Zum Set</button>
-        <button className="button" onClick={() => restart(visible)}><Icon kind="shuffle" /> Neu mischen</button>
-        {undoButton}
+    {sorted || !card ? <section className="panel finish stage">
+      <div className="milestone-body">
+        <h2>{later.length ? "Set durchgesehen" : "Alles gewusst"}</h2>
+        <ResultDonut known={known} later={later.length} total={visible.length} />
+        <GoalBanner workspace={workspace} now={now} />
       </div>
+      {/* The same dock as after a learning round: the next step, or back to the set. Shuffle and undo stay in the top bar. */}
+      {later.length > 0
+        ? <Dock main={<button className="button primary" autoFocus onClick={() => restart(later)}>{later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>}
+            more={<button className="text-button" onClick={leave}>Zum Set</button>} />
+        : <Dock {...nextDock(nextStep(workspace, now, deck.id), deck.id, onStep, onHome)} />}
     </section> : <>
       <Flashcard ref={flashcard} entry={entry} flipped={flipped}
         card={{ key: card.id, question: card[direction], answer: card[other], examples: card.examples }}

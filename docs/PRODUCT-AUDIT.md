@@ -11,7 +11,7 @@ Single Source of Truth für die UX-Runde ab 30.11.2026, Branch `claude/product-u
 | Umsetzung | Commits `8a1179f`, `3cb73d3` und folgende |
 | Unabhängige Review | erledigt 30.11., Ergebnisse unten |
 | Screenshots für Tim | 41 Bilder und 1 Video von `46d36d0`, Revisionsseite als Artifact, lokal unter `07 Claude/03_Codex/Kalo_Revision_2026-12-01b` |
-| Tims Rückmeldungen | zwei Runden umgesetzt (`e25eae7`, `46d36d0`), siehe unten |
+| Tims Rückmeldungen | drei Runden umgesetzt (`e25eae7`, `46d36d0`, Runde 3 am 02.12.), siehe unten |
 | GitHub | nichts gepusht, wartet auf Tims ausdrückliche Freigabe |
 
 ## Beobachtet bei Quizlet (nicht angenommen)
@@ -80,6 +80,9 @@ Nutzerwünsche aus HANDOVER (N) bleiben: Orange für «Noch nicht», Navigation 
 | 2 | Kartenmodus: «Noch nicht» und «Kann ich» ohne Pillen, Donut ohne Lücke und ohne Punkte | |
 | 2 | Rundenpause und Abschlüsse ohne grosses Häkchen und ohne Erklärtext | Teil von Entscheid 10 |
 | 2 | Lernen und Pauken: Inhalt mittig auf dem Handy | Inhalt unten |
+| 3 | Ein Gerüst für alle Lernscreens: Inhalt mittig in der Karte, unten eine Leiste mit festem Platz für Hauptknopf und Textknopf. Gilt für Fragen, Ergebnisse, Rundenpause, Abschlüsse, Kartenmodus-Ergebnis und Zuordnen | verstreute Knopfpositionen |
+| 3 | Kuchendiagramm: Orange als ganzer Ring darunter, Grün darüber, keine Zeichenanimation | Lücke während der Animation |
+| 3 | Wiederholung erledigt ohne Untertext, Abschlüsse ohne «Zum Set» (Pfeil oben), keine Pfeile in Knöpfen, keine Funkeln-Icons | |
 
 ## Unabhängige Review (Subagent, Playwright gegen laufende App)
 

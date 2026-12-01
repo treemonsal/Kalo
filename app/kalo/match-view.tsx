@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { haptic } from "./motion";
 import { play } from "./sound";
 import { bestTime, saveBestTime } from "./match-best";
+import { Dock } from "./progress-ui";
 
 type Phase = "ready" | "play" | "done";
 const clock = () => Date.now();
@@ -89,13 +90,14 @@ export default function MatchView({ deck, cards, onBack }: Props) {
       {phase === "play" && <span className="match-time" data-penalty={penalty > 0 || undefined} key={penalty} aria-label={"Zeit " + seconds(time)}>{seconds(time)}</span>}
     </header>
 
-    {phase === "ready" && <div className="match-intro">
-      <span className="match-mark" aria-hidden="true"><Icon kind="match" size="l" /></span>
-      <h2>Finde die Paare</h2>
-      <p>Tippe auf einen Begriff und dann auf seine Antwort. {pairs} Paare, ein Fehler kostet eine Sekunde.</p>
-      {best !== null && <p className="match-best"><Icon kind="clock" size="s" /> Bestzeit {seconds(best)}</p>}
-      <button className="button primary match-start" autoFocus onClick={begin} disabled={pairs < 2}>Spiel starten</button>
-    </div>}
+    {phase === "ready" && <section className="panel stage match-intro">
+      <div className="milestone-body">
+        <h2>Finde die Paare</h2>
+        <p>Tippe auf einen Begriff und dann auf seine Antwort. {pairs} Paare, ein Fehler kostet eine Sekunde.</p>
+        {best !== null && <p className="match-best">Bestzeit {seconds(best)}</p>}
+      </div>
+      <Dock main={<button className="button primary match-start" autoFocus onClick={begin} disabled={pairs < 2}>Spiel starten</button>} />
+    </section>}
 
     {phase === "play" && <div className="match-grid" role="group" aria-label="Kacheln" data-count={tiles.length}>
       {tiles.map(tile => {
@@ -107,16 +109,16 @@ export default function MatchView({ deck, cards, onBack }: Props) {
       })}
     </div>}
 
-    {phase === "done" && result && <div className="match-done" role="status">
-      <h2>{result.record ? (result.best === null ? "Erste Bestzeit" : "Neue Bestzeit") : "Geschafft"}</h2>
-      <p className="match-score">{seconds(result.ms)}</p>
-      <p className="muted">{result.record && result.best !== null ? seconds(result.best - result.ms) + " schneller als bisher."
-        : result.best !== null ? "Bestzeit " + seconds(result.best) + ". " + (penalty ? "Ohne Fehler wärst du bei " + seconds(result.ms - penalty) + "." : "")
-        : penalty ? "Davon " + seconds(penalty) + " Strafzeit für " + (penalty === PENALTY_MS ? "einen Fehler." : penalty / PENALTY_MS + " Fehler.") : "Ohne einen Fehler."}</p>
-      <div className="actions">
-        <button className="button primary" autoFocus onClick={again}><Icon kind="repeat" /> Nochmals</button>
-        <button className="button" onClick={onBack}>Zum Set</button>
+    {phase === "done" && result && <section className="panel stage match-done">
+      <div className="milestone-body" role="status">
+        <h2>{result.record ? (result.best === null ? "Erste Bestzeit" : "Neue Bestzeit") : "Geschafft"}</h2>
+        <p className="match-score">{seconds(result.ms)}</p>
+        <p>{result.record && result.best !== null ? seconds(result.best - result.ms) + " schneller als bisher."
+          : result.best !== null ? "Bestzeit " + seconds(result.best) + ". " + (penalty ? "Ohne Fehler wärst du bei " + seconds(result.ms - penalty) + "." : "")
+          : penalty ? "Davon " + seconds(penalty) + " Strafzeit für " + (penalty === PENALTY_MS ? "einen Fehler." : penalty / PENALTY_MS + " Fehler.") : "Ohne einen Fehler."}</p>
       </div>
-    </div>}
+      <Dock main={<button className="button primary" autoFocus onClick={again}>Nochmals</button>}
+        more={<button className="text-button" onClick={onBack}>Zum Set</button>} />
+    </section>}
   </section>;
 }

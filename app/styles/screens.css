@@ -193,11 +193,11 @@ input[type=date]::-webkit-date-and-time-value { text-align: left; }
 .donut { position: relative; display: grid; place-items: center; width: 148px; height: 148px; flex: none; }
 .donut svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .donut-track { fill: none; stroke: var(--line); stroke-width: 14; }
-.donut-segment { fill: none; stroke-width: 14; stroke-linecap: butt; animation: donut-draw calc(900ms * var(--motion-scale)) var(--ease-settle) both; }
+.donut-segment { fill: none; stroke-width: 14; stroke-linecap: butt; }
+.donut svg { animation: answer-in var(--t-base) var(--ease-settle) both; }
 .donut-segment.donut-known { stroke: var(--known-ink); }
-.donut-segment.donut-later { stroke: var(--again-ink); animation-delay: calc(120ms * var(--motion-scale)); }
-.donut-segment.donut-skipped { stroke: var(--line-strong); animation-delay: calc(200ms * var(--motion-scale)); }
-@keyframes donut-draw { from { stroke-dasharray: 0 calc(var(--size) + var(--rest)); } }
+.donut-segment.donut-later { stroke: var(--again-ink); }
+.donut-segment.donut-skipped { stroke: var(--line-strong); }
 .donut-label { position: relative; display: grid; justify-items: center; line-height: 1.05; }
 .donut-label strong { font-size: 2.3rem; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .donut-label small { font-size: 1.1rem; font-weight: 600; margin-left: 2px; }
@@ -212,7 +212,6 @@ input[type=date]::-webkit-date-and-time-value { text-align: left; }
 .donut-legend .donut-later i { background: var(--again-ink); }
 .donut-legend .donut-later strong { color: var(--again-ink); }
 .donut-legend .donut-skipped i { background: var(--line-strong); }
-@media (prefers-reduced-motion: reduce) { .donut-segment { animation: none; } }
 
 /* Focus views: learning, cards, editor and import hide the dock, the back arrow leads out. */
 .shell:is([data-view="study"], [data-view="cards"], [data-view="duel"]) .bottom-dock { display: none; }
@@ -577,3 +576,13 @@ button.answer-box.placeholder span { font-size: var(--fs-footnote); font-weight:
 .preview-hint, .card-hint { color: var(--muted); }
 .main { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .paused-rounds summary { font-size: var(--fs-footnote); color: var(--muted); }
+
+/* Zuordnen start and result use the study frame: text in the middle of the card, the dock at its bottom. */
+.match > .stage { flex: 1; margin-top: var(--space-4); }
+.match-intro, .match-done { display: flex; align-content: initial; justify-items: initial; text-align: left; padding: var(--space-5) var(--space-5) var(--space-3); }
+.match-intro p, .match-done p { max-width: none; }
+.match-done .match-score { justify-self: start; }
+/* Same bottom edge as the card mode, so the main button sits at the same height in every mode. */
+.shell:is([data-view="study"], [data-view="match"]) .main { padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
+.shell[data-view="match"] .main { display: flex; flex-direction: column; min-height: 100dvh; }
+.shell[data-view="match"] .main > .match { flex: 1; min-height: 0; }
