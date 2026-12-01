@@ -68,8 +68,8 @@ export default function DeckView(props: Props) {
   const allModes: { mode: "cards" | "learn" | "cram" | "review" | "match"; icon: IconKind; title: string; text: string }[] = [
     { mode: "learn", icon: "target", title: "Lernen", text: open > 8 ? "8 von " + open + " offen" : open + " offen" },
     { mode: "review", icon: "repeat", title: "Wiederholen", text: due ? due + " fällig" : Number.isFinite(next) ? whenDue(next, time) : "0 fällig" },
-    { mode: "cram", icon: "bolt", title: "Pauken", text: String(visible.length) },
     { mode: "cards", icon: "cards", title: "Karten", text: resume ? "weiter bei " + (resume.index + 1) + " von " + visible.length : String(visible.length) },
+    { mode: "cram", icon: "bolt", title: "Pauken", text: String(visible.length) },
     { mode: "match", icon: "match", title: "Zuordnen", text: visible.length < 2 ? "ab 2 Karten" : best ? "Bestzeit " + seconds(best) : "auf Zeit" },
   ];
   // Eine Hauptaktion: neue Karten lernen, sonst fällige wiederholen. Die übrigen Modi stehen kleiner darunter.

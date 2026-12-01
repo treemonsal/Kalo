@@ -340,6 +340,11 @@
 .dock-main > .button { width: 100%; min-height: 56px; margin: 0; }
 .dock-more { display: grid; place-items: center; min-height: 44px; }
 .dock-more > .text-button { color: var(--muted); font-size: var(--fs-callout); font-weight: 500; }
+/* A choice has no main action until answered. Keep its skip directly below the options,
+   with the whole group centred instead of reserving an empty primary-button slot. */
+.question[data-choice-pending] > .stage-dock { flex: 0 0 auto; justify-content: flex-start; gap: 0; }
+.question[data-choice-pending] > .stage-dock > .dock-main { display: none; }
+.question[data-choice-pending]::after { content: ""; flex: 1 1 0; }
 .stage .answer-zone { min-height: 0; }
 .stage .question-content { animation: question-in var(--t-base) var(--ease-settle) both; }
 .revealed-answer { padding-top: var(--space-4); border-top: 1px solid var(--line); font-size: var(--fs-headline); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; animation: answer-in var(--t-base) var(--ease-settle) both; }

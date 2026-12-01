@@ -180,7 +180,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   const view = shown?.q ?? q;
   if (!view) return header;
   return <>{header}
-    <section ref={panel} className="panel question stage" data-gold={view.gold || undefined} data-examples aria-labelledby="prompt"
+    <section ref={panel} className="panel question stage" data-gold={view.gold || undefined} data-examples data-choice-pending={view.kind === "choice" && !shown || undefined} aria-labelledby="prompt"
       onPointerDown={event => {
         if (!shown?.to || leaving.current || !event.isPrimary) return;
         swipe.current = { id: event.pointerId, x: event.clientX, dx: 0 };
