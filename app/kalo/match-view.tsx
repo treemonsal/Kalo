@@ -92,11 +92,12 @@ export default function MatchView({ deck, cards, onBack }: Props) {
 
     {phase === "ready" && <section className="panel stage match-intro">
       <div className="milestone-body">
-        <h2>Finde die Paare</h2>
-        <p>Tippe auf einen Begriff und dann auf seine Antwort. {pairs} Paare, ein Fehler kostet eine Sekunde.</p>
+        <h2>{pairs < 2 ? "Keine eindeutigen Paare" : "Finde die Paare"}</h2>
+        <p>{pairs < 2 ? "Für dieses Spiel brauchst du mindestens zwei Paare mit unterschiedlichen Texten."
+          : <>Tippe auf einen Begriff und dann auf seine Antwort. {pairs} Paare, ein Fehler kostet eine Sekunde.</>}</p>
         {best !== null && <p className="match-best">Bestzeit {seconds(best)}</p>}
       </div>
-      <Dock main={<button className="button primary match-start" autoFocus onClick={begin} disabled={pairs < 2}>Spiel starten</button>} />
+      <Dock main={<button className="button primary match-start" autoFocus onClick={pairs < 2 ? onBack : begin}>{pairs < 2 ? "Zum Set" : "Spiel starten"}</button>} />
     </section>}
 
     {phase === "play" && <div className="match-grid" role="group" aria-label="Kacheln" data-count={tiles.length}>

@@ -31,6 +31,14 @@ test("Zeit und Kachelgrösse sind lesbar", () => {
   assert.equal(tileSize("Übersicht über Vermögen (Aktiven) und Kapital (Passiven) an einem Stichtag"), "s");
 });
 
+test("Zuordnen findet zwei mögliche Paare auch nach einem blockierenden ersten Paar", context => {
+  context.mock.method(Math, "random", () => 0.999999);
+  const cards = [card("ab", "A", "B"), card("ac", "A", "C"), card("bd", "B", "D")];
+  assert.deepEqual(pickPairs(cards).map(item => item.id), ["ac", "bd"]);
+  assert.equal(pickPairs(cards, 1).length, 1);
+  assert.equal(pickPairs(cards, 0).length, 0);
+});
+
 test("Die Vorlesesprache wird pro Text erkannt, Deutsch gewinnt bei Gleichstand", () => {
   assert.equal(guessLanguage("balance sheet"), "en-GB");
   assert.equal(guessLanguage("the right side of the account"), "en-GB");

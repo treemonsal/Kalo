@@ -246,7 +246,7 @@ await scenario("Feinschliff: Kreis mittig, kein Leuchten, Dialog dunkelt Leiste 
   assert.ok(centre[0] < 2 && centre[1] < 3, "Zahl mittig im Kreis: " + centre);
 });
 
-await scenario("Lernleiste: eine Füllung in Textfarbe, zählt erreichte Stufen, läuft nie zurück, Lernstand bleibt", phone, async page => {
+await scenario("Lernleiste: startet und setzt leer fort, Lernstand bleibt und neue Antworten füllen sie", phone, async page => {
   await save(page, "Leiste", vocabulary.slice(0, 2));
   const seeded = await page.evaluate(async () => {
     const { workspace } = await (await fetch("/api/workspace")).json();
@@ -261,8 +261,7 @@ await scenario("Lernleiste: eine Füllung in Textfarbe, zählt erreichte Stufen,
   await page.locator(".deck-tile", { hasText: "Leiste" }).click();
   await page.locator("button.mode", { hasText: "Lernen" }).click();
   await page.waitForSelector("#prompt");
-  // Two of three steps reached for both cards: the line starts there, not empty.
-  assert.ok(Math.abs(await width() - 200 / 3) < 0.5, "Leiste zeigt erreichte Stufen: " + await width());
+  assert.equal(await width(), 0, "gespeicherte Stufen füllen die neue Leiste nicht");
   const fill = await page.locator(".study-progress .progress-line > i").evaluate(element => getComputedStyle(element).backgroundColor);
   const text = await page.evaluate(() => getComputedStyle(document.body).color);
   assert.equal(fill, text, "eine Füllung in Textfarbe");
@@ -283,12 +282,83 @@ await scenario("Lernleiste: eine Füllung in Textfarbe, zählt erreichte Stufen,
   const resumed = await workspace();
   assert.deepEqual(resumed.progress, afterAnswer.progress);
   assert.equal(resumed.session.cursor, afterAnswer.session.cursor, "Fortsetzen erhält die Kartenposition");
+  assert.equal(await width(), 0, "auch beim Fortsetzen ist die Leiste leer");
 
   const prompt = await page.locator("#prompt").innerText();
   await page.locator(".answer-field textarea").fill(vocabulary.find(card => card.front === prompt).back);
   const resumedWidth = await width();
   await page.getByRole("button", { name: "Prüfen" }).click();
   await page.waitForFunction(old => parseFloat(document.querySelector(".study-progress .progress-line > i").style.width) > old, resumedWidth);
+});
+
+await scenario("Vorschau: schnelle Tipps am Rand und Umdrehen unterbrechen keine zukünftigen Wechsel", phone, async page => {
+  await save(page, "Schnelle Vorschau", vocabulary.slice(0, 2));
+  await page.locator(".deck-tile").first().click();
+  const count = page.locator(".preview-count");
+  const next = page.getByRole("button", { name: "Nächste Karte", exact: true });
+  const previous = page.getByRole("button", { name: "Vorherige Karte", exact: true });
+  await next.dblclick({ delay: 55 });
+  await page.waitForFunction(() => document.querySelector(".preview-count")?.textContent === "2 / 2");
+  await previous.dblclick({ delay: 55 });
+  await page.waitForFunction(() => document.querySelector(".preview-count")?.textContent === "1 / 2");
+  await page.locator(".preview-card").evaluate(element => {
+    document.querySelector('.preview-controls button[aria-label="Nächste Karte"]').click(); element.click();
+  });
+  await page.waitForFunction(() => document.querySelector(".preview-card")?.dataset.side === "back");
+  assert.equal(await count.innerText(), "1 / 2");
+  await next.click();
+  await page.waitForFunction(() => document.querySelector(".preview-count")?.textContent === "2 / 2");
+});
+
+await scenario("Vorlesen: lokale Stimme, Sprachwahl pro Seite und kein Remote-Fallback", phone, async page => {
+  await save(page, "Vorlesen", [{ front: "die Rechnung", back: "invoice" }]);
+  await page.evaluate(() => {
+    window.reviewUtterances = [];
+    window.reviewVoices = [{ lang: "de-CH", localService: true }, { lang: "en-GB", localService: false }, { lang: "en-US", localService: true }];
+    Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, value: class { constructor(text) { this.text = text; } } });
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
+      cancel() {}, getVoices: () => window.reviewVoices, speak: utterance => window.reviewUtterances.push(utterance),
+    } });
+  });
+  await page.locator(".deck-tile", { hasText: "Vorlesen" }).click();
+  const preview = page.locator(".preview-card");
+  await preview.click();
+  await page.waitForFunction(() => document.querySelector(".preview-card")?.dataset.side === "back");
+  await page.getByRole("button", { name: "Vorlesen", exact: true }).click();
+  assert.equal(await page.evaluate(() => window.reviewUtterances.at(-1).voice.localService), true);
+  assert.equal(await page.evaluate(() => window.reviewUtterances.at(-1).lang), "en-US");
+  await page.getByRole("combobox", { name: "Vorlesesprache" }).selectOption("fr-CH");
+  await page.getByRole("button", { name: "Vorlesen", exact: true }).click();
+  await page.getByRole("status").filter({ hasText: "Keine Stimme" }).waitFor();
+  assert.equal(await page.evaluate(() => window.reviewUtterances.length), 1, "kein Default- oder Remote-Fallback");
+  await preview.click();
+  await page.waitForFunction(() => document.querySelector(".preview-card")?.dataset.side === "front");
+  assert.equal(await page.getByRole("combobox", { name: "Vorlesesprache" }).inputValue(), "auto");
+  await preview.click();
+  await page.waitForFunction(() => document.querySelector(".preview-card")?.dataset.side === "back");
+  assert.equal(await page.getByRole("combobox", { name: "Vorlesesprache" }).inputValue(), "fr-CH");
+  await page.getByRole("button", { name: "Kartenmodus im Vollbild" }).click();
+  await page.locator(".card-flip").click();
+  await page.waitForFunction(() => document.querySelector(".card-face")?.classList.contains("back"));
+  assert.equal(await page.getByRole("combobox", { name: "Vorlesesprache" }).inputValue(), "fr-CH");
+  await page.evaluate(() => localStorage.removeItem("kalo-speech:back"));
+});
+
+await scenario("Zuordnen: blockierendes erstes Paar wird ersetzt; unmögliche Auswahl erklärt sich", phone, async page => {
+  await save(page, "Paare", [{ front: "A", back: "B" }, { front: "A", back: "C" }, { front: "B", back: "D" }]);
+  await page.locator(".deck-tile").first().click();
+  await page.evaluate(() => { Math.random = () => 0.999999; });
+  await page.locator(".mode", { hasText: "Zuordnen" }).click();
+  await page.getByRole("button", { name: "Spiel starten" }).click();
+  assert.equal(await page.locator(".match-tile").count(), 4);
+  await page.getByRole("button", { name: "Zurück zum Set" }).click();
+  await save(page, "Keine Paare", [{ front: "Gleich", back: "gleich" }, { front: "Identisch", back: "identisch" }]);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.locator(".deck-tile", { hasText: "Keine Paare" }).click();
+  await page.locator(".mode", { hasText: "Zuordnen" }).click();
+  await page.getByRole("heading", { name: "Keine eindeutigen Paare" }).waitFor();
+  await page.getByRole("button", { name: "Zum Set", exact: true }).click();
+  await page.waitForSelector(".deck-preview");
 });
 
 await scenario("Quizlet-Runde: Vorschaukarte, Gruppen, richtige Antwort geht von selbst weiter", phone, async page => {

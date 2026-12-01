@@ -278,8 +278,12 @@
 .sort-count[data-bump] b { animation: count-bump calc(420ms * var(--motion-scale)) var(--ease-spring); }
 @keyframes count-bump { 0% { transform: scale(1); } 35% { transform: scale(1.22); background: var(--c); color: var(--page); } 100% { transform: scale(1); } }
 @media (max-height: 600px) { .sort-counts { margin-bottom: var(--space-1); } }
-.card-face-header .speak-button { margin-left: auto; width: 40px; height: 40px; color: var(--muted); background: none; }
-.card-face-header .speak-button + .examples-button { margin-left: 0; }
+.speech-controls { position: relative; display: inline-flex; align-items: center; gap: 2px; color: var(--muted); }
+.speech-controls .speak-button { width: 40px; height: 40px; color: inherit; background: none; }
+.speech-controls select { width: auto; min-height: 40px; padding: 0 14px 0 2px; border: 0; border-radius: 0; background-color: transparent; color: inherit; font-size: .875rem; }
+.speech-notice { position: absolute; top: 100%; right: 0; z-index: 2; width: min(260px, 65vw); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--raised); color: var(--ink); font-size: .875rem; }
+.card-face-header .speech-controls { margin-left: auto; }
+.card-face-header .speech-controls + .examples-button { margin-left: 0; }
 .dont-know { color: var(--muted); font-size: var(--fs-callout); }
 .milestone-score { color: var(--muted); font-variant-numeric: tabular-nums; }
 .milestone-score strong { color: var(--known-ink); font-size: var(--fs-title); }

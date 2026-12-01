@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Card, Direction } from "../../lib/learning";
 import { Icon } from "./icons";
 import { motionDuration, prefersReducedMotion, textSize } from "./motion";
-import { canSpeak, speak } from "./speak";
+import SpeechButton from "./speech-button";
 
 type Props = { cards: Card[]; direction: Direction; onExpand: (cardId: string) => void };
 
@@ -16,7 +16,6 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [touched, setTouched] = useState(false);
-  const [speech, setSpeech] = useState(false);
   const face = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; dx: number; moved: boolean } | null>(null);
   // Every gesture starts a new generation; older animations stop where they are, so no tap is ever swallowed.
@@ -24,7 +23,15 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
   // Where browsing is heading; the shown card follows once the old one has left. Quick taps add up here.
   const heading = useRef(0);
   const dragged = useRef(false);
-  useEffect(() => { queueMicrotask(() => setSpeech(canSpeak())); }, []);
+  useEffect(() => {
+    const element = face.current;
+    return () => {
+      // This ref is a counter, not a DOM node: invalidate work from the current generation.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      generation.current++;
+      element?.getAnimations().forEach(animation => animation.cancel());
+    };
+  }, []);
 
   const position = Math.min(index, Math.max(0, cards.length - 1));
   const card = cards[position];
@@ -44,6 +51,8 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
   }
 
   async function flip() {
+    // Turning the visible card cancels a pending move, including its destination.
+    heading.current = position;
     const id = interrupt();
     setTouched(true);
     if (prefersReducedMotion()) { setFlipped(value => !value); return; }
@@ -56,11 +65,12 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
 
   async function go(step: -1 | 1, from = 0) {
     const target = Math.min(heading.current, cards.length - 1) + step;
-    const id = interrupt();
     if (target < 0 || target >= cards.length) {
-      if (from) void animate([{ transform: "translateX(" + from + "px)" }, { transform: "translateX(0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
+      // An extra tap at the boundary must not cancel the valid move already in flight.
+      if (from && heading.current === position) void animate([{ transform: "translateX(" + from + "px)" }, { transform: "translateX(0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
       return;
     }
+    const id = interrupt();
     heading.current = target;
     if (prefersReducedMotion()) { setIndex(target); setFlipped(false); return; }
     await animate([{ transform: "translateX(" + from + "px)", opacity: 1 }, { transform: "translateX(" + -step * 60 + "%)", opacity: 0 }], 150, "cubic-bezier(.4,0,1,1)");
@@ -109,7 +119,7 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
         <span className="preview-copy" data-size={textSize(text)}>{text}</span>
         {!touched && position === 0 && <span className="preview-hint">Tippen zum Umdrehen</span>}
       </button>
-      {speech && <button type="button" className="icon-button preview-speak" aria-label="Vorlesen" title="Vorlesen" onClick={() => speak(text)}><Icon kind="speaker" /></button>}
+      <SpeechButton key={flipped ? other : direction} text={text} storageKey={"kalo-speech:" + (flipped ? other : direction)} className="preview-speak" />
     </div>
     <div className="preview-controls">
       <button type="button" className="icon-button" aria-label="Vorherige Karte" disabled={position === 0} onClick={() => void go(-1)}><Icon kind="chevronLeft" /></button>

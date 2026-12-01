@@ -224,7 +224,7 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
         : <Dock {...nextDock(nextStep(workspace, now, deck.id), deck.id, onStep, onHome)} />}
     </section> : <>
       <Flashcard ref={flashcard} entry={entry} flipped={flipped}
-        card={{ key: card.id, question: card[direction], answer: card[other], examples: card.examples }}
+        card={{ key: card.id, question: card[direction], answer: card[other], examples: card.examples, questionSide: direction, answerSide: other }}
         next={nextCard && { key: nextCard.id, question: nextCard[direction], answer: nextCard[other] }}
         hint={position === 0 && !last} demo={demo && position === 0 && !last} onFlip={() => setFlipped(value => !value)} onSwipe={sort} />
       {/* One row under the card, at the thumb: take back on the left, the two ratings in the middle, skip on the right. */}

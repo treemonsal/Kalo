@@ -268,9 +268,12 @@ export function choices(deck: Deck, card: Card, direction: Direction, seed = "")
   const correct = card[reverse(direction)];
   const other = new Map<string, { text: string; prompt: string }>();
   if (correct.length > 110) return [];
+  // Build the accepted answers once, rather than finding the same twins for every distractor.
+  const accepted = new Set([card, ...twins(deck.cards, card, direction)].flatMap(item =>
+    [item[reverse(direction)], ...(direction === "front" ? item.backAliases : item.frontAliases)].map(normal)));
   for (const item of deck.cards) {
     const candidate = item[reverse(direction)];
-    if (candidate.length <= 110 && !accepts(deck.cards, card, direction, candidate)) other.set(normal(candidate), { text: candidate, prompt: item[direction] });
+    if (candidate.length <= 110 && !accepted.has(normal(candidate))) other.set(normal(candidate), { text: candidate, prompt: item[direction] });
   }
   if (other.size < 3) return [];
   // Distractors should look like plausible answers to this question, so the right one cannot be spotted by its form:
