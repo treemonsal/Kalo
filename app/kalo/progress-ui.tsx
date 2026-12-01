@@ -1,10 +1,11 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { ReactNode } from "react";
 import { dayOf, type Workspace } from "../../lib/learning";
 import { dayStats, goalOf, levels, streak, type Step } from "../../lib/progress";
 import type { PartnerSummary } from "../../lib/social";
 import { Icon } from "./icons";
+import { finePointer } from "./motion";
 
 
 /** A ring that fills with today's cards. Gold cards count twice. */
@@ -40,7 +41,7 @@ export function DailyHero({ workspace, now, onGoal }: { workspace: Workspace; no
   const current = streak(workspace, now);
   return <section className="hero compact" aria-label="Heute">
     <button className="hero-goal" onClick={onGoal} aria-label={"Tagesziel ändern, " + today.points + " von " + goal + " Punkten"} title="Tagesziel" data-done={today.points >= goal}>
-      <Icon kind="target" /><strong>{today.points}<span className="metric-goal">/{goal} Punkte</span></strong>
+      <Icon kind="target" />{today.points >= goal ? <strong>Tagesziel erreicht</strong> : <strong>{today.points}<span className="metric-goal">/{goal} Punkte</span></strong>}
     </button>
     <div className="hero-streak" data-active={current.days > 0} aria-label={current.days + " Tage Serie"} title="Serie">
       <span className="flame"><Icon kind="flame" filled={current.days > 0} /></span><strong>{current.days}<span className="metric-goal"> {current.days === 1 ? "Tag" : "Tage"}</span></strong>
@@ -57,12 +58,31 @@ export function NextStepCard({ step, onStep }: { step: Step; onStep: (step: Step
 }
 
 /** Finish screens never end in a dead end: the next useful step, or a clear end once the goal is reached. */
-export function NextStepActions({ step, goalReached, onStep, onDone }: { step: Step; goalReached: boolean; onStep: (step: Step) => void; onDone: () => void }) {
-  if (step.kind === "done") return <button className="button primary" autoFocus onClick={onDone}>Fertig für heute</button>;
-  return goalReached
-    ? <><button className="button primary" autoFocus onClick={onDone}><Icon kind="check" /> Fertig für heute</button>
-      <button className="button" onClick={() => onStep(step)}>Noch eine Runde: {step.label}</button></>
-    : <button className="button primary" autoFocus onClick={() => onStep(step)}>{step.label} <Icon kind="forward" /></button>;
+/** The next step in a few words: what and how much, so one more round feels small and concrete. */
+export function stepAction(step: Step) {
+  if (step.kind === "learn") return step.count === 1 ? "Nächste Karte lernen" : "Nächste " + step.count + " Karten";
+  if (step.kind === "review") return step.count + " fällige wiederholen";
+  if (step.kind === "cram") return step.count + " wacklige pauken";
+  if (step.kind === "resume") return "Runde fortsetzen";
+  return step.label;
+}
+
+/**
+ * The row at the bottom of every study screen: one wide main action, a quiet second one below.
+ * Both slots always keep their height, so the main button never moves between questions and results.
+ */
+export function Dock({ main, more }: { main?: ReactNode; more?: ReactNode }) {
+  return <div className="stage-dock"><div className="dock-main">{main}</div><div className="dock-more">{more}</div></div>;
+}
+
+/** After a round: one more small step as the main action, stopping for today right below it. */
+export function nextDock(step: Step, deckId: string, onStep: (step: Step) => void, onDone: () => void) {
+  if (step.kind === "done") return { main: <button className="button primary" autoFocus={finePointer()} onClick={onDone}>Fertig für heute</button>, more: null };
+  return {
+    main: <button className="button primary next-step" autoFocus={finePointer()} onClick={() => onStep(step)}>
+      <span>{stepAction(step)}{step.deckId !== deckId && <small>{step.label}</small>}</span></button>,
+    more: <button className="text-button" onClick={onDone}>Fertig für heute</button>,
+  };
 }
 
 export function GoalBanner({ workspace, now }: { workspace: Workspace; now: number }) {
@@ -70,7 +90,8 @@ export function GoalBanner({ workspace, now }: { workspace: Workspace; now: numb
   const today = dayStats(workspace, dayOf(now));
   if (today.points < goal) return <p className="goal-line" aria-label={goal - today.points + " Punkte bis zum Tagesziel"}><GoalRing points={today.points} goal={goal} size={36} /><span>Noch {goal - today.points} bis zum Tagesziel</span></p>;
   const current = streak(workspace, now);
-  return <p className="goal-line done" aria-label={"Tagesziel erreicht, " + current.days + " Tage Serie"}><GoalRing points={today.points} goal={goal} size={36} /><Icon kind="flame" filled />{current.days}</p>;
+  return <p className="goal-line done"><GoalRing points={today.points} goal={goal} size={36} /><span>Tagesziel erreicht</span>
+    <span className="goal-streak"><Icon kind="flame" filled />{current.days} {current.days === 1 ? "Tag" : "Tage"} in Folge</span></p>;
 }
 
 /** Own picture, or the first letter of the name without one. */
@@ -125,32 +146,23 @@ export function ResultDonut({ known, later, total }: { known: number; later: num
   const length = 2 * Math.PI * radius;
   const skipped = Math.max(0, total - known - later);
   const percent = Math.round((known / Math.max(1, total)) * 100);
-  const segments = [
-    { key: "known", value: known, className: "donut-known" },
-    { key: "later", value: later, className: "donut-later" },
-    { key: "skipped", value: skipped, className: "donut-skipped" },
-  ].filter(item => item.value > 0);
-  // A small gap separates the segments when there is more than one.
-  const gap = segments.length > 1 ? 4 : 0;
-  let offset = 0;
+  const unit = length / Math.max(1, total);
+  // «Noch nicht» is the whole ring underneath and «Kann ich» lies on top: the two colours meet without a seam.
+  const arc = (value: number, start: number, className: string) => value > 0 && <circle cx="64" cy="64" r={radius} className={"donut-segment " + className}
+    strokeDasharray={value * unit + " " + (length - value * unit)} strokeDashoffset={-start * unit} />;
   return <div className="result" role="img" aria-label={percent + " Prozent kannst du. " + known + " kann ich, " + later + " noch nicht" + (skipped ? ", " + skipped + " übersprungen" : "") + "."}>
     <span className="donut">
       <svg viewBox="0 0 128 128" aria-hidden="true">
-        <circle cx="64" cy="64" r={radius} className="donut-track" />
-        {segments.map(item => {
-          const size = Math.max(0, (item.value / Math.max(1, total)) * length - gap);
-          const circle = <circle key={item.key} cx="64" cy="64" r={radius} className={"donut-segment " + item.className}
-            strokeDasharray={size + " " + (length - size)} strokeDashoffset={-offset} style={{ "--size": size + "px", "--rest": length - size + "px" } as CSSProperties} />;
-          offset += (item.value / Math.max(1, total)) * length;
-          return circle;
-        })}
+        <circle cx="64" cy="64" r={radius} className={later > 0 ? "donut-segment donut-later" : "donut-track"} />
+        {arc(known, 0, "donut-known")}
+        {arc(skipped, known + later, "donut-skipped")}
       </svg>
       <span className="donut-label"><strong>{percent}<small>%</small></strong><span>kannst du</span></span>
     </span>
     <ul className="donut-legend" aria-hidden="true">
-      <li className="donut-known"><i /><span>Kann ich</span><strong>{known}</strong></li>
-      <li className="donut-later"><i /><span>Noch nicht</span><strong>{later}</strong></li>
-      {skipped > 0 && <li className="donut-skipped"><i /><span>Übersprungen</span><strong>{skipped}</strong></li>}
+      <li className="donut-known"><span>Kann ich</span><strong>{known}</strong></li>
+      <li className="donut-later"><span>Noch nicht</span><strong>{later}</strong></li>
+      {skipped > 0 && <li className="donut-skipped"><span>Übersprungen</span><strong>{skipped}</strong></li>}
     </ul>
   </div>;
 }

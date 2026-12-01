@@ -30,6 +30,7 @@ import { SAMPLE_SET } from "../../lib/sample";
 import StatsView from "./stats-view";
 import { parseStored, readStored, useStored, writeStored } from "./storage";
 import StudyView from "./study-view";
+import MatchView from "./match-view";
 import { applyAppearance, applyDesign, syncThemeColor } from "./theme";
 import { DurableQueue, WorkspaceProjection, isDurableAction, type SyncState } from "../../lib/learning-sync";
 import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
@@ -470,13 +471,15 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
     navigate("study");
   }
 
-  function cardsIn(target: Deck, side: Direction, selection: Filter) {
+  /** The cards of a set in the chosen selection; every mode uses this one rule. */
+  function selected(target: Deck, side: Direction, selection: Filter) {
     const recent = workspace?.mistakes[target.id + ":" + side] ?? [];
-    return target.cards.filter(card => selection === "all" || (selection === "starred" ? card.starred : recent.includes(card.id))).map(card => card.id);
+    return target.cards.filter(card => selection === "all" || (selection === "starred" ? card.starred : recent.includes(card.id)));
   }
+  const cardsIn = (target: Deck, side: Direction, selection: Filter) => selected(target, side, selection).map(card => card.id);
 
   /** Opens the card mode and continues an unfinished pass of this set, direction and selection. */
-  function openCards(target: Deck, side: Direction, selection: Filter, fallback?: { order: string[]; index: number; flipped: boolean }) {
+  function openCards(target: Deck, side: Direction, selection: Filter, fallback?: { order: string[]; index: number; flipped: boolean }, atCard?: string) {
     const saved = workspace?.passes?.[target.id + ":" + side];
     const ids = cardsIn(target, side, saved && !saved.done && !fallback ? saved.filter : selection);
     if (saved && !saved.done && (fallback || saved.filter === selection)) {
@@ -484,9 +487,12 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
       for (const id of ids) if (!order.includes(id)) order.push(id);
       const pass = Object.fromEntries([...saved.known.map(id => [id, true]), ...saved.later.map(id => [id, false])]);
       setFilter(saved.filter);
-      setCardsStart({ key: crypto.randomUUID(), order, index: Math.min(saved.index, Math.max(0, order.length - 1)), flipped: false, filter: saved.filter, pass });
+      // From the preview: open on the card that was just shown, inside the running pass.
+      const at = atCard ? order.indexOf(atCard) : -1;
+      setCardsStart({ key: crypto.randomUUID(), order, index: at >= 0 ? at : Math.min(saved.index, Math.max(0, order.length - 1)), flipped: false, filter: saved.filter, pass });
     } else {
-      setCardsStart({ key: crypto.randomUUID(), order: fallback?.order ?? ids, index: fallback?.index ?? 0, flipped: fallback?.flipped ?? false, filter: selection, pass: {} });
+      const at = atCard ? ids.indexOf(atCard) : -1;
+      setCardsStart({ key: crypto.randomUUID(), order: fallback?.order ?? ids, index: at >= 0 ? at : fallback?.index ?? 0, flipped: fallback?.flipped ?? false, filter: selection, pass: {} });
     }
     navigate("cards");
   }
@@ -694,13 +700,15 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
 
         {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy}
           direction={direction} filter={filter} writing={writing} onDirection={setDirection} onFilter={setFilter} onWriting={setWriting}
-          onHome={() => goBack(tab)} backLabel={tab === "profile" ? "Profil" : "Home"} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onStart={mode => void start(mode)}
+          onHome={() => goBack(tab)} backLabel={tab === "profile" ? "Profil" : "Home"} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
           onChat={() => openChat(deck)} onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
           onResumeSession={saved => void resumeSaved(saved)}
           onStar={(cardId, starred) => void mutate({ type: "star", deckId: deck.id, cardId, starred }, { queue: true })}
           shareToken={data?.published?.[deck.id]}
-          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} />}
+          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onMatch={() => navigate("match")} />}
+
+        {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} onBack={returnToDeck} />}
 
         {data && view === "editor" && editor && <EditorView editor={editor} busy={writingBusy} subjects={[...new Set(workspace?.decks.map(item => item.subject).filter((item): item is string => Boolean(item)))]} onChange={changeEditor} onSave={save} onImportNew={() => importText("new")} onChat={() => openChat()} onDiscard={() => void discardDraft()}
           onBack={returnToDeck} onImport={() => importText("append")} onDelete={() => void removeDeck()} />}
@@ -740,7 +748,7 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
             return true;
           }} />}
 
-        {data && ["deck", "cards"].includes(view) && !deck && <EmptyState icon="cards" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
+        {data && ["deck", "cards", "match"].includes(view) && !deck && <EmptyState icon="cards" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
           <button className="button primary" onClick={() => navigate("home")}>Zu Home</button></EmptyState>}
         {data && view === "study" && !session && <EmptyState icon="target" title="Keine offene Runde" text="Diese Runde wurde beendet, vielleicht auf einem anderen Gerät.">
           <button className="button primary" onClick={returnToDeck}>Zurück</button></EmptyState>}

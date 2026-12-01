@@ -1,0 +1,121 @@
+"use client";
+
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import type { Card, Direction } from "../../lib/learning";
+import { Icon } from "./icons";
+import { motionDuration, prefersReducedMotion, textSize } from "./motion";
+import { canSpeak, speak } from "./speak";
+
+type Props = { cards: Card[]; direction: Direction; onExpand: (cardId: string) => void };
+
+/**
+ * The set page starts with a card you can use right away, like Quizlet: tap to turn it, swipe or use the arrows to browse.
+ * It only browses; rating happens in the card mode, which the expand button opens.
+ */
+export default function DeckPreview({ cards, direction, onExpand }: Props) {
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const [speech, setSpeech] = useState(false);
+  const face = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number; dx: number; moved: boolean } | null>(null);
+  // Every gesture starts a new generation; older animations stop where they are, so no tap is ever swallowed.
+  const generation = useRef(0);
+  // Where browsing is heading; the shown card follows once the old one has left. Quick taps add up here.
+  const heading = useRef(0);
+  const dragged = useRef(false);
+  useEffect(() => { queueMicrotask(() => setSpeech(canSpeak())); }, []);
+
+  const position = Math.min(index, Math.max(0, cards.length - 1));
+  const card = cards[position];
+  if (!card) return null;
+  const other = direction === "front" ? "back" : "front";
+  const text = flipped ? card[other] : card[direction];
+
+  function animate(keyframes: Keyframe[], duration: number, easing: string) {
+    const element = face.current;
+    if (!element || typeof element.animate !== "function") return Promise.resolve();
+    return element.animate(keyframes, { duration: motionDuration(duration), easing, fill: "forwards" }).finished.then(animation => animation.cancel(), () => undefined);
+  }
+
+  function interrupt() {
+    face.current?.getAnimations().forEach(animation => animation.cancel());
+    return ++generation.current;
+  }
+
+  async function flip() {
+    const id = interrupt();
+    setTouched(true);
+    if (prefersReducedMotion()) { setFlipped(value => !value); return; }
+    // Turn to the edge, swap, turn back: never mirrored text.
+    await animate([{ transform: "perspective(900px) rotateX(0deg)" }, { transform: "perspective(900px) rotateX(90deg)" }], 130, "ease-in");
+    if (id !== generation.current) return;
+    setFlipped(value => !value);
+    await animate([{ transform: "perspective(900px) rotateX(-90deg)" }, { transform: "perspective(900px) rotateX(0deg)" }], 190, "cubic-bezier(.2,.8,.2,1)");
+  }
+
+  async function go(step: -1 | 1, from = 0) {
+    const target = Math.min(heading.current, cards.length - 1) + step;
+    const id = interrupt();
+    if (target < 0 || target >= cards.length) {
+      if (from) void animate([{ transform: "translateX(" + from + "px)" }, { transform: "translateX(0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
+      return;
+    }
+    heading.current = target;
+    if (prefersReducedMotion()) { setIndex(target); setFlipped(false); return; }
+    await animate([{ transform: "translateX(" + from + "px)", opacity: 1 }, { transform: "translateX(" + -step * 60 + "%)", opacity: 0 }], 150, "cubic-bezier(.4,0,1,1)");
+    if (id !== generation.current) return;
+    setIndex(target);
+    setFlipped(false);
+    await animate([{ transform: "translateX(" + step * 40 + "%)", opacity: 0 }, { transform: "translateX(0)", opacity: 1 }], 220, "cubic-bezier(.2,.8,.2,1)");
+  }
+
+  function down(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary) return;
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, moved: false };
+  }
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const current = drag.current;
+    if (!current || current.id !== event.pointerId || !face.current) return;
+    const dx = event.clientX - current.x, dy = event.clientY - current.y;
+    // Vertical movement is page scrolling: let it go.
+    if (!current.moved && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { drag.current = null; return; }
+    if (Math.abs(dx) > 8) current.moved = true;
+    current.dx = dx;
+    if (current.moved) face.current.style.transform = "translateX(" + dx + "px) rotate(" + dx / 60 + "deg)";
+  }
+  function up(event: PointerEvent<HTMLButtonElement>) {
+    const current = drag.current;
+    drag.current = null;
+    if (!current || current.id !== event.pointerId || !face.current) return;
+    face.current.style.transform = "";
+    if (!current.moved) return;
+    // A swipe ends with a click event; it must not also turn the card.
+    dragged.current = true;
+    if (Math.abs(current.dx) > 56) void go(current.dx < 0 ? 1 : -1, current.dx);
+    else void animate([{ transform: "translateX(" + current.dx + "px)" }, { transform: "translateX(0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
+  }
+
+  return <section className="deck-preview" aria-label="Karten durchblättern">
+    <div className="preview-stage">
+      <button ref={face} type="button" className="preview-card" data-side={flipped ? "back" : "front"}
+        aria-label={(flipped ? "Antwort: " : "Frage: ") + text + ". Zum Umdrehen tippen."}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; if (face.current) face.current.style.transform = ""; }}
+        onClick={() => { if (dragged.current) { dragged.current = false; return; } void flip(); }}
+        onKeyDown={event => {
+          if (event.key === "ArrowRight") { event.preventDefault(); void go(1); }
+          if (event.key === "ArrowLeft") { event.preventDefault(); void go(-1); }
+        }}>
+        <span className="preview-copy" data-size={textSize(text)}>{text}</span>
+        {!touched && position === 0 && <span className="preview-hint">Tippen zum Umdrehen</span>}
+      </button>
+      {speech && <button type="button" className="icon-button preview-speak" aria-label="Vorlesen" title="Vorlesen" onClick={() => speak(text)}><Icon kind="speaker" /></button>}
+    </div>
+    <div className="preview-controls">
+      <button type="button" className="icon-button" aria-label="Vorherige Karte" disabled={position === 0} onClick={() => void go(-1)}><Icon kind="chevronLeft" /></button>
+      <span className="preview-count" aria-live="polite">{position + 1} / {cards.length}</span>
+      <button type="button" className="icon-button" aria-label="Nächste Karte" disabled={position === cards.length - 1} onClick={() => void go(1)}><Icon kind="chevronRight" /></button>
+      <button type="button" className="icon-button preview-expand" aria-label="Kartenmodus im Vollbild" title="Vollbild" onClick={() => onExpand(card.id)}><Icon kind="expand" /></button>
+    </div>
+  </section>;
+}

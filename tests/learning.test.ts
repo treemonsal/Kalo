@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { apply as applyShuffled, cardLearningDigest, choices, deckDigest, empty, matches, parseImport, question, reviewQueue, type Action, type Workspace } from "../lib/learning.ts";
+import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, empty, matches, parseImport, question, reviewQueue, type Action, type Workspace } from "../lib/learning.ts";
 
 // Keeps the deck order so the scenarios below stay readable. Shuffling has its own test.
 const keep = <T,>(items: T[]) => items;
@@ -418,4 +418,26 @@ test("«Kann ich» im Kartenmodus plant vorsichtiger ein als eine bewertete Wied
   while (s.session && !s.session.done && question(s)!.card.id !== deck.cards[1].id) s = apply(s, { type: "rate", sessionId: s.session.id, cursor: s.session.cursor, grade: 3 }, now);
   s = apply(s, { type: "rate", sessionId: s.session!.id, cursor: s.session!.cursor, grade: 3 }, now);
   assert.ok(swiped < Date.parse(s.reviews[deck.cards[1].id + ":front"].due));
+});
+
+test("«Weiss ich nicht» gilt auch bei Multiple Choice und zählt als falsch", () => {
+  const { state, deck } = setup();
+  const started = apply(state, { type: "start", deckId: deck.id, mode: "learn", direction: "front", filter: "all" }, now);
+  assert.equal(question(started)!.kind, "choice");
+  const after = submit(started, "");
+  assert.equal(after.session!.cursor, 1);
+  assert.equal(after.session!.correct, 0);
+  assert.equal(after.session!.tally[question(started)!.card.id].missed, true);
+});
+
+test("Zwei Karten mit gleicher Frage: die Antwort der anderen zählt auch und steht nie als falsche Wahl da", () => {
+  const state = apply(empty(), { type: "save", title: "Doppelt", cards: [{ front: "Bank", back: "Aktivkonto" }, { front: "Bank", back: "Geldinstitut" }, { front: "Kasse", back: "Bargeld" }, { front: "Saldo", back: "Differenz" }] }, now);
+  const deck = state.decks[0];
+  let started = apply(state, { type: "start", deckId: deck.id, mode: "learn", direction: "front", filter: "all", writing: true }, now);
+  while (question(started)!.prompt !== "Bank") started = submit(started, question(started)!.answer);
+  const q = question(started)!;
+  const other = q.answer === "Aktivkonto" ? "Geldinstitut" : "Aktivkonto";
+  assert.ok(accepts(deck.cards, q.card, "front", other));
+  assert.equal(submit(started, other).session!.correct, started.session!.correct + 1);
+  assert.ok(!choices(deck, q.card, "front").includes(other));
 });

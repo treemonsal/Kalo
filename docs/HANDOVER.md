@@ -80,6 +80,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - **Beispiele:** Feld `examples` pro Karte. Vor dem Antworten ist die Lösung durch `___` ersetzt. Wiktionary-Beispiele lassen sich übernehmen, aus Beispielen entstehen Lückentext-Karten, und «In ChatGPT vertiefen» ist eingebaut.
 - **Editor und Import:** Karten, Varianten, Beispiele, Prüfung und Fach. Import aus Tab-, Semikolon- oder CSV-Text. ChatGPT-Auftrag.
 - **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, alle Sets mit Suche, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Design Neu/Bisherig, Farbschema, Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
+- **Quizlet-Runde (30.11.):** Vorschaukarte auf der Set-Seite, Liste nach Stand, Zuordnen-Spiel, Vorlesen, automatisches Weiter nach richtigen Antworten. Details und Begründungen in [PRODUCT-AUDIT.md](PRODUCT-AUDIT.md).
 - **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
 - **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
 
@@ -189,7 +190,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 ## 13. Offene und nicht abgeschlossene Punkte
 
-- **Quizlet-Ideen (vorgeschlagen, nicht begonnen, Tim hat die Rückfrage abgebrochen):**
+- **Quizlet-Ideen:** am 30.11. auf Tims Auftrag umgesetzt (blätterbare Karte, Zähler, Liste nach Stand, Aussprache, kurze Ermutigungen, Zuordnen). Ursprüngliche Liste:
   - blätterbare Karte direkt auf der Set-Seite
   - Zähler «Noch nicht» und «Kann ich» links und rechts im Kartenmodus
   - Kartenliste nach Stand gruppiert

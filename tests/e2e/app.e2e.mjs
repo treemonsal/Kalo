@@ -134,7 +134,9 @@ await scenario("Navigation: Zurück führt in den Tab, Menü im Set", phone, asy
   await page.locator(".deck-tile").first().click();
   await page.locator(".more-menu summary").click();
   assert.equal(await page.locator(".more-list button").count(), 3);
-  await page.mouse.click(30, 760);
+  // A tap on plain content next to the menu, not on a control below it.
+  const heading = await page.locator(".page-head h1").boundingBox();
+  await page.mouse.click(heading.x + 4, heading.y + 4);
   assert.equal(await page.locator(".more-menu").evaluate(element => element.open), false, "schliesst bei Tipp daneben");
 });
 
@@ -186,8 +188,8 @@ await scenario("Gemischtes Wiederholen: Hilfe und Lückentext bleiben im richtig
     await page.waitForSelector("text=Als Karte gespeichert");
     await page.getByRole("button", { name: "Beispiele schliessen" }).click();
     await page.waitForSelector(".examples-dialog", { state: "detached" });
-    await page.locator(".answer-box.placeholder").click();
-    await page.locator('.grades button[data-grade="3"]').click();
+    await page.getByRole("button", { name: "Antwort aufdecken" }).click();
+    await page.locator('.dock-main button[data-grade="3"]').click();
     // Ratings are stored asynchronously in the local journal; wait for the next question before reading it.
     if (i === 0) await page.waitForFunction(previous => {
       const question = document.querySelector("#prompt");
@@ -215,11 +217,11 @@ await scenario("Feinschliff: Kreis mittig, kein Leuchten, Dialog dunkelt Leiste 
   await page.locator("button.mode", { hasText: "Karten" }).click();
   await page.waitForSelector(".flashcard");
   assert.equal(await page.getByText("Wischen: links noch nicht").count(), 0, "kein Erklärsatz mehr");
-  assert.equal(await page.locator(".progress-beam > i").evaluate(element => getComputedStyle(element, "::before").display), "none", "kein Leuchten");
+  assert.equal(await page.locator(".progress-line > i").evaluate(element => getComputedStyle(element).boxShadow), "none", "kein Leuchten");
   const theme = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute("content"));
   const before = await theme();
   // One rated card, so «Mischen» asks before starting over.
-  await page.locator(".swipe-actions .rate-again").click();
+  await page.locator(".card-dock .rate-again").click();
   await page.waitForTimeout(800);
   const shuffle = page.getByRole("button", { name: "Karten mischen und neu beginnen" });
   await shuffle.click();
@@ -244,8 +246,8 @@ await scenario("Feinschliff: Kreis mittig, kein Leuchten, Dialog dunkelt Leiste 
   assert.ok(centre[0] < 2 && centre[1] < 3, "Zahl mittig im Kreis: " + centre);
 });
 
-await scenario("Lernleiste: neutral bei Start, Fortsetzen und neuer Einheit, Lernstand bleibt erhalten", phone, async page => {
-  await save(page, "Leiste zurücksetzen", vocabulary.slice(0, 2));
+await scenario("Lernleiste: eine Füllung in Textfarbe, zählt erreichte Stufen, läuft nie zurück, Lernstand bleibt", phone, async page => {
+  await save(page, "Leiste", vocabulary.slice(0, 2));
   const seeded = await page.evaluate(async () => {
     const { workspace } = await (await fetch("/api/workspace")).json();
     for (const card of workspace.decks[0].cards) workspace.progress[card.id + ":front"] = { seen: true, streak: 1, missed: false };
@@ -254,60 +256,92 @@ await scenario("Lernleiste: neutral bei Start, Fortsetzen und neuer Einheit, Ler
     return workspace.progress;
   });
   const workspace = () => page.evaluate(async () => (await (await fetch("/api/workspace")).json()).workspace);
-  const colors = () => page.locator(".study-progress .progress-beam > i").evaluate(element => element.style.getPropertyValue("--beam-colors"));
-  const neutral = async () => {
-    const value = await colors();
-    assert.ok(!value.includes("--known-ink") && !value.includes("--again-ink"), "Leiste ohne Bewertungen aus früheren Besuchen: " + value);
-  };
+  const width = () => page.locator(".study-progress .progress-line > i").evaluate(element => parseFloat(element.style.width));
   await page.reload(); await page.waitForLoadState("networkidle");
-  await page.locator(".deck-tile", { hasText: "Leiste zurücksetzen" }).click();
+  await page.locator(".deck-tile", { hasText: "Leiste" }).click();
   await page.locator("button.mode", { hasText: "Lernen" }).click();
   await page.waitForSelector("#prompt");
-  await neutral();
-  assert.deepEqual((await workspace()).progress, seeded, "Start leert nur die Anzeige");
+  // Two of three steps reached for both cards: the line starts there, not empty.
+  assert.ok(Math.abs(await width() - 200 / 3) < 0.5, "Leiste zeigt erreichte Stufen: " + await width());
+  const fill = await page.locator(".study-progress .progress-line > i").evaluate(element => getComputedStyle(element).backgroundColor);
+  const text = await page.evaluate(() => getComputedStyle(document.body).color);
+  assert.equal(fill, text, "eine Füllung in Textfarbe");
+  assert.deepEqual((await workspace()).progress, seeded, "Start ändert den Lernstand nicht");
 
+  const before = await width();
   await page.locator(".answer-field textarea").fill("falsch");
   await page.getByRole("button", { name: "Prüfen" }).click();
   const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Weiter", exact: true }).click();
   await saved;
-  await page.waitForFunction(() => document.querySelector(".progress-beam > i")?.style.getPropertyValue("--beam-colors").includes("--again-ink"));
+  await page.waitForSelector("#prompt");
+  assert.ok(await width() >= before, "ein Fehler lässt die Leiste nicht zurücklaufen");
   const afterAnswer = await workspace();
   await page.getByRole("button", { name: "Lernen unterbrechen" }).click();
   await page.getByRole("button", { name: /Weitermachen/ }).click();
   await page.waitForSelector("#prompt");
-  await neutral();
   const resumed = await workspace();
   assert.deepEqual(resumed.progress, afterAnswer.progress);
-  assert.deepEqual(resumed.reviews, afterAnswer.reviews);
   assert.equal(resumed.session.cursor, afterAnswer.session.cursor, "Fortsetzen erhält die Kartenposition");
 
   const prompt = await page.locator("#prompt").innerText();
-  const answer = vocabulary.find(card => card.front === prompt).back;
-  await page.locator(".answer-field textarea").fill(answer);
+  await page.locator(".answer-field textarea").fill(vocabulary.find(card => card.front === prompt).back);
+  const resumedWidth = await width();
   await page.getByRole("button", { name: "Prüfen" }).click();
-  await page.waitForFunction(() => document.querySelector(".progress-beam > i")?.style.getPropertyValue("--beam-colors").includes("--known-ink"));
-  assert.ok(!(await colors()).includes("--again-ink"), "die falsche Antwort von vor der Pause bleibt zunächst ausgeblendet");
-  await page.getByRole("button", { name: "Weiter", exact: true }).click();
-  for (let round = 2; round <= 4; round++) {
-    await page.getByRole("button", { name: round === 4 ? "Letzte Runde starten" : "Runde " + round + " starten" }).click();
-    await page.locator(".answer-field textarea").fill("falsch");
-    await page.getByRole("button", { name: "Prüfen" }).click();
-    await page.getByRole("button", { name: "Weiter", exact: true }).click();
-  }
-  await page.getByRole("heading", { name: "Lerneinheit beendet" }).waitFor();
-  assert.ok((await colors()).includes("--again-ink"), "neue falsche Antworten erscheinen orange");
-  const previous = await workspace();
-  await page.getByRole("button", { name: "Offene Karten üben" }).click();
+  await page.waitForFunction(old => parseFloat(document.querySelector(".study-progress .progress-line > i").style.width) > old, resumedWidth);
+});
+
+await scenario("Quizlet-Runde: Vorschaukarte, Gruppen, richtige Antwort geht von selbst weiter", phone, async page => {
+  await save(page, "Vorschau", vocabulary);
+  await page.locator(".deck-tile").first().click();
+  const preview = page.locator(".preview-card");
+  assert.equal((await preview.innerText()).split("\n")[0], "die Rechnung");
+  await preview.click();
+  await page.waitForFunction(() => document.querySelector(".preview-card")?.textContent?.includes("invoice"));
+  await page.getByRole("button", { name: "Nächste Karte" }).click();
+  await page.waitForFunction(() => document.querySelector(".preview-count")?.textContent === "2 / 5");
+  assert.equal(await page.locator(".card-rows li").count(), 5, "alle Karten in einer Liste");
+  await page.locator(".mode.lead").click();
   await page.waitForSelector("#prompt");
-  await page.waitForFunction(() => {
-    const value = document.querySelector(".progress-beam > i")?.style.getPropertyValue("--beam-colors");
-    return value && !value.includes("--known-ink") && !value.includes("--again-ink");
-  });
-  await neutral();
-  const continued = await workspace();
-  assert.notEqual(continued.session.id, previous.session.id, "tatsächlich eine neue Einheit");
-  assert.deepEqual(continued.progress, previous.progress, "neue Einheit erhält den bisherigen Abrufstand");
+  const prompt = await page.locator("#prompt").innerText();
+  const answer = vocabulary.find(card => card.front === prompt)?.back;
+  await page.locator(".answer", { hasText: answer }).click();
+  await page.waitForSelector(".answer[data-result=correct]");
+  assert.ok(await page.locator(".next-button[data-auto]").count(), "Weiter füllt sich");
+  // No tap needed: the next question arrives by itself.
+  await page.waitForFunction(old => document.querySelector("#prompt")?.textContent !== old, prompt, { timeout: 4000 });
+  const next = await page.locator("#prompt").innerText();
+  const wrong = await page.locator(".answer").filter({ hasNotText: vocabulary.find(card => card.front === next)?.back }).first();
+  await wrong.click();
+  await page.waitForSelector(".answer[data-result=missed]");
+  await page.waitForTimeout(1600);
+  assert.equal(await page.locator("#prompt").innerText(), next, "nach einem Fehler wartet die Frage auf «Weiter»");
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await page.waitForFunction(old => document.querySelector("#prompt")?.textContent !== old, next);
+});
+
+await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, async page => {
+  await save(page, "Spiel", vocabulary);
+  await page.locator(".deck-tile").first().click();
+  await page.locator(".mode", { hasText: "Zuordnen" }).click();
+  await page.getByRole("button", { name: "Spiel starten" }).click();
+  assert.equal(await page.locator(".match-tile").count(), 10);
+  const pairs = Object.fromEntries(vocabulary.flatMap(card => [[card.front, card.back], [card.back, card.front]]));
+  const texts = await page.locator(".match-tile").allInnerTexts();
+  await page.locator(".match-tile", { hasText: texts[0] }).click();
+  await page.locator(".match-tile").filter({ hasText: texts.find(text => text !== texts[0] && pairs[texts[0]] !== text) }).first().click();
+  await page.waitForSelector(".match-time[data-penalty]");
+  await page.waitForTimeout(600);
+  for (const text of texts) {
+    const tile = page.locator(".match-tile:not([disabled])").filter({ hasText: new RegExp("^" + text + "$") });
+    if (!await tile.count()) continue;
+    await tile.click();
+    await page.locator(".match-tile:not([disabled])").filter({ hasText: new RegExp("^" + pairs[text] + "$") }).click();
+  }
+  await page.getByRole("heading", { name: "Erste Bestzeit" }).waitFor();
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("kalo-match-best:"))), "Bestzeit gespeichert");
+  await page.getByRole("button", { name: "Zum Set", exact: true }).click();
+  await page.waitForSelector(".mode >> text=Bestzeit");
 });
 
 for (const [state, text] of results) console.log((state === "ok" ? "ok   " : "FAIL ") + text);

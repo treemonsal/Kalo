@@ -3,16 +3,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openDialog } from "./motion";
 import { lockViewport } from "../../lib/viewport-lock";
-import { dayOf, shuffle, type Deck, type Direction, type Workspace } from "../../lib/learning";
-import { dayStats, goalOf, nextStep, type Step } from "../../lib/progress";
-import { GoalBanner, NextStepActions, ResultDonut } from "./progress-ui";
+import { shuffle, type Deck, type Direction, type Workspace } from "../../lib/learning";
+import { nextStep, type Step } from "../../lib/progress";
+import { Dock, GoalBanner, ResultDonut, nextDock } from "./progress-ui";
 import { play } from "./sound";
 import { ErrorBanner, type Confirm, type Problem } from "./feedback";
 import Flashcard, { type FlashcardHandle } from "./flashcard";
 import { Icon, Key } from "./icons";
 import type { CardsStart, LastActivity, PassSnapshot } from "./types";
 import { readStored, writeStored } from "./storage";
-import ProgressBeam from "./progress-beam";
+import ProgressLine from "./progress-beam";
 
 export type UndoResult = "ok" | "conflict" | "offline";
 type Swipe = { id: string; cardId: string; at: number; known: boolean };
@@ -183,7 +183,6 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     onBack();
   }
 
-  const undoButton = last && <button className="text-button" onClick={() => undo()}><Icon kind="undo" /> Rückgängig <Key>Z</Key></button>;
   const content = !card && !sorted
     ? <section className="panel flow"><h1>Karte nicht verfügbar</h1><p>Diese Karte wurde inzwischen gelöscht.</p><button className="button" onClick={leave}>Zum Set</button></section>
     : <section className="card-viewer">
@@ -191,47 +190,49 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
       <button className="icon-button" aria-label="Zurück zum Set" title="Zurück zum Set" onClick={leave}><Icon kind="back" /></button>
       {/* Same layout as every learning mode: mode and set on top, bar and counter below. */}
       <div className="toolbar-title"><h1>Karten</h1><span className="counter">{deck.title}</span></div>
+      {/* At the result the last rating can still be taken back, where «Von vorne» would do nothing. */}
+      {sorted && last ? <button className="icon-button" aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button> :
       <button className="icon-button" aria-label="Von vorne beginnen" title="Von vorne" disabled={sorted || position === 0} onClick={async () => {
         if (await confirm({ title: "Von vorne beginnen?", message: "Der Durchgang startet wieder bei Karte 1. Deine Bewertungen bleiben gespeichert.", confirm: "Von vorne" })) startOver();
-      }}><Icon kind="repeat" /></button>
+      }}><Icon kind="repeat" /></button>}
       <button className="icon-button" aria-label="Karten mischen und neu beginnen" title="Mischen" onClick={async () => {
         if (position === 0 || await confirm({ title: "Mischen und neu beginnen?", message: "Der Durchgang startet gemischt wieder bei Karte 1.", confirm: "Mischen" })) restart(visible);
       }}><Icon kind="shuffle" /></button>
     </header>
     {problem && <ErrorBanner problem={problem} onDismiss={() => onProblem(null)} />}
     <div className="study-progress">
-      <ProgressBeam progress={completed / Math.max(1, visible.length)}
-        colors={visible.slice(0, completed).map(id => pass[id] === false ? "var(--again-ink)" : "var(--known-ink)")} />
+      <ProgressLine progress={completed / Math.max(1, visible.length)} />
       <span>{sorted ? visible.length : position + 1} von {visible.length}</span>
     </div>
     <span className="sr-only" role="status">{announce}</span>
+    {/* Left and right like the swipe: what goes left is counted on the left. The number bumps on every rating. */}
+    {!sorted && card && <div className="sort-counts">
+      <span className="sort-count again" key={"a" + later.length} data-bump={later.length > 0 || undefined} aria-label={later.length + " noch nicht"}><b>{later.length}</b></span>
+      <span className="sort-count known" key={"k" + known} data-bump={known > 0 || undefined} aria-label={known + " kann ich"}><b>{known}</b></span>
+    </div>}
 
-    {sorted || !card ? <section className="panel finish">
-      <h2>{later.length ? "Set durchgesehen" : "Alles gewusst"}</h2>
-      <ResultDonut known={known} later={later.length} total={visible.length} />
-      <GoalBanner workspace={workspace} now={now} />
-      <div className="actions">
-        {later.length > 0 ? <button className="button primary" autoFocus onClick={() => restart(later)}><Icon kind="repeat" /> {later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>
-          : <NextStepActions step={nextStep(workspace, now, deck.id)} goalReached={dayStats(workspace, dayOf(now)).points >= goalOf(workspace)} onStep={onStep} onDone={onHome} />}
-        <button className="button" onClick={onHome}>Zu Home</button>
-        <button className="button" onClick={() => restart(visible)}><Icon kind="shuffle" /> Neu mischen</button>
-        {undoButton}
+    {sorted || !card ? <section className="panel finish stage">
+      <div className="milestone-body">
+        <h2>{later.length ? "Set durchgesehen" : "Alles gewusst"}</h2>
+        <ResultDonut known={known} later={later.length} total={visible.length} />
+        <GoalBanner workspace={workspace} now={now} />
       </div>
+      {/* The same dock as after a learning round: the next step, or back to the set. Shuffle and undo stay in the top bar. */}
+      {later.length > 0
+        ? <Dock main={<button className="button primary" autoFocus onClick={() => restart(later)}>{later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>}
+            more={<button className="text-button" onClick={leave}>Zum Set</button>} />
+        : <Dock {...nextDock(nextStep(workspace, now, deck.id), deck.id, onStep, onHome)} />}
     </section> : <>
       <Flashcard ref={flashcard} entry={entry} flipped={flipped}
         card={{ key: card.id, question: card[direction], answer: card[other], examples: card.examples }}
         next={nextCard && { key: nextCard.id, question: nextCard[direction], answer: nextCard[other] }}
         hint={position === 0 && !last} demo={demo && position === 0 && !last} onFlip={() => setFlipped(value => !value)} onSwipe={sort} />
-      {/* No explanation line: the one-time swipe demo shows the gesture, the large buttons name it. */}
-      <div className="swipe-status"><span />{undoButton}</div>
-      <div className="swipe-actions">
+      {/* One row under the card, at the thumb: take back on the left, the two ratings in the middle, skip on the right. */}
+      <div className="card-dock">
+        <button className="icon-button" disabled={!last} aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button>
         <button className="button rate-again" onClick={() => flashcard.current?.fling(false)}><Icon kind="repeat" /> Noch nicht <Key>1</Key></button>
         <button className="button rate-known" onClick={() => flashcard.current?.fling(true)}><Icon kind="check" /> Kann ich <Key>2</Key></button>
-      </div>
-      <div className="card-controls">
-        <button className="icon-button" disabled={position === 0} aria-label="Vorherige Karte" title="Vorherige Karte" onClick={() => step(-1)}><Icon kind="chevronLeft" /></button>
-        <span />
-        <button className="icon-button" disabled={position === visible.length - 1} aria-label="Nächste Karte ohne Bewertung" title="Nächste Karte" onClick={() => step(1)}><Icon kind="chevronRight" /></button>
+        <button className="icon-button" disabled={position === visible.length - 1} aria-label="Weiter ohne Bewertung" title="Weiter ohne Bewertung" onClick={() => step(1)}><Icon kind="chevronRight" /></button>
       </div>
     </>}
   </section>;

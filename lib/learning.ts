@@ -254,13 +254,23 @@ export function matches(card: Card, direction: Direction, answer: string) {
   return [card[reverse(direction)], ...alternatives].some(value => normal(value) === normal(answer));
 }
 
+/** Other cards in the set with the same prompt: their answers are right too, the prompt cannot tell them apart. */
+function twins(cards: Card[], card: Card, direction: Direction) {
+  return cards.filter(item => item.id !== card.id && normal(item[direction]) === normal(card[direction]));
+}
+
+/** Like matches(), but also accepts the answer of another card that asks exactly the same thing. */
+export function accepts(cards: Card[], card: Card, direction: Direction, answer: string) {
+  return matches(card, direction, answer) || twins(cards, card, direction).some(item => matches(item, direction, answer));
+}
+
 export function choices(deck: Deck, card: Card, direction: Direction, seed = "") {
   const correct = card[reverse(direction)];
   const other = new Map<string, { text: string; prompt: string }>();
   if (correct.length > 110) return [];
   for (const item of deck.cards) {
     const candidate = item[reverse(direction)];
-    if (candidate.length <= 110 && !matches(card, direction, candidate)) other.set(normal(candidate), { text: candidate, prompt: item[direction] });
+    if (candidate.length <= 110 && !accepts(deck.cards, card, direction, candidate)) other.set(normal(candidate), { text: candidate, prompt: item[direction] });
   }
   if (other.size < 3) return [];
   // Distractors should look like plausible answers to this question, so the right one cannot be spotted by its form:
@@ -575,8 +585,9 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     track(state, now, { points: correct && q.gold ? 2 : 1, correct, secured: before !== 2 && state.reviews[id].state === 2 });
   } else {
     if (s.mode === "review" || action.round !== s.round) throw new Error("Diese Frage wurde bereits bearbeitet.");
-    if (q.kind === "choice" && !q.options.includes(action.answer)) throw new Error("Wähle eine angebotene Antwort.");
-    const correct = action.self ?? matches(q.card, s.direction, action.answer);
+    // An empty answer is «Weiss ich nicht»: allowed for every kind of question, and wrong.
+    if (q.kind === "choice" && action.answer !== "" && !q.options.includes(action.answer)) throw new Error("Wähle eine angebotene Antwort.");
+    const correct = action.self ?? (action.answer !== "" && accepts(q.deck.cards, q.card, s.direction, action.answer));
     if (correct) s.correct += 1;
     else if (!s.mistakes.includes(q.card.id)) s.mistakes.push(q.card.id);
     s.combo = correct ? (s.combo ?? 0) + 1 : 0;
