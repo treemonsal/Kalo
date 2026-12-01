@@ -280,10 +280,12 @@ button.answer-box.placeholder span { font-size: var(--fs-footnote); font-weight:
 .examples-dialog[data-aligned="true"] { position: fixed; inset: auto; margin: 0; max-width: none; max-height: none; border-radius: var(--radius-card); animation: none; }
 .examples-dialog[data-aligned="true"] .examples-card { height: 100%; max-height: none; padding: var(--space-6) var(--space-6) var(--space-4); }
 .examples-dialog[data-aligned="true"] .examples-copy { min-height: 0; }
-.examples-card { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: var(--space-4); max-height: calc(100dvh - 48px); padding: var(--space-6); }
+.examples-card { display: grid; grid-template-rows: auto auto minmax(0, auto) auto; align-content: center; gap: var(--space-4); max-height: calc(100dvh - 48px); padding: var(--space-6); }
+.examples-card > .section-head { margin: 0; }
 .examples-card h2 { font-size: 1.375rem; }
 .examples-context { margin: 0; font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; max-height: 4.5em; overflow-y: auto; }
 .examples-copy { min-height: 80px; overflow-y: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; font-size: 1rem; line-height: 1.6; user-select: text; touch-action: pan-y pinch-zoom; }
+.examples-copy > :last-child { margin-bottom: 0; }
 .meta-panel { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .meta-panel > * { min-width: 0; }
 @media (max-width: 540px) { .meta-panel { grid-template-columns: 1fr; } }

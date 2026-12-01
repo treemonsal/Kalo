@@ -40,3 +40,9 @@ Der vorherige Quellstand ist im Git-Verlauf unter `7686246e7f552b92ee1ea4b6c3d7c
 - Vorlesen nutzt ausschliesslich Stimmen, die der Browser ausdrücklich als lokal kennzeichnet. Ohne passende lokale Stimme gibt es eine Meldung statt einer Remote- oder Standardstimme. Häufige englische Einzelwörter werden erkannt; «Auto/DE/EN/FR» korrigiert die Sprache bei Bedarf. Die Wahl bleibt lokal pro Vorder-/Rückseite gespeichert und gilt auch bei umgekehrter Lernrichtung und im Vollbild.
 - Antwortoptionen berechnen gültige Antworten inklusive Zwillingskarten und Varianten einmal pro Frage, statt für jeden Kandidaten das ganze Set zu durchsuchen.
 - Auf Tims Auftrag startet die sichtbare Lernleiste wieder leer, auch beim Fortsetzen. Nur der Fortschritt innerhalb dieses Besuchs füllt sie; gespeicherte Antworten, Kartenposition und Wiederholungsplanung bleiben erhalten. Die schlichte einfarbige Linie bleibt bestehen.
+
+## 01.12.2026: Abstände in Beispielen und Multiple Choice
+
+- Beispiele zeigen Überschrift, Kontext, Inhalt und «In ChatGPT vertiefen» als zusammenhängende, vertikal zentrierte Gruppe. Lange Inhalte bleiben innerhalb derselben ausgerichteten Karte scrollbar.
+- Bei unbeantworteten Multiple-Choice-Fragen steht «Weiss ich nicht» direkt unter den Optionen; der leere Platz für einen Hauptknopf entfällt. Die Ergebnisansicht und alle Lernaktionen bleiben unverändert.
+- In der Modusauswahl tauschen «Karten» und «Pauken» ihre Plätze.
