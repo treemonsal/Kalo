@@ -54,7 +54,7 @@ function level(tally: Session["tally"][string] | undefined) {
   return tally.seen && !tally.missed ? 1 : 0;
 }
 
-/** How far the unit is: every card has three steps (recognised, written once, written twice). Already reached steps count from the start. */
+/** Every card has three steps (recognised, written once, written twice). */
 export function unitProgress(session: Session) {
   return session.initial.reduce((sum, id) => sum + level(session.tally[id]), 0) / Math.max(1, session.initial.length * 3);
 }
@@ -69,9 +69,10 @@ type Props = {
 export default function StudyView({ workspace, session, busy, mutate, now, draftKey, onBack, onStart, onStep, onHome }: Props) {
   const [result, setResult] = useState<Result | null>(null);
   const [openedRound, setOpenedRound] = useState("");
-  // A wrong answer resets a card, but the line never runs backwards inside one visit, like a lesson bar.
+  // Reset only the visible line on entry; inherited stages still guide learning and scheduling.
+  const [startProgress] = useState(() => unitProgress(session));
   const [peak, setPeak] = useState(0);
-  const reached = session.done ? 1 : unitProgress(session);
+  const reached = session.done ? 1 : Math.max(0, (unitProgress(session) - startProgress) / Math.max(Number.EPSILON, 1 - startProgress));
   // Derived state, adjusted during render (React's pattern for remembering a previous value).
   if (reached > peak) setPeak(reached);
   const unit = Math.max(peak, reached);

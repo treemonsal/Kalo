@@ -441,3 +441,13 @@ test("Zwei Karten mit gleicher Frage: die Antwort der anderen zählt auch und st
   assert.equal(submit(started, other).session!.correct, started.session!.correct + 1);
   assert.ok(!choices(deck, q.card, "front").includes(other));
 });
+
+test("Antwortoptionen in einem grossen Set suchen Zwillingsfragen nicht für jeden Kandidaten erneut", () => {
+  let reads = 0;
+  const cards = Array.from({ length: 400 }, (_, i) => ({ id: "c" + i,
+    get front() { reads++; return "Frage " + i; }, back: "Antwort " + i,
+    frontAliases: [], backAliases: [], starred: false }));
+  const deck = { id: "deck", title: "Grosses Set", cards };
+  assert.equal(choices(deck, cards[0], "front").length, 4);
+  assert.ok(reads < 400 * 5, "Fragen wurden " + reads + "-mal gelesen");
+});

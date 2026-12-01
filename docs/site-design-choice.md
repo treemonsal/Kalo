@@ -32,3 +32,11 @@ Der vorherige Quellstand ist im Git-Verlauf unter `7686246e7f552b92ee1ea4b6c3d7c
 - Die Leiste hat zwei feste Plätze: oben der breite Hauptknopf (Weiter, Prüfen, Runde starten, Antwort aufdecken, Bewertung), darunter ein Textknopf (Weiss ich nicht, Sinngemäss richtig, Fertig für heute, Zum Set). Beide Plätze behalten ihre Höhe, auch wenn sie leer sind. So steht der Hauptknopf überall auf derselben Höhe.
 - Unterer Abstand wie im Kartenmodus.
 - Kuchendiagramm ohne Lücke: Orange ist der ganze Ring, Grün liegt darüber.
+
+## 01.12.2026: Korrekturen nach der Codeprüfung
+
+- Schnelle Tipps an den Rand der Vorschau brechen einen laufenden Kartenwechsel nicht ab. Umdrehen verwirft auch das noch ausstehende Wechselziel.
+- Zuordnen sucht eine andere Kombination, wenn das erste zufällige Paar zwei spielbare Paare blockiert. Fehlen wirklich zwei eindeutige Paare, erklärt die Ansicht das und bietet «Zum Set» an.
+- Vorlesen nutzt ausschliesslich Stimmen, die der Browser ausdrücklich als lokal kennzeichnet. Ohne passende lokale Stimme gibt es eine Meldung statt einer Remote- oder Standardstimme. Häufige englische Einzelwörter werden erkannt; «Auto/DE/EN/FR» korrigiert die Sprache bei Bedarf. Die Wahl bleibt lokal pro Vorder-/Rückseite gespeichert und gilt auch bei umgekehrter Lernrichtung und im Vollbild.
+- Antwortoptionen berechnen gültige Antworten inklusive Zwillingskarten und Varianten einmal pro Frage, statt für jeden Kandidaten das ganze Set zu durchsuchen.
+- Auf Tims Auftrag startet die sichtbare Lernleiste wieder leer, auch beim Fortsetzen. Nur der Fortschritt innerhalb dieses Besuchs füllt sie; gespeicherte Antworten, Kartenposition und Wiederholungsplanung bleiben erhalten. Die schlichte einfarbige Linie bleibt bestehen.

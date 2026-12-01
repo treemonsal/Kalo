@@ -4,9 +4,8 @@ import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from 
 import { flushSync } from "react-dom";
 import ExamplesButton from "./examples-button";
 import type { CardContent } from "./flashcard";
-import { Icon } from "./icons";
 import { motionDuration, prefersReducedMotion, textSize } from "./motion";
-import { canSpeak, speak } from "./speak";
+import SpeechButton from "./speech-button";
 
 type Props = { card: CardContent; flipped: boolean; hint?: boolean; onFlip: (event: MouseEvent<HTMLButtonElement>) => void; onBeforeExamples: () => boolean };
 
@@ -68,7 +67,7 @@ export default function CardFace({ card, flipped, hint, onFlip, onBeforeExamples
 
   return <div ref={face} className={"card-face " + (side ? "back" : "front")} aria-hidden="false">
     <div className="card-face-header"><span className="eyebrow">{side ? "Antwort" : "Frage"}</span>
-      {canSpeak() && <button type="button" className="icon-button speak-button" aria-label="Vorlesen" title="Vorlesen" onClick={() => speak(side ? card.answer : card.question)}><Icon kind="speaker" /></button>}
+      <SpeechButton key={String(side)} text={side ? card.answer : card.question} storageKey={"kalo-speech:" + (side ? card.answerSide ?? "back" : card.questionSide ?? "front")} />
       <ExamplesButton card={{ cardId: card.key, question: card.question, answer: card.answer, examples: card.examples }} revealed={side} onBeforeOpen={beforeExamples} /></div>
     <button type="button" className="card-flip" aria-label={(side ? "Antwort: " + card.answer : "Frage: " + card.question) + ". Zum Umdrehen tippen."} onClick={onFlip}>
       <span className="card-copy" data-size={textSize(side ? card.answer : card.question)}>{side ? card.answer : card.question}</span>

@@ -10,7 +10,7 @@ type Sample = { x: number; time: number };
 type Drag = { id: number; x: number; y: number; offset: number; width: number; intent: "pending" | "horizontal" | "vertical"; samples: Sample[] };
 type Mode = "idle" | "drag" | "settle" | "toss";
 export type FlashcardHandle = { fling: (known: boolean) => void };
-export type CardContent = { key: string; question: string; answer: string; examples?: string };
+export type CardContent = { key: string; question: string; answer: string; examples?: string; questionSide?: "front" | "back"; answerSide?: "front" | "back" };
 
 type Props = {
   ref?: Ref<FlashcardHandle>;
