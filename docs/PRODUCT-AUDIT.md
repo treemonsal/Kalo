@@ -10,7 +10,8 @@ Single Source of Truth für die UX-Runde ab 30.11.2026, Branch `claude/product-u
 | Kalo selbst benutzt (lokal, Testkonto) | erledigt 30.11. |
 | Umsetzung | Commits `8a1179f`, `3cb73d3` und folgende |
 | Unabhängige Review | erledigt 30.11., Ergebnisse unten |
-| Screenshots für Tim | 41 Bilder und 1 Video von `211cbf3`, Revisionsseite als Artifact, lokal unter `07 Claude/03_Codex/Kalo_Revision_2026-11-30` |
+| Screenshots für Tim | 41 Bilder und 1 Video von `46d36d0`, Revisionsseite als Artifact, lokal unter `07 Claude/03_Codex/Kalo_Revision_2026-12-01b` |
+| Tims Rückmeldungen | zwei Runden umgesetzt (`e25eae7`, `46d36d0`), siehe unten |
 | GitHub | nichts gepusht, wartet auf Tims ausdrückliche Freigabe |
 
 ## Beobachtet bei Quizlet (nicht angenommen)
@@ -64,6 +65,21 @@ Gefundene und behobene Fehler beim Selbsttest: Zuordnen mischte das Feld bei jed
 Bewusst nicht übernommen: Test-Modus als eigener Bereich (Pauken deckt Abfrage ab, Prüfungssimulation später), Live-Spiele, öffentliche Sets, KI-Erstellung im Editor (läuft über ChatGPT-Plugin), Werbung.
 
 Nutzerwünsche aus HANDOVER (N) bleiben: Orange für «Noch nicht», Navigation Home/Profil links und Plus rechts, Dunkel als Standard, ruhige Animationen, kein Leuchten.
+
+## Tims Rückmeldungen (ersetzen ältere Entscheide)
+
+| Runde | Änderung | Ersetzt |
+|---|---|---|
+| 1 | Fortschritt als schlichte, weiss gefüllte Linie, gleich in Lernen und Karteikarten | segmentierte Leiste |
+| 1 | Kartenmodus: Bedienung als eine Reihe unter der Karte | verstreute Knöpfe |
+| 1 | «Offene Runden» | «Unterbrochene Runden» |
+| 2 | Nach jeder Antwort nur ein breiter «Weiter», ohne Farbfläche und ohne Lobwort | Entscheid 2 (Satz, Fläche) und 3 |
+| 2 | Schreiben: Ergebnis als Zeile mit Häkchen oder Kreuz, ohne Box | farbige Boxen |
+| 2 | Prüfungszeile nur «N Karten pro Tag bis zur Prüfung» | längerer Text |
+| 2 | Kartenliste ungruppiert, nur «N Karten» | Entscheid 6 |
+| 2 | Kartenmodus: «Noch nicht» und «Kann ich» ohne Pillen, Donut ohne Lücke und ohne Punkte | |
+| 2 | Rundenpause und Abschlüsse ohne grosses Häkchen und ohne Erklärtext | Teil von Entscheid 10 |
+| 2 | Lernen und Pauken: Inhalt mittig auf dem Handy | Inhalt unten |
 
 ## Unabhängige Review (Subagent, Playwright gegen laufende App)
 
