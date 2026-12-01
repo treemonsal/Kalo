@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DurableQueue, WorkspaceProjection, actionShuffle, type QueuedAction } from "../lib/learning-sync.ts";
+import { DurableQueue, WorkspaceProjection, actionShuffle, isDurableAction, type QueuedAction } from "../lib/learning-sync.ts";
 import { apply, empty, question } from "../lib/learning.ts";
 
 const action = { type: "sortCard" as const, deckId: crypto.randomUUID(), cardId: crypto.randomUUID(), direction: "front" as const, known: true, sortId: crypto.randomUUID() };
@@ -127,4 +127,60 @@ test("Die lokale Vorschau überspringt keinen Konflikt zugunsten späterer Ände
     { id: crypto.randomUUID(), clientId, sequence: 2, at: now, action: { type: "star", deckId: base.decks[0].id, cardId: base.decks[0].cards[0].id, starred: true } },
   ];
   assert.deepEqual(new WorkspaceProjection().project(base, items), base);
+});
+
+test("Alte offene Bewertungen bleiben erhalten, neue Befehle sind vor alten Tabs geschützt", async () => {
+  const disk = storage(), oldClient = crypto.randomUUID();
+  const oldItem: QueuedAction = { id: crypto.randomUUID(), clientId: oldClient, sequence: 1, at: 1000, action };
+  const legacy = { owner: "alice", clientId: oldClient, sequence: 1, items: [oldItem] };
+  disk.setItem("kalo-outbox:alice", JSON.stringify(legacy));
+  const options = { owner: "alice", storage: disk, send: async () => { throw Error("offline"); }, accept() {}, changed() {} };
+  const first = new DurableQueue(options);
+  const continuation = await first.enqueue({ type: "continueLearn", sessionId: crypto.randomUUID(), nextSessionId: crypto.randomUUID() }, 2000);
+  assert.notEqual(continuation.clientId, oldClient, "neue Sequenzen kollidieren nicht mit alten Tabs");
+  assert.deepEqual(first.pendingActions.map(item => item.id), [oldItem.id, continuation.id]);
+  assert.equal(disk.getItem("kalo-outbox:alice"), JSON.stringify(legacy));
+  first.dispose();
+  const secondOld = { ...oldItem, id: crypto.randomUUID(), sequence: 2, at: 3000 };
+  legacy.items.push(secondOld); legacy.sequence = 2;
+  disk.setItem("kalo-outbox:alice", JSON.stringify(legacy));
+  const sent: QueuedAction[] = [];
+  const restored = new DurableQueue({ ...options, send: async item => { sent.push(item); return { status: 200, result: { revision: sent.length } }; } });
+  await restored.retry();
+  assert.deepEqual(sent.map(item => item.id), [oldItem.id, continuation.id, secondOld.id]);
+  assert.equal(restored.state.pending, 0);
+  assert.equal(new DurableQueue(options).pendingActions.length, 0, "bestätigte Kopien werden nicht wieder importiert");
+  assert.equal(disk.getItem("kalo-outbox:alice"), JSON.stringify(legacy), "das alte Journal wird niemals überschrieben");
+});
+
+test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselben Session-ID neu aufgebaut", async () => {
+  const now = Date.now();
+  let finished = apply(empty(), { type: "save", title: "Weiter", cards: [{ front: "A", back: "B" }, { front: "C", back: "D" }] }, now);
+  finished = apply(finished, { type: "start", deckId: finished.decks[0].id, mode: "learn", direction: "front", filter: "all", writing: true }, now);
+  while (!finished.session!.done) {
+    const s = finished.session!;
+    finished = apply(finished, { type: "answer", sessionId: s.id, cursor: s.cursor, round: s.round, answer: "", self: false }, now);
+  }
+  const nextSessionId = crypto.randomUUID();
+  const command = { type: "continueLearn" as const, sessionId: finished.session!.id, nextSessionId };
+  assert.equal(isDurableAction(command), true);
+  assert.equal(isDurableAction({ type: "continueLearn", sessionId: command.sessionId } as { type: string }), false);
+  const disk = storage();
+  const options = { owner: "alice", storage: disk, send: async () => { throw Error("offline"); }, accept() {}, changed() {} };
+  const queue = new DurableQueue(options);
+  await queue.enqueue(command, now);
+  const projection = new WorkspaceProjection();
+  const local = projection.project(finished, queue.pendingActions);
+  assert.equal(local.session!.id, nextSessionId);
+  assert.deepEqual(local.progress, finished.progress, "Weiterlernen alleine ändert keine Bewertungen");
+  await queue.enqueue({ type: "answer", sessionId: nextSessionId, cursor: 0, round: 1, answer: question(local)!.answer }, now + 1000);
+  const expected = projection.project(finished, queue.pendingActions);
+  queue.dispose();
+  const restored = new DurableQueue(options);
+  assert.deepEqual(new WorkspaceProjection().project(finished, restored.pendingActions), expected);
+  let server = finished;
+  for (const item of restored.pendingActions) server = apply(server, item.action, item.at, actionShuffle(item.id));
+  assert.deepEqual(server, expected, "Gerät und Server mischen identisch und erhalten dieselbe Folgeantwort");
+  assert.throws(() => apply(finished, { ...command, nextSessionId: command.sessionId }, now), /eigene ID/);
+  assert.notEqual(apply(finished, { type: "continueLearn", sessionId: command.sessionId }, now).session!.id, command.sessionId);
 });

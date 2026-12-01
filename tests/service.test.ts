@@ -30,6 +30,32 @@ function setup() {
 }
 const save = { type: "save", title: "Privat", cards: [{ front: "Geheim", back: "Antwort" }] };
 
+test("Lokal gestartetes Weiterlernen behält Session-ID und Folgeantwort bei verspäteter oder doppelter Zustellung", async () => {
+  const { store, request, now } = setup();
+  let base = await data<ApiReply>(api(request("alice", { action: { ...save, cards: [{ front: "A", back: "B" }, { front: "C", back: "D" }] } }), store, now));
+  base = await data<ApiReply>(api(request("alice", { action: { type: "start", deckId: base.workspace.decks[0].id, direction: "front", filter: "all", mode: "learn", writing: true } }), store, now));
+  while (!base.workspace.session!.done) {
+    const s = base.workspace.session!;
+    base = await data<ApiReply>(api(request("alice", { action: { type: "answer", sessionId: s.id, cursor: s.cursor, round: s.round, answer: "", self: false } }), store, now));
+  }
+  const clientId = crypto.randomUUID(), nextSessionId = crypto.randomUUID();
+  const items: QueuedAction[] = [{ id: crypto.randomUUID(), clientId, sequence: 1, at: now + 1000,
+    action: { type: "continueLearn", sessionId: base.workspace.session!.id, nextSessionId } }];
+  const projection = new WorkspaceProjection();
+  const continued = projection.project(base.workspace, items);
+  items.push({ id: crypto.randomUUID(), clientId, sequence: 2, at: now + 2000,
+    action: { type: "answer", sessionId: nextSessionId, cursor: 0, round: 1, answer: question(continued)!.answer } });
+  const expected = projection.project(base.workspace, items);
+  for (const item of items) {
+    const reply = await api(request("alice", { ...item, requestId: item.id }), store, now + 10_000);
+    assert.equal(reply.status, 200);
+  }
+  assert.deepEqual((await store.read("alice")).workspace, expected);
+  const repeated = await api(request("alice", { ...items[0], requestId: items[0].id }), store, now + 20_000);
+  assert.equal(repeated.status, 200);
+  assert.deepEqual((await store.read("alice")).workspace, expected, "doppelte Zustellung startet keine weitere Runde");
+});
+
 test("Schnell vorgelernte Antworten bleiben nach Hintergrundabgleich samt neuer Rundenreihenfolge identisch", async () => {
   const { store, request, now } = setup();
   const saved = await data<ApiReply>(api(request("alice", { action: { ...save, cards: Array.from({ length: 4 }, (_, i) => ({ front: "Frage " + i, back: "Antwort " + i })) } }), store, now));

@@ -99,7 +99,7 @@ export const actionShape = z.discriminatedUnion("type", [
   /** Adds a single card to a set, for example a cloze card made from an example sentence. */
   z.object({ type: z.literal("addCard"), deckId: key, front: z.string().trim().min(1).max(1500), back: z.string().trim().min(1).max(1500) }),
   z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(80).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional() }),
-  z.object({ type: z.literal("continueLearn"), sessionId: key }),
+  z.object({ type: z.literal("continueLearn"), sessionId: key, nextSessionId: key.optional() }),
   z.object({ type: z.literal("resumeSession"), sessionId: key }),
   z.object({ type: z.literal("answer"), ...position, round: z.number().int().positive(), answer: z.string().max(3000), self: z.boolean().optional() }),
   z.object({ type: z.literal("rate"), ...position, grade: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]) }),
@@ -545,6 +545,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     if (action.type === "continueLearn" && (!finished?.done || finished.id !== action.sessionId || finished.mode !== "learn")) {
       throw new Error("Diese Lerneinheit ist nicht mehr aktuell.");
     }
+    if (action.type === "continueLearn" && action.nextSessionId === action.sessionId) throw new Error("Die neue Lerneinheit braucht eine eigene ID.");
     const config = action.type === "start" ? action : finished!;
     const deck = state.decks.find(d => d.id === config.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
@@ -568,7 +569,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       ? state.progress[reviewKey(c.id, config.direction)] ?? blank() : blank()]));
     const queue = config.mode === "learn" ? initial.filter(id => tally[id].streak < 2) : initial;
     const mixedDecks = action.type === "start" ? mixed : finished?.mixed;
-    activateSession(state, { id: crypto.randomUUID(), deckId: deck.id, ...(mixedDecks?.length ? { mixed: mixedDecks } : {}), mode: config.mode,
+    activateSession(state, { id: action.type === "continueLearn" && action.nextSessionId ? action.nextSessionId : crypto.randomUUID(), deckId: deck.id, ...(mixedDecks?.length ? { mixed: mixedDecks } : {}), mode: config.mode,
       direction: config.direction, filter: config.filter, writing: config.writing, initial, queue, tally,
       cursor: 0, round: 1, done: !queue.length, correct: 0, mistakes: [], combo: 0, best: 0,
       ...(action.type === "start" && action.dueOnly ? { dueOnly: true } : {}) });

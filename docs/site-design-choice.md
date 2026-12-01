@@ -46,3 +46,10 @@ Der vorherige Quellstand ist im Git-Verlauf unter `7686246e7f552b92ee1ea4b6c3d7c
 - Beispiele zeigen Überschrift, Kontext, Inhalt und «In ChatGPT vertiefen» als zusammenhängende, vertikal zentrierte Gruppe. Lange Inhalte bleiben innerhalb derselben ausgerichteten Karte scrollbar.
 - Bei unbeantworteten Multiple-Choice-Fragen steht «Weiss ich nicht» direkt unter den Optionen; der leere Platz für einen Hauptknopf entfällt. Die Ergebnisansicht und alle Lernaktionen bleiben unverändert.
 - In der Modusauswahl tauschen «Karten» und «Pauken» ihre Plätze.
+
+## 01.12.2026: Lernabschlüsse, Eingabebreite und schnelles Weiterlernen
+
+- Rundenpausen und Abschlüsse wachsen nur mit dem Inhalt. Lange Kartentitel werden innerhalb der verfügbaren Breite gekürzt; sie verbreitern weder die Karte noch ihre Knöpfe.
+- Die Beispielskarte übernimmt die Breite der Lernkarte, aber nicht mehr deren Höhe. Ihre natürliche Inhaltshöhe ist auf den sichtbaren Bildschirm begrenzt, lange Texte bleiben scrollbar. Nachgeladenes Wörterbuch und Änderungen der Bildschirmhöhe passen die Position an.
+- Fragen nutzen die ganze Inhaltsbreite. Der Beispiele-Knopf hat nur oberhalb des Fragetexts Platz, keinen dauerhaften Streifen rechts daneben. Das Antwortfeld hat keine Mindestbreite aus der voreingestellten Spaltenzahl; weicher Umbruch und deutsche Silbentrennung nutzen seine tatsächliche Breite.
+- «Offene Karten üben» wird wie eine Antwort zuerst lokal gespeichert und sofort angezeigt, inklusive weiterer Antworten und Neustart der App. Die nächste Session-ID steht bereits im Befehl und bleibt bei Wiederholung und Serverabgleich gleich. Alte API-Aufrufe ohne diese ID bleiben unterstützt. Ein separates Journal schützt neue Befehle vor alten geöffneten Tabs und übernimmt deren ausstehende Bewertungen ohne Änderung ihrer IDs.

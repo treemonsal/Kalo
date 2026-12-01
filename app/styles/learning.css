@@ -121,7 +121,8 @@
 @keyframes question-in { from { opacity: 0; transform: translateX(28px); } }
 .prompt { font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .answer-zone { display: grid; align-content: start; gap: var(--space-3); min-height: 9.5rem; }
-.answer-field textarea { font-size: max(16px, 1.0625rem); }
+.answer-field { display: block; min-width: 0; width: 100%; }
+.answer-field textarea { min-width: 0; max-width: 100%; width: 100%; font-size: max(16px, 1.0625rem); white-space: pre-wrap; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .answer-box {
   display: grid; gap: 4px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--soft);
   animation: answer-in var(--t-base) var(--ease-settle) both;
@@ -287,11 +288,11 @@
 .dont-know { color: var(--muted); font-size: var(--fs-callout); }
 .milestone-score { color: var(--muted); font-variant-numeric: tabular-nums; }
 .milestone-score strong { color: var(--known-ink); font-size: var(--fs-title); }
-.round-cards { display: grid; gap: 2px; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-.round-cards li { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; font-size: var(--fs-callout); animation: answer-in var(--t-base) var(--ease-settle) both; }
+.round-cards { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.round-cards li { display: flex; align-items: center; min-width: 0; gap: var(--space-2); min-height: 32px; font-size: var(--fs-callout); animation: answer-in var(--t-base) var(--ease-settle) both; }
 .round-cards li:nth-child(2) { animation-delay: calc(30ms * var(--motion-scale)); } .round-cards li:nth-child(3) { animation-delay: calc(60ms * var(--motion-scale)); }
 .round-cards li:nth-child(4) { animation-delay: calc(90ms * var(--motion-scale)); } .round-cards li:nth-child(n+5) { animation-delay: calc(120ms * var(--motion-scale)); }
-.round-cards span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.round-cards span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .round-cards [data-level="0"] .icon-svg { color: var(--again-ink); }
 .round-cards [data-level="3"] .icon-svg { color: var(--known-ink); }
 .next-step { justify-content: space-between; text-align: left; }
@@ -330,14 +331,15 @@
 /* 02.12.2026: one frame for every study screen. The content sits in the middle of the card,
    the dock at its bottom has two fixed slots: the wide main action and a quiet text action below.
    Questions, results, round breaks and finish screens all use it, so nothing jumps between them. */
-.shell[data-view="study"] .main { display: flex; flex-direction: column; min-height: 100dvh; }
+.shell[data-view="study"] .main { display: flex; flex-direction: column; min-width: 0; min-height: 100dvh; }
 .shell[data-view="study"] .main > .stage { flex: 1; }
-.stage { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-5) var(--space-3); }
+.stage { display: flex; flex-direction: column; min-width: 0; max-width: 100%; gap: var(--space-4); padding: var(--space-5) var(--space-5) var(--space-3); }
+.stage > * { min-width: 0; max-width: 100%; }
 /* Equal growing space above the content and in the dock centres the content on the card. */
 .stage::before { content: ""; flex: 1 1 0; }
 .stage > .stage-dock { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-1); }
-.dock-main { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); min-height: 56px; }
-.dock-main > .button { width: 100%; min-height: 56px; margin: 0; }
+.dock-main { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); min-width: 0; width: 100%; gap: var(--space-2); min-height: 56px; }
+.dock-main > .button { min-width: 0; width: 100%; min-height: 56px; margin: 0; }
 .dock-more { display: grid; place-items: center; min-height: 44px; }
 .dock-more > .text-button { color: var(--muted); font-size: var(--fs-callout); font-weight: 500; }
 /* A choice has no main action until answered. Keep its skip directly below the options,
@@ -353,10 +355,14 @@
 .dock-main > .grade[data-grade="4"] { color: var(--known-ink); }
 .dock-main > :is(.rate-again, .rate-known) { font-size: var(--fs-headline); }
 .milestone { padding: var(--space-5) var(--space-5) var(--space-3); }
-.milestone-body { display: grid; gap: var(--space-3); }
+.milestone-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; width: 100%; gap: var(--space-3); }
+.shell[data-view="study"] .main > .milestone.stage { flex: 0 0 auto; width: min(100%, 720px); margin-block: auto; }
+.milestone.stage::before { display: none; }
+.milestone.stage > .stage-dock { flex: 0 0 auto; width: 100%; }
 .milestone-body > p:not(.milestone-score) { color: var(--muted); }
 .next-step { justify-content: center; text-align: center; }
-.next-step > span { justify-items: center; }
+.next-step > span { min-width: 0; max-width: 100%; justify-items: center; }
+.next-step small { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .round-cards [data-level="1"] .icon-svg, .round-cards [data-level="2"] .icon-svg { color: var(--known-ink); opacity: .45; }
 .finish.stage { gap: var(--space-4); }
 .finish .result { margin-block: var(--space-2); }
