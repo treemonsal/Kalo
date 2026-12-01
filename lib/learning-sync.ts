@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { actionShape, apply, type Action, type Shuffle, type Workspace } from "./learning.ts";
 
-type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardPass";
+type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardPass" | "continueLearn";
 export type DurableAction = Extract<Action, { type: DurableType }>;
 export function isDurableAction(action: { type: string }): action is DurableAction {
+  // Older callers without an explicit next ID keep using the existing server-only command.
+  if (action.type === "continueLearn") return "nextSessionId" in action && typeof action.nextSessionId === "string"
+    && "base" in action && typeof action.base === "string" && action.base.length > 0;
   return ["answer", "rate", "sortCard", "undoSort", "star", "cardPass"].includes(action.type);
 }
 
@@ -62,7 +65,8 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
 
   constructor(options: DurableQueue<T>["options"]) {
     this.options = options;
-    this.key = "kalo-outbox:" + options.owner;
+    // Older open tabs cannot parse continuation commands. Keep their journal intact and separate.
+    this.key = "kalo-outbox-v2:" + options.owner;
     this.items = this.read();
     this.current = { pending: this.items.length, phase: this.items.length ? "waiting" : "idle" };
   }
@@ -74,9 +78,21 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
   private journal() {
     let raw: unknown;
     try { raw = JSON.parse(this.options.storage.getItem(this.key) ?? "null"); } catch { raw = null; }
-    const parsed = z.object({ owner: z.literal(this.options.owner), clientId: z.string().uuid(), sequence: z.number().int().nonnegative().safe(), items: z.array(envelope).max(1024) }).safeParse(raw);
-    return parsed.success ? parsed.data as { owner: string; clientId: string; sequence: number; items: QueuedAction[] }
-      : { owner: this.options.owner, clientId: this.fallbackClient, sequence: 0, items: [] as QueuedAction[] };
+    const shape = z.object({ owner: z.literal(this.options.owner), clientId: z.string().uuid(), sequence: z.number().int().nonnegative().safe(), items: z.array(envelope).max(1024), legacy: z.record(z.number().int().nonnegative().safe()).default({}) });
+    const parsed = shape.safeParse(raw);
+    const current = parsed.success ? parsed.data : { owner: this.options.owner, clientId: this.fallbackClient, sequence: 0, items: [] as QueuedAction[], legacy: {} as Record<string, number> };
+    // Copy, never delete: an old tab may still be sending or adding legacy ratings.
+    // Watermarks prevent an acknowledged copy from being imported on every restart.
+    let legacy: unknown;
+    try { legacy = JSON.parse(this.options.storage.getItem("kalo-outbox:" + this.options.owner) ?? "null"); } catch { legacy = null; }
+    const previous = shape.safeParse(legacy);
+    if (previous.success) for (const item of previous.data.items) {
+      if (item.sequence <= (current.legacy[item.clientId] ?? 0)) continue;
+      if (current.items.length >= 1024) break;
+      if (!current.items.some(saved => saved.id === item.id)) current.items.push(item);
+      current.legacy[item.clientId] = item.sequence;
+    }
+    return current;
   }
 
   private async locked<R>(work: () => R): Promise<R> {
@@ -93,8 +109,9 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
 
   private save(items: QueuedAction[], client?: { clientId: string; sequence: number }) {
     // A storage failure must not masquerade as a durable save.
-    const current = client ?? this.journal();
-    this.options.storage.setItem(this.key, JSON.stringify({ owner: this.options.owner, clientId: current.clientId, sequence: current.sequence, items }));
+    const journal = this.journal();
+    const current = client ?? journal;
+    this.options.storage.setItem(this.key, JSON.stringify({ owner: this.options.owner, clientId: current.clientId, sequence: current.sequence, items, legacy: journal.legacy }));
     this.items = items;
   }
 

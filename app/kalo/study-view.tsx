@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
+import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
 import { Dock, GoalBanner, nextDock } from "./progress-ui";
 import { play } from "./sound";
@@ -79,6 +79,14 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   const swipe = useRef<{ id: number; x: number; dx: number } | null>(null);
   const panel = useRef<HTMLElement>(null);
   const leaving = useRef(false);
+  const continuing = useRef(false);
+
+  function continueLearn() {
+    if (continuing.current || busy) return;
+    continuing.current = true;
+    void mutate({ type: "continueLearn", sessionId: session.id, nextSessionId: crypto.randomUUID(), base: continuationDigest(workspace) })
+      .then(saved => { if (!saved) continuing.current = false; });
+  }
 
   /**
    * The result card leaves the way a flashcard does: it slides out to the side it was pushed and the next question
@@ -175,7 +183,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     </Milestone></>;
 
   if (session.done && !shown) return <>{header}<Finish session={session} workspace={workspace} busy={busy} mastered={mastered} open={open} front={front} now={now}
-    onBack={onBack} onStart={onStart} onStep={onStep} onHome={onHome} onContinue={() => void mutate({ type: "continueLearn", sessionId: session.id })} /></>;
+    onBack={onBack} onStart={onStart} onStep={onStep} onHome={onHome} onContinue={continueLearn} /></>;
 
   const view = shown?.q ?? q;
   if (!view) return header;
@@ -365,7 +373,7 @@ function AnswerArea({ q, busy, direction, storageKey, submit: saveAnswer, rate: 
   if (q.kind === "write" && phase === "input") return <Frame
     zone={<label className="answer-field"><span className="sr-only">Deine Antwort</span>
       {/* One line for the usual short answer; the field grows with longer text. */}
-      <textarea rows={1} maxLength={3000} value={answer} placeholder="Deine Antwort" autoFocus={finePointer()} className="grow-field"
+      <textarea rows={1} cols={1} wrap="soft" maxLength={3000} value={answer} placeholder="Deine Antwort" autoFocus={finePointer()} className="grow-field"
         ref={grow} onInput={event => grow(event.currentTarget)}
         autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="done"
         onChange={event => update({ answer: event.target.value })}

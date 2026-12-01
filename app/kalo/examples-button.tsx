@@ -64,8 +64,18 @@ function ExamplesCard({ card, revealed, help, anchor, onClose }: { card: CardHel
       if (!element || !anchor) return;
       const bounds = anchor.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
+      const width = Math.max(0, Math.min(bounds.width, (viewport?.width ?? innerWidth) - 32));
+      const maxHeight = Math.max(0, (viewport?.height ?? innerHeight) - 32);
       element.dataset.aligned = "true";
-      Object.assign(element.style, { left: bounds.left + "px", top: bounds.top + "px", width: bounds.width + "px", height: bounds.height + "px" });
+      Object.assign(element.style, { width: width + "px", height: "auto", maxHeight: maxHeight + "px" });
+      element.style.setProperty("--examples-max-height", Math.max(0, maxHeight - 2) + "px");
+      const height = element.offsetHeight;
+      Object.assign(element.style, {
+        left: Math.max(left + 16, Math.min(bounds.left, left + (viewport?.width ?? innerWidth) - width - 16)) + "px",
+        top: Math.max(top + 16, Math.min(bounds.top + (bounds.height - height) / 2, top + (viewport?.height ?? innerHeight) - height - 16)) + "px",
+      });
     };
     const follow = () => {
       sync();
@@ -73,9 +83,13 @@ function ExamplesCard({ card, revealed, help, anchor, onClose }: { card: CardHel
       if (stage && stage.dataset.mode !== "idle") frame = requestAnimationFrame(follow);
     };
     sync();
+    // Measure the natural height before starting the opening animation.
+    if (element && !element.open) element.showModal();
+    sync();
     // The examples card grows out of the «Beispiele» button that was pressed.
     const closeDialog = openDialog(element);
     const resize = new ResizeObserver(sync);
+    if (element) resize.observe(element);
     if (anchor) { resize.observe(anchor); frame = requestAnimationFrame(follow); }
     window.addEventListener("resize", sync);
     window.visualViewport?.addEventListener("resize", sync);
