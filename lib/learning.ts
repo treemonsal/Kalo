@@ -99,7 +99,7 @@ export const actionShape = z.discriminatedUnion("type", [
   /** Adds a single card to a set, for example a cloze card made from an example sentence. */
   z.object({ type: z.literal("addCard"), deckId: key, front: z.string().trim().min(1).max(1500), back: z.string().trim().min(1).max(1500) }),
   z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(80).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional() }),
-  z.object({ type: z.literal("continueLearn"), sessionId: key, nextSessionId: key.optional() }),
+  z.object({ type: z.literal("continueLearn"), sessionId: key, nextSessionId: key.optional(), base: z.string().min(1).max(20).optional() }),
   z.object({ type: z.literal("resumeSession"), sessionId: key }),
   z.object({ type: z.literal("answer"), ...position, round: z.number().int().positive(), answer: z.string().max(3000), self: z.boolean().optional() }),
   z.object({ type: z.literal("rate"), ...position, grade: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]) }),
@@ -172,6 +172,14 @@ export function deckDigest(deck: Pick<Deck, "title" | "cards">) {
 /** Help text edits do not change the question that a saved swipe rating refers to. */
 export function cardLearningDigest(card: Card) {
   return deckDigest({ title: "", cards: [{ ...card, examples: undefined }] });
+}
+
+/** A queued continuation must select the same cards and recall stages on every device. */
+export function continuationDigest(state: Workspace) {
+  const s = state.session, deck = state.decks.find(deck => deck.id === s?.deckId);
+  return hash(JSON.stringify(s && deck ? [s.id, s.direction, s.filter, s.writing, s.done, s.round, s.cursor,
+    deck.cards.map(card => [card.id, cardLearningDigest(card)]),
+    s.initial.map(id => [id, s.tally[id], state.progress[reviewKey(id, s.direction)] ?? blank()])] : null)).toString(36);
 }
 
 export function empty(): Workspace {
@@ -546,6 +554,9 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       throw new Error("Diese Lerneinheit ist nicht mehr aktuell.");
     }
     if (action.type === "continueLearn" && action.nextSessionId === action.sessionId) throw new Error("Die neue Lerneinheit braucht eine eigene ID.");
+    if (action.type === "continueLearn" && action.base !== undefined && action.base !== continuationDigest(state)) {
+      throw new ConflictError("Diese Lerneinheit wurde inzwischen verändert. Prüfe die lokal gespeicherte Fortsetzung.");
+    }
     const config = action.type === "start" ? action : finished!;
     const deck = state.decks.find(d => d.id === config.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");

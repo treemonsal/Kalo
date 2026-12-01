@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
+import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
 import { Dock, GoalBanner, nextDock } from "./progress-ui";
 import { play } from "./sound";
@@ -84,7 +84,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   function continueLearn() {
     if (continuing.current || busy) return;
     continuing.current = true;
-    void mutate({ type: "continueLearn", sessionId: session.id, nextSessionId: crypto.randomUUID() })
+    void mutate({ type: "continueLearn", sessionId: session.id, nextSessionId: crypto.randomUUID(), base: continuationDigest(workspace) })
       .then(saved => { if (!saved) continuing.current = false; });
   }
 

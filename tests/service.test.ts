@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { cardLearningDigest, deckDigest, question, type Workspace } from "../lib/learning.ts";
+import { cardLearningDigest, continuationDigest, deckDigest, question, type Workspace } from "../lib/learning.ts";
 import { WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
 import { AccountStore, api, explainApi, mcp } from "../lib/service.ts";
 import type { PairExplanation } from "../lib/explanations.ts";
@@ -40,7 +40,7 @@ test("Lokal gestartetes Weiterlernen behält Session-ID und Folgeantwort bei ver
   }
   const clientId = crypto.randomUUID(), nextSessionId = crypto.randomUUID();
   const items: QueuedAction[] = [{ id: crypto.randomUUID(), clientId, sequence: 1, at: now + 1000,
-    action: { type: "continueLearn", sessionId: base.workspace.session!.id, nextSessionId } }];
+    action: { type: "continueLearn", sessionId: base.workspace.session!.id, nextSessionId, base: continuationDigest(base.workspace) } }];
   const projection = new WorkspaceProjection();
   const continued = projection.project(base.workspace, items);
   items.push({ id: crypto.randomUUID(), clientId, sequence: 2, at: now + 2000,

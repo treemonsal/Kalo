@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DurableQueue, WorkspaceProjection, actionShuffle, isDurableAction, type QueuedAction } from "../lib/learning-sync.ts";
-import { apply, empty, question } from "../lib/learning.ts";
+import { apply, continuationDigest, empty, question } from "../lib/learning.ts";
 
 const action = { type: "sortCard" as const, deckId: crypto.randomUUID(), cardId: crypto.randomUUID(), direction: "front" as const, known: true, sortId: crypto.randomUUID() };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -136,7 +136,7 @@ test("Alte offene Bewertungen bleiben erhalten, neue Befehle sind vor alten Tabs
   disk.setItem("kalo-outbox:alice", JSON.stringify(legacy));
   const options = { owner: "alice", storage: disk, send: async () => { throw Error("offline"); }, accept() {}, changed() {} };
   const first = new DurableQueue(options);
-  const continuation = await first.enqueue({ type: "continueLearn", sessionId: crypto.randomUUID(), nextSessionId: crypto.randomUUID() }, 2000);
+  const continuation = await first.enqueue({ type: "continueLearn", sessionId: crypto.randomUUID(), nextSessionId: crypto.randomUUID(), base: "migration" }, 2000);
   assert.notEqual(continuation.clientId, oldClient, "neue Sequenzen kollidieren nicht mit alten Tabs");
   assert.deepEqual(first.pendingActions.map(item => item.id), [oldItem.id, continuation.id]);
   assert.equal(disk.getItem("kalo-outbox:alice"), JSON.stringify(legacy));
@@ -162,7 +162,7 @@ test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselbe
     finished = apply(finished, { type: "answer", sessionId: s.id, cursor: s.cursor, round: s.round, answer: "", self: false }, now);
   }
   const nextSessionId = crypto.randomUUID();
-  const command = { type: "continueLearn" as const, sessionId: finished.session!.id, nextSessionId };
+  const command = { type: "continueLearn" as const, sessionId: finished.session!.id, nextSessionId, base: continuationDigest(finished) };
   assert.equal(isDurableAction(command), true);
   assert.equal(isDurableAction({ type: "continueLearn", sessionId: command.sessionId } as { type: string }), false);
   const disk = storage();
@@ -182,5 +182,11 @@ test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselbe
   for (const item of restored.pendingActions) server = apply(server, item.action, item.at, actionShuffle(item.id));
   assert.deepEqual(server, expected, "Gerät und Server mischen identisch und erhalten dieselbe Folgeantwort");
   assert.throws(() => apply(finished, { ...command, nextSessionId: command.sessionId }, now), /eigene ID/);
+  const reordered = structuredClone(finished); reordered.decks[0].cards.reverse();
+  assert.throws(() => apply(reordered, command, now), /inzwischen verändert/, "andere Kartenreihenfolge darf Folgeantworten nicht falsch zuordnen");
+  const relearned = structuredClone(finished); relearned.progress[finished.session!.initial[0] + ":front"].streak = 2;
+  assert.throws(() => apply(relearned, command, now), /inzwischen verändert/, "anderer Lernstand braucht eine neue Auswahl");
+  const helpOnly = structuredClone(finished); helpOnly.decks[0].cards[0].examples = "Weitere Hilfe";
+  assert.equal(continuationDigest(helpOnly), command.base, "Hilfetext verändert den Lernplan nicht");
   assert.notEqual(apply(finished, { type: "continueLearn", sessionId: command.sessionId }, now).session!.id, command.sessionId);
 });

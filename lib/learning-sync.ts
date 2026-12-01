@@ -5,7 +5,8 @@ type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardP
 export type DurableAction = Extract<Action, { type: DurableType }>;
 export function isDurableAction(action: { type: string }): action is DurableAction {
   // Older callers without an explicit next ID keep using the existing server-only command.
-  if (action.type === "continueLearn") return "nextSessionId" in action && typeof action.nextSessionId === "string";
+  if (action.type === "continueLearn") return "nextSessionId" in action && typeof action.nextSessionId === "string"
+    && "base" in action && typeof action.base === "string" && action.base.length > 0;
   return ["answer", "rate", "sortCard", "undoSort", "star", "cardPass"].includes(action.type);
 }
 
