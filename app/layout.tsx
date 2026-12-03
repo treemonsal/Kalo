@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import { appearance, appearanceCookie } from "../lib/appearance";
 import { design, designCookie, darkBackground, designAssets } from "../lib/design";
 import "./globals.css";
 import "./styles/learning.css";
@@ -22,20 +21,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export async function generateViewport(): Promise<Viewport> {
   const preferences = await cookies();
-  const theme = appearance(preferences.get(appearanceCookie)?.value);
-  const darkColor = darkBackground(design(preferences.get(designCookie)?.value));
+  // Dark only: a saved Hell/System value from earlier versions is ignored.
   return {
-    themeColor: theme === "system" ? [
-      { media: "(prefers-color-scheme: light)", color: "#faf9f5" },
-      { media: "(prefers-color-scheme: dark)", color: darkColor },
-    ] : theme === "dark" ? darkColor : "#faf9f5",
+    themeColor: darkBackground(design(preferences.get(designCookie)?.value)),
+    colorScheme: "dark",
     viewportFit: "cover",
   };
 }
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const preferences = await cookies();
-  const theme = appearance(preferences.get(appearanceCookie)?.value);
   const selectedDesign = design(preferences.get(designCookie)?.value);
-  return <html lang="de-CH" data-appearance={theme} data-design={selectedDesign}><body>{children}</body></html>;
+  return <html lang="de-CH" data-design={selectedDesign}><body>{children}</body></html>;
 }

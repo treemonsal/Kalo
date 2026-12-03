@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { Appearance } from "../../lib/appearance";
+import { clearLegacyAppearance } from "../../lib/appearance";
 import type { Design } from "../../lib/design";
 import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
 import type { FriendSummary } from "../../lib/social";
@@ -31,7 +31,7 @@ import StatsView from "./stats-view";
 import { parseStored, readStored, useStored, writeStored } from "./storage";
 import StudyView from "./study-view";
 import MatchView from "./match-view";
-import { applyAppearance, applyDesign, syncThemeColor } from "./theme";
+import { applyDesign, syncThemeColor } from "./theme";
 import { DurableQueue, WorkspaceProjection, isDurableAction, type SyncState } from "../../lib/learning-sync";
 import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
 
@@ -67,7 +67,7 @@ function problemFor(status: number, message: string | undefined, retry: () => vo
   return { message: message || "Diese Änderung war nicht möglich." };
 }
 
-export default function Kalo({ accountId, initialAppearance, initialDesign }: { accountId: string; initialAppearance: Appearance; initialDesign: Design }) {
+export default function Kalo({ accountId, initialDesign }: { accountId: string; initialDesign: Design }) {
   const bookmarkKey = "kalo-last:" + accountId;
   const editorKey = "kalo-editor:" + accountId;
   const [data, setData] = useState<Data | null>(null);
@@ -82,7 +82,6 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
   const [writing, setWriting] = useState(false);
   const [cardsStart, setCardsStart] = useState<CardsStart | null>(null);
   const [chatCard, setChatCard] = useState<string>();
-  const [theme, setTheme] = useState(initialAppearance);
   const [design, setDesign] = useState(initialDesign);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -208,14 +207,12 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
     window.addEventListener("focus", handle);
     document.addEventListener("visibilitychange", handle);
     const timer = window.setInterval(handle, POLL_MS);
-    const system = matchMedia("(prefers-color-scheme: dark)");
+    clearLegacyAppearance();
     syncThemeColor();
-    system.addEventListener("change", syncThemeColor);
     return () => {
       window.removeEventListener("focus", handle);
       document.removeEventListener("visibilitychange", handle);
       window.clearInterval(timer);
-      system.removeEventListener("change", syncThemeColor);
     };
   }, [refresh]);
 
@@ -736,10 +733,9 @@ export default function Kalo({ accountId, initialAppearance, initialDesign }: { 
           chatUrl={safeChatUrl(chatLink)} mutate={mutate} copy={text => void copy(text)} onBack={deck ? returnToDeck : () => history.back()}
           onImport={() => importText("new")} />}
 
-        {workspace && view === "settings" && <SettingsView workspace={workspace} busy={writingBusy} theme={theme} design={design} chatLink={chatLink}
+        {workspace && view === "settings" && <SettingsView workspace={workspace} busy={writingBusy} design={design} chatLink={chatLink}
           mutate={mutate} onError={message => setProblem(message ? { message } : null)} onNotice={setNotice}
           pushKey={data?.pushKey} push={data?.push} storage={data?.storage} backLabel={tab === "profile" ? "Profil" : "Home"} onBack={() => goBack(tab)}
-          onTheme={value => { setTheme(value); applyAppearance(value); }}
           onDesign={value => { setDesign(value); applyDesign(value); }}
           onChatLink={value => {
             const url = safeChatUrl(value);

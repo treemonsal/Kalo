@@ -49,7 +49,7 @@ app/
     app.tsx                 Wurzelkomponente: Daten, Sync, Ansichten, Dock (~760 Zeilen)
     navigation.ts           Verlauf/Tabs (Home|Profil), navigate, goBack
     motion.ts               Federn, Haptik, growFromPress, openDialog, trackInput
-    theme.ts                Hell/Dunkel, Design-Cookie, theme-color inkl. Abdunkeln
+    theme.ts                Design-Cookie, dunkle theme-color inkl. Abdunkeln
     home-, deck-, card-viewer, flashcard, card-face, study-, editor-, import-, chat-,
     profile-, profile-editor, stats-, settings-, duel-view …
     examples-button.tsx     Eine Hilfe pro Karte: eigene Beispiele, Wörterbuch, ChatGPT, Lückentext
@@ -79,7 +79,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - **Lernen, Pauken, Wiederholen:** Multiple Choice, danach Schreiben (eine Karte sitzt erst nach zwei geschriebenen richtigen Antworten), höchstens 4 Runden pro Einheit, Gold-Karten, Combo. Wiederholen mit 4 Stufen und angezeigtem nächstem Abstand. Wischen geht weiter. Nach einer falschen Antwort erscheint ein Beispiel.
 - **Beispiele:** Feld `examples` pro Karte. Vor dem Antworten ist die Lösung durch `___` ersetzt. Wiktionary-Beispiele lassen sich übernehmen, aus Beispielen entstehen Lückentext-Karten, und «In ChatGPT vertiefen» ist eingebaut.
 - **Editor und Import:** Karten, Varianten, Beispiele, Prüfung und Fach. Import aus Tab-, Semikolon- oder CSV-Text. ChatGPT-Auftrag.
-- **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, alle Sets mit Suche, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Design Neu/Bisherig, Farbschema, Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
+- **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, alle Sets mit Suche, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Design Neu/Bisherig, Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
 - **Quizlet-Runde (30.11.):** Vorschaukarte auf der Set-Seite, Liste nach Stand, Zuordnen-Spiel, Vorlesen, automatisches Weiter nach richtigen Antworten. Details und Begründungen in [PRODUCT-AUDIT.md](PRODUCT-AUDIT.md).
 - **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
 - **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
@@ -124,7 +124,7 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Sprache der UI Deutsch, Schweizer Rechtschreibung, wenige Wörter, keine Emojis | Wunsch von Tim | N |
 | Orange (`--again-ink`, `--mark`) für «Noch nicht», Fälligkeit und Dringlichkeit, Grün für «Kann ich», Rot nur für falsche Antworten | Orange war von Tim bewusst gewählt («sense of urgency») | N |
 | Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
-| Dunkel als Standard, Design «Neu» (Graphit/Braun) mit Wahl «Bisherig» | Wunsch von Tim | N |
+| Nur dunkel, kein Hell-/Systemmodus (seit 03.12.2026); Design «Neu» (Graphit/Braun) mit Wahl «Bisherig» | Wunsch von Tim | N |
 | Animationen 20 % ruhiger, nichts soll gestresst wirken. Ansichten und Dialoge wachsen aus dem Druckpunkt | Wunsch von Tim | N (Werte F) |
 | Fortschrittslinie ohne Leuchten, Zahl mittig im Ring, kein blauer Fokusring nach Tippen | Rückmeldung von Tim vom iPhone | N |
 | Lernen: Multiple Choice zählt nicht als «sitzt», Schreiben schon. Max. 4 Runden | Lernwirksamkeit | F |

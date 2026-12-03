@@ -34,9 +34,10 @@ const vocabulary = [
   { front: "das Angebot", back: "offer" }, { front: "der Vertrag", back: "contract" }, { front: "die Mahnung", back: "reminder" },
 ];
 
-async function scenario(name, viewport, run) {
+async function scenario(name, viewport, run, { colorScheme, cookies } = {}) {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport });
+  const page = await browser.newPage({ viewport, colorScheme });
+  if (cookies) await page.context().addCookies(cookies.map(cookie => ({ ...cookie, url: BASE })));
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   try {
@@ -556,6 +557,34 @@ await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, asyn
   await page.getByRole("button", { name: "Zum Set", exact: true }).click();
   await page.waitForSelector(".mode >> text=Bestzeit");
 });
+
+// Kalo is dark only: an old saved Hell/System choice and a light system setting must still show the dark app.
+for (const [label, viewport, saved] of [["Handy", phone, "light"], ["Desktop", { width: 1280, height: 860 }, "system"]]) {
+  await scenario("Nur dunkel (" + label + "): helles System und alte Wahl «" + saved + "» bleiben dunkel, keine Farbschema-Wahl", viewport, async page => {
+    const look = () => page.evaluate(() => ({
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+      page: getComputedStyle(document.body).backgroundColor,
+      ink: getComputedStyle(document.body).color,
+      bar: document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
+      cookie: document.cookie,
+    }));
+    const home = await look();
+    assert.equal(home.scheme, "dark", "color-scheme dunkel");
+    assert.equal(home.page, "rgb(22, 21, 19)", "warmer dunkler Hintergrund");
+    assert.equal(home.ink, "rgb(239, 233, 222)", "heller Text");
+    assert.equal(home.bar, "#161513", "Statusleiste dunkel");
+    assert.ok(!home.cookie.includes("kalo-appearance"), "alte Präferenz gelöscht");
+    if (process.env.KALO_SHOTS) await page.screenshot({ path: process.env.KALO_SHOTS + "/home-" + label + ".png" });
+    await page.getByRole("button", { name: "Profil", exact: true }).click();
+    await page.getByRole("button", { name: "Einstellungen" }).click();
+    await page.getByRole("heading", { name: "Einstellungen" }).waitFor();
+    assert.equal(await page.getByText("Farbschema").count(), 0, "keine Farbschema-Wahl");
+    assert.equal(await page.locator('input[name="appearance"]').count(), 0, "keine Hell/System-Auswahl");
+    assert.equal(await page.getByRole("radio", { name: "Bisherig" }).count(), 1, "Designwahl unverändert");
+    assert.equal((await look()).page, "rgb(22, 21, 19)", "Einstellungen dunkel");
+    if (process.env.KALO_SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: process.env.KALO_SHOTS + "/settings-" + label + ".png" }); }
+  }, { colorScheme: "light", cookies: [{ name: "kalo-appearance", value: saved }] });
+}
 
 for (const [state, text] of results) console.log((state === "ok" ? "ok   " : "FAIL ") + text);
 const failed = results.filter(([state]) => state !== "ok").length;

@@ -243,7 +243,7 @@
   .topbar::after { display: none; }
 }
 @media (prefers-contrast: more) {
-  :root { --line: light-dark(#a9a69b, #69739f); --muted: light-dark(#3e3d3a, #d9dde8); }
+  :root { --line: #69739f; --muted: #d9dde8; }
 }
 
 /* Study screens share one column, so header, progress and question line up on wide screens. */

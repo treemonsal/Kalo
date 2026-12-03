@@ -1,7 +1,4 @@
-import { appearance, appearanceCookie, type Appearance } from "../../lib/appearance.ts";
 import { design, designCookie, darkBackground, designAssets, type Design } from "../../lib/design.ts";
-
-const LIGHT = "#faf9f5";
 
 let dimmed = 0;
 
@@ -12,7 +9,7 @@ function mix(color: string, over: string, share: number) {
 }
 
 /**
- * While a dialog dims the page, the browser bar and the status bar area must dim with it, otherwise a light strip
+ * While a dialog dims the page, the browser bar and the status bar area must dim with it, otherwise a brighter strip
  * stays at the top. Dialogs call this when they open (true) and close (false).
  */
 export function dimThemeColor(on: boolean) {
@@ -21,21 +18,11 @@ export function dimThemeColor(on: boolean) {
 }
 
 export function syncThemeColor() {
-  const selected = appearance(document.documentElement.dataset.appearance);
-  const darkColor = darkBackground(design(document.documentElement.dataset.design));
-  const system = matchMedia("(prefers-color-scheme: dark)").matches;
+  const color = darkBackground(design(document.documentElement.dataset.design));
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach(meta => {
-    const dark = selected === "dark" || (selected === "system" && (meta.media ? meta.media.includes("dark") : system));
-    // Same values as the .sheet-dialog backdrop: black at 50 % in dark mode, ink at 25 % in light mode.
-    meta.content = dimmed ? (dark ? mix(darkColor, "#000000", 0.5) : mix(LIGHT, "#141413", 0.25)) : dark ? darkColor : LIGHT;
+    // Same value as the .sheet-dialog backdrop: black at 50 %.
+    meta.content = dimmed ? mix(color, "#000000", 0.5) : color;
   });
-}
-
-export function applyAppearance(value: Appearance) {
-  document.documentElement.dataset.appearance = value;
-  document.cookie = appearanceCookie + "=" + value + "; Path=/; Max-Age=31536000; SameSite=Lax"
-    + (location.protocol === "https:" ? "; Secure" : "");
-  syncThemeColor();
 }
 
 export function applyDesign(value: Design) {
