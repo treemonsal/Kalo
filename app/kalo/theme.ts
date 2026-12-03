@@ -1,7 +1,4 @@
-import { appearance, appearanceCookie, type Appearance } from "../../lib/appearance.ts";
 import { design, designCookie, darkBackground, designAssets, type Design } from "../../lib/design.ts";
-
-const LIGHT = "#faf9f5";
 
 let dimmed = 0;
 
@@ -21,21 +18,10 @@ export function dimThemeColor(on: boolean) {
 }
 
 export function syncThemeColor() {
-  const selected = appearance(document.documentElement.dataset.appearance);
   const darkColor = darkBackground(design(document.documentElement.dataset.design));
-  const system = matchMedia("(prefers-color-scheme: dark)").matches;
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach(meta => {
-    const dark = selected === "dark" || (selected === "system" && (meta.media ? meta.media.includes("dark") : system));
-    // Same values as the .sheet-dialog backdrop: black at 50 % in dark mode, ink at 25 % in light mode.
-    meta.content = dimmed ? (dark ? mix(darkColor, "#000000", 0.5) : mix(LIGHT, "#141413", 0.25)) : dark ? darkColor : LIGHT;
+    meta.content = dimmed ? mix(darkColor, "#000000", 0.5) : darkColor;
   });
-}
-
-export function applyAppearance(value: Appearance) {
-  document.documentElement.dataset.appearance = value;
-  document.cookie = appearanceCookie + "=" + value + "; Path=/; Max-Age=31536000; SameSite=Lax"
-    + (location.protocol === "https:" ? "; Secure" : "");
-  syncThemeColor();
 }
 
 export function applyDesign(value: Design) {

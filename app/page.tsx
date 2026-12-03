@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { appearance, appearanceCookie } from "../lib/appearance";
 import { design, designCookie } from "../lib/design";
 import { chatGPTSignInPath, getChatGPTUser } from "./chatgpt-auth";
 import Kalo from "./kalo/app";
@@ -20,6 +19,5 @@ export default async function Home() {
       <a className="primary button" href={chatGPTSignInPath("/")} target="_top">Mit ChatGPT anmelden</a>
     </main>
   );
-  const theme = appearance(preferences.get(appearanceCookie)?.value);
-  return <Kalo accountId={user.userId} initialAppearance={theme} initialDesign={selectedDesign} />;
+  return <Kalo accountId={user.userId} initialDesign={selectedDesign} />;
 }

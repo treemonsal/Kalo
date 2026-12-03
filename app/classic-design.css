@@ -1,12 +1,12 @@
 /* Previous published Indigo design (Site version 23). Only declarations changed by the Graphite update; active only in Bisherig. */
-:root[data-design="classic"] { --page: light-dark(#faf9f5, #0a092d); --paper: light-dark(#ffffff, #161a3b); --raised: light-dark(#ffffff, #1e2349); --soft: light-dark(#f2f0e8, #131736); --ink: light-dark(#141413, #f6f7fb); --muted: light-dark(#5e5d59, #aab0cc); --faint: light-dark(#8a8983, #737a9c); --line: light-dark(#e6e3d8, #262b54); --line-strong: light-dark(#c9c6ba, #3a4175); --accent: light-dark(#141413, #a8b1ff); --primary: light-dark(#141413, #4255ff); --primary-hover: light-dark(#363531, #5566ff); --on-primary: #ffffff; --tint: light-dark(#0a7aff14, #4255ff33); --tint-strong: light-dark(#0a7aff22, #4255ff55); --wrong-bg: light-dark(#fdeeee, #331634); --wrong-line: light-dark(#f0a9ab, #7a3558); --shadow-float: inset 0 1px 0 var(--glass-highlight), 0 8px 30px light-dark(#0a092d24, #00000080); }
+:root[data-design="classic"] { --page: #0a092d; --paper: #161a3b; --raised: #1e2349; --soft: #131736; --ink: #f6f7fb; --muted: #aab0cc; --faint: #737a9c; --line: #262b54; --line-strong: #3a4175; --accent: #a8b1ff; --primary: #4255ff; --primary-hover: #5566ff; --on-primary: #ffffff; --tint: #4255ff33; --tint-strong: #4255ff55; --wrong-bg: #331634; --wrong-line: #7a3558; --shadow-float: inset 0 1px 0 var(--glass-highlight), 0 8px 30px #00000080; }
 :root[data-design="classic"] body { letter-spacing: -.005em; }
 :root[data-design="classic"] h1 { font-weight: 720; }
 :root[data-design="classic"] h2 { font-weight: 680; }
 :root[data-design="classic"] h3 { font-weight: 650; }
 :root[data-design="classic"] .eyebrow { font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
 :root[data-design="classic"] .brand { font-size: 1.35rem; font-weight: 760; letter-spacing: -.045em; }
-:root[data-design="classic"] .brand { color: light-dark(#161a3b, #f6f7fb); }
+:root[data-design="classic"] .brand { color: #f6f7fb; }
 :root[data-design="classic"] .bottom-dock nav button:not(.nav-create) { font-weight: 650; }
 :root[data-design="classic"] .button { font-weight: 650; }
 :root[data-design="classic"] .pill-button, :root[data-design="classic"] .text-button { font-weight: 650; }

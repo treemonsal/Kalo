@@ -53,6 +53,22 @@ async function scenario(name, viewport, run) {
 
 const phone = { width: 390, height: 844 };
 
+await scenario("Profil und Einstellungen bleiben bei alter Hellmodus-Auswahl dunkel", phone, async page => {
+  await page.context().addCookies([{ name: "kalo-appearance", value: "light", url: BASE }]);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.reload();
+  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  assert.equal(await background(), "rgb(22, 21, 19)");
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await page.getByRole("heading", { name: "Einstellungen" }).waitFor();
+  assert.equal(await page.getByRole("radiogroup", { name: "Farbschema" }).count(), 0);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.emulateMedia({ colorScheme: "light" });
+  assert.equal(await background(), "rgb(22, 21, 19)");
+  assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), "#161513");
+});
+
 async function openStudy(page, deckId) {
   await page.evaluate(deckId => {
     const state = { kaloView: "study", deckId, tab: "home", prev: "deck" };

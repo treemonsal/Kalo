@@ -7,7 +7,7 @@ Eigene Ergänzungen, die beim nächsten Quellenabgleich erhalten bleiben sollen:
 Diese zuvor nur im Sites-Quellrepo gespeicherten Ergänzungen werden mit der [Übergabe vom 18.11.2026](2026-11-18-sites-handoff.md) in das gemeinsame GitLab-Repo zurückgeführt.
 
 - Unter Profil → Einstellungen → Darstellung lässt sich zwischen «Neu» und «Bisherig» wechseln. «Bisherig» stellt Farben, Schrift und das installierbare App-Symbol der vorher veröffentlichten Version 23 wieder her.
-- `lib/design.ts` definiert die Auswahl. Der Cookie `kalo-design` speichert sie für dieses Gerät; Server und Client lesen denselben Wert. Das Farbschema Hell/Dunkel/System bleibt unabhängig davon.
+- `lib/design.ts` definiert die Auswahl. Der Cookie `kalo-design` speichert sie für dieses Gerät; Server und Client lesen denselben Wert. Beide Designs verwenden dauerhaft ihre dunkle Palette. Das frühere Cookie `kalo-appearance` wird ignoriert.
 - `app/classic-design.css` enthält ausschliesslich die geänderten Deklarationen des alten Designs, mit `data-design="classic"` begrenzt. Neue Lernfunktionen und Datenformate bleiben in beiden Designs gleich.
 - Ein erneuter Aufruf der bereits geöffneten Seite scrollt sanft nach oben; reduzierte Bewegung wird berücksichtigt. Die Kopfzeile bleibt am Dokumentanfang.
 - Der Kartenmodus öffnet direkt als Vollbilddialog. Die Seite dahinter bleibt gegen Scrollen gesperrt; beim Verlassen werden Stil und Position wiederhergestellt. Lange Kartentexte und das Ergebnis behalten ihre eigenen Lesebereiche.

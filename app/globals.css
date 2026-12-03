@@ -7,43 +7,43 @@
  * JS springs live in app/kalo/motion.ts and match the tokens below.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   /* Colour: the existing calm palette */
-  --page: light-dark(#faf9f5, #161513);
-  --paper: light-dark(#ffffff, #1c1a18);
-  --raised: light-dark(#ffffff, #262421);
-  --soft: light-dark(#f2f0e8, #12110f);
-  --ink: light-dark(#141413, #efe9de);
-  --muted: light-dark(#5e5d59, #aaa398);
-  --faint: light-dark(#8a8983, #8a847a);
-  --line: light-dark(#e6e3d8, #2c2a26);
-  --line-strong: light-dark(#c9c6ba, #45413b);
-  --accent: light-dark(#141413, #efe9de);
-  --primary: light-dark(#141413, #efe9de);
-  --primary-hover: light-dark(#363531, #fffaf0);
-  --on-primary: light-dark(#ffffff, #161513);
+  --page: #161513;
+  --paper: #1c1a18;
+  --raised: #262421;
+  --soft: #12110f;
+  --ink: #efe9de;
+  --muted: #aaa398;
+  --faint: #8a847a;
+  --line: #2c2a26;
+  --line-strong: #45413b;
+  --accent: #efe9de;
+  --primary: #efe9de;
+  --primary-hover: #fffaf0;
+  --on-primary: #161513;
   /* Semantic colours: green knows, orange later/due (urgency), red wrong, blue selection. */
-  --mark: light-dark(#f08a00, #ff9f0a);
-  --focus: light-dark(#0a7aff, #409cff);
-  --tint: light-dark(#0a7aff14, #409cff24);
-  --tint-strong: light-dark(#0a7aff22, #409cff40);
-  --known-ink: light-dark(#1d7a3b, #74dcae);
-  --known-bg: light-dark(#eaf7ee, #11302c);
-  --known-line: light-dark(#93d3a8, #2b6b58);
-  --again-ink: light-dark(#a84e00, #ff9f0a);
-  --again-bg: light-dark(#fff4e5, #2f220c);
-  --again-line: light-dark(#f2c58a, #7a5216);
-  --wrong-ink: light-dark(#c4161c, #ff8fa0);
-  --wrong-bg: light-dark(#fdeeee, #331a1c);
-  --wrong-line: light-dark(#f0a9ab, #7a3540);
-  --danger: light-dark(#d70015, #ff7b8e);
-  --badge: light-dark(#ff3b30, #ff6b81);
+  --mark: #ff9f0a;
+  --focus: #409cff;
+  --tint: #409cff24;
+  --tint-strong: #409cff40;
+  --known-ink: #74dcae;
+  --known-bg: #11302c;
+  --known-line: #2b6b58;
+  --again-ink: #ff9f0a;
+  --again-bg: #2f220c;
+  --again-line: #7a5216;
+  --wrong-ink: #ff8fa0;
+  --wrong-bg: #331a1c;
+  --wrong-line: #7a3540;
+  --danger: #ff7b8e;
+  --badge: #ff6b81;
 
-  /* Glass: navigation floats above content and stays legible in both modes */
+  /* Glass: navigation floats above content */
   --glass: color-mix(in srgb, var(--page) 80%, transparent);
-  --glass-edge: light-dark(#14141314, #ffffff1f);
-  --glass-highlight: light-dark(#ffffffb3, #ffffff14);
+  --glass-edge: #ffffff1f;
+  --glass-highlight: #ffffff14;
   --glass-blur: blur(22px) saturate(180%);
 
   /* Shape */
@@ -52,9 +52,9 @@
   --radius-surface: 18px;
   --radius-card: 26px;
   --radius-pill: 999px;
-  --shadow-surface: 0 1px 2px light-dark(#1414130d, #00000040);
-  --shadow-raised: 0 1px 2px light-dark(#1414130f, #00000052), 0 10px 28px light-dark(#14141312, #00000059);
-  --shadow-float: inset 0 1px 0 var(--glass-highlight), 0 8px 30px light-dark(#1414131f, #00000080);
+  --shadow-surface: 0 1px 2px #00000040;
+  --shadow-raised: 0 1px 2px #00000052, 0 10px 28px #00000059;
+  --shadow-float: inset 0 1px 0 var(--glass-highlight), 0 8px 30px #00000080;
 
   /* Type */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -76,8 +76,6 @@
   --ease-spring: cubic-bezier(.34, 1.32, .64, 1);
   --ease-exit: cubic-bezier(.4, 0, 1, 1);
 }
-:root[data-appearance="light"] { color-scheme: light; }
-:root[data-appearance="dark"] { color-scheme: dark; }
 
 /* Base */
 * { box-sizing: border-box; }
@@ -251,7 +249,7 @@ p { color: var(--muted); }
   color: var(--ink); background: var(--raised); box-shadow: var(--shadow-raised);
   /* Opening grows from the pressed point in JavaScript (openDialog); only the closing uses CSS. */
 }
-.sheet-dialog::backdrop { background: light-dark(#14141340, #00000080); animation: fade-in var(--t-base) ease both; }
+.sheet-dialog::backdrop { background: #00000080; animation: fade-in var(--t-base) ease both; }
 .sheet-dialog[data-closing] { animation: sheet-out var(--t-quick) var(--ease-exit) both; }
 .sheet-dialog[data-closing]::backdrop { animation: fade-out var(--t-quick) ease both; }
 .sheet-body { display: grid; gap: var(--space-2); padding: var(--space-6); }
