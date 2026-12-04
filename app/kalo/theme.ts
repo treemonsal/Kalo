@@ -1,4 +1,5 @@
-import { design, designCookie, darkBackground, designAssets, type Design } from "../../lib/design.ts";
+/** Graphit page background, same as --page in globals.css and the manifest colours. */
+export const GRAPHITE = "#161513";
 
 let dimmed = 0;
 
@@ -18,20 +19,8 @@ export function dimThemeColor(on: boolean) {
 }
 
 export function syncThemeColor() {
-  const color = darkBackground(design(document.documentElement.dataset.design));
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach(meta => {
     // Same value as the .sheet-dialog backdrop: black at 50 %.
-    meta.content = dimmed ? mix(color, "#000000", 0.5) : color;
+    meta.content = dimmed ? mix(GRAPHITE, "#000000", 0.5) : GRAPHITE;
   });
-}
-
-export function applyDesign(value: Design) {
-  document.documentElement.dataset.design = value;
-  document.cookie = designCookie + "=" + value + "; Path=/; Max-Age=31536000; SameSite=Lax"
-    + (location.protocol === "https:" ? "; Secure" : "");
-  syncThemeColor();
-  const assets = designAssets(value);
-  document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]').forEach(link => { link.href = assets.icon; });
-  document.querySelectorAll<HTMLLinkElement>('link[rel="apple-touch-icon"]').forEach(link => { link.href = assets.apple; });
-  document.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]').forEach(link => { link.href = assets.manifest; });
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import type { Design } from "../../lib/design";
 import { workspaceShape, type Workspace } from "../../lib/learning";
 import { goalOf } from "../../lib/progress";
 import { Icon } from "./icons";
@@ -13,11 +12,11 @@ export const BACKUP_FORMAT = "kalo";
 const LEGACY_FORMAT = "kartenloop";
 
 type Props = {
-  workspace: Workspace; busy: boolean; design: Design; chatLink: string;
+  workspace: Workspace; busy: boolean; chatLink: string;
   pushKey?: string | null; push?: { enabled: boolean; morning: string; evening: string };
   storage?: { used: number; limit: number };
   onBack: () => void; backLabel: string;
-  mutate: Mutate; onDesign: (value: Design) => void; onChatLink: (value: string) => boolean;
+  mutate: Mutate; onChatLink: (value: string) => boolean;
   onError: (message: string) => void; onNotice: (message: string) => void;
 };
 
@@ -25,7 +24,7 @@ const GOALS = [10, 20, 30, 50];
 const TIMES = ["06:15", "06:45", "07:15", "12:00", "16:30", "18:00", "19:30", "20:30", "21:30"];
 const bytes = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)), c => c.charCodeAt(0));
 
-export default function SettingsView({ workspace, busy, design, chatLink, mutate, onDesign, onChatLink, onError, onNotice, pushKey, push, onBack, backLabel, storage }: Props) {
+export default function SettingsView({ workspace, busy, chatLink, mutate, onChatLink, onError, onNotice, pushKey, push, onBack, backLabel, storage }: Props) {
   const sound = useStored(SOUND_KEY) !== "off";
   const morning = push?.morning ?? "06:45";
   const evening = push?.evening ?? "19:30";
@@ -63,14 +62,6 @@ export default function SettingsView({ workspace, busy, design, chatLink, mutate
   return <>
     <div className="view-bar"><button className="icon-button" aria-label={"Zurück zu " + backLabel} onClick={onBack}><Icon kind="back" /></button></div>
     <header className="page-head"><h1>Einstellungen</h1></header>
-    <section className="panel flow"><h2>Darstellung</h2>
-      <div className="setting"><span className="setting-label" id="design">Design</span>
-        <div className="appearance" role="radiogroup" aria-labelledby="design" aria-describedby="design-note">
-          {([["current", "Neu"], ["classic", "Bisherig"]] as const).map(([value, label]) =>
-            <label key={value}><input type="radio" name="design" value={value} checked={design === value} onChange={() => onDesign(value)} /><span>{label}</span></label>)}
-        </div></div>
-      <p className="muted" id="design-note">Neu: Graphit. Bisherig: Indigo und die vertraute Schrift. Jederzeit wechselbar.</p>
-    </section>
     <section className="panel flow"><h2>Tagesziel</h2>
       <div className="setting"><span className="setting-label" id="goal">Punkte pro Tag</span>
         <div className="appearance" role="radiogroup" aria-labelledby="goal">

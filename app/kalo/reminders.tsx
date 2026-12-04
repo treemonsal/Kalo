@@ -6,7 +6,7 @@ import { useStored, writeStored } from "./storage";
 async function notify(body: string) {
   await navigator.serviceWorker.register("/kalo-notifications.js");
   const worker = await navigator.serviceWorker.ready;
-  await worker.showNotification("Kalo · Zeit zum Wiederholen", { body, icon: "/kalo-192.png", tag: "kalo-review" });
+  await worker.showNotification("Kalo · Zeit zum Wiederholen", { body, icon: "/kalo-brown-192.png", tag: "kalo-review" });
 }
 
 const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" });

@@ -6,7 +6,7 @@ self.addEventListener("push", event => {
       const response = await fetch("/api/workspace?notice=1", { credentials: "include", cache: "no-store" });
       if (response.ok) text = await response.json();
     } catch { /* Keep the general text. */ }
-    await self.registration.showNotification(text.title, { body: text.body, icon: "/kalo-192.png", badge: "/kalo-192.png", tag: "kalo-review" });
+    await self.registration.showNotification(text.title, { body: text.body, icon: "/kalo-brown-192.png", badge: "/kalo-brown-192.png", tag: "kalo-review" });
   })());
 });
 

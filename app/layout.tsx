@@ -1,36 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
-import { design, designCookie, darkBackground, designAssets } from "../lib/design";
+import { GRAPHITE } from "./kalo/theme";
 import "./globals.css";
 import "./styles/learning.css";
 import "./styles/screens.css";
-import "./classic-design.css";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const preferences = await cookies();
-  const assets = designAssets(design(preferences.get(designCookie)?.value));
-  return {
-    title: "Kalo",
-    description: "Deine Karteikarten, Lernrunden und fälligen Wiederholungen.",
-    applicationName: "Kalo",
-    manifest: assets.manifest,
-    appleWebApp: { capable: true, title: "Kalo" },
-    icons: { icon: assets.icon, apple: { url: assets.apple, sizes: "180x180" } },
-  };
-}
+// One look for every device: Graphit, dark. Old kalo-design and kalo-appearance cookies are ignored.
+export const metadata: Metadata = {
+  title: "Kalo",
+  description: "Deine Karteikarten, Lernrunden und fälligen Wiederholungen.",
+  applicationName: "Kalo",
+  manifest: "/kalo-brown.webmanifest",
+  appleWebApp: { capable: true, title: "Kalo" },
+  icons: { icon: "/kalo-brown-48.png", apple: { url: "/kalo-brown-180.png", sizes: "180x180" } },
+};
 
-export async function generateViewport(): Promise<Viewport> {
-  const preferences = await cookies();
-  // Dark only: a saved Hell/System value from earlier versions is ignored.
-  return {
-    themeColor: darkBackground(design(preferences.get(designCookie)?.value)),
-    colorScheme: "dark",
-    viewportFit: "cover",
-  };
-}
+export const viewport: Viewport = {
+  themeColor: GRAPHITE,
+  colorScheme: "dark",
+  viewportFit: "cover",
+};
 
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const preferences = await cookies();
-  const selectedDesign = design(preferences.get(designCookie)?.value);
-  return <html lang="de-CH" data-design={selectedDesign}><body>{children}</body></html>;
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return <html lang="de-CH"><body>{children}</body></html>;
 }

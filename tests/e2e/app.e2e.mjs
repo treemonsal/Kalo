@@ -558,32 +558,50 @@ await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, asyn
   await page.waitForSelector(".mode >> text=Bestzeit");
 });
 
-// Kalo is dark only: an old saved Hell/System choice and a light system setting must still show the dark app.
-for (const [label, viewport, saved] of [["Handy", phone, "light"], ["Desktop", { width: 1280, height: 860 }, "system"]]) {
-  await scenario("Nur dunkel (" + label + "): helles System und alte Wahl «" + saved + "» bleiben dunkel, keine Farbschema-Wahl", viewport, async page => {
+// Kalo has one look, Graphit dark: an old saved Indigo design, a Hell/System choice and a light system setting
+// must still show Graphit, on the first server render, after the client cleans up and after another reload.
+for (const [label, viewport, appearance] of [["Handy", phone, "light"], ["Desktop", { width: 1280, height: 860 }, "system"]]) {
+  await scenario("Nur Graphit dunkel (" + label + "): helles System, alte Wahl «" + appearance + "» und «Bisherig», auch nach Reload", viewport, async page => {
     const look = () => page.evaluate(() => ({
       scheme: getComputedStyle(document.documentElement).colorScheme,
       page: getComputedStyle(document.body).backgroundColor,
       ink: getComputedStyle(document.body).color,
-      bar: document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
+      bar: [...document.querySelectorAll('meta[name="theme-color"]')].map(meta => meta.getAttribute("content")).join(),
+      manifest: document.querySelector('link[rel="manifest"]')?.getAttribute("href"),
+      icons: [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map(link => link.getAttribute("href")),
+      design: document.documentElement.dataset.design ?? null,
       cookie: document.cookie,
     }));
-    const home = await look();
-    assert.equal(home.scheme, "dark", "color-scheme dunkel");
-    assert.equal(home.page, "rgb(22, 21, 19)", "warmer dunkler Hintergrund");
-    assert.equal(home.ink, "rgb(239, 233, 222)", "heller Text");
-    assert.equal(home.bar, "#161513", "Statusleiste dunkel");
-    assert.ok(!home.cookie.includes("kalo-appearance"), "alte Präferenz gelöscht");
+    const graphite = (state, where) => {
+      assert.equal(state.scheme, "dark", where + ": color-scheme dunkel");
+      assert.equal(state.page, "rgb(22, 21, 19)", where + ": Graphit-Hintergrund");
+      assert.equal(state.ink, "rgb(239, 233, 222)", where + ": heller Text");
+      assert.equal(state.bar, "#161513", where + ": Statusleiste Graphit");
+      assert.equal(state.manifest, "/kalo-brown.webmanifest", where + ": Graphit-Manifest");
+      assert.ok(state.icons.length && state.icons.every(href => href.startsWith("/kalo-brown-")), where + ": Graphit-Symbole");
+      assert.equal(state.design, null, where + ": kein Designattribut");
+    };
+    // signIn already loaded the app once; put the old choices back as an old device would have them.
+    await page.context().addCookies([{ name: "kalo-appearance", value: appearance, url: BASE }, { name: "kalo-design", value: "classic", url: BASE }]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    graphite(await look(), "beim Laden");
+    await page.waitForLoadState("networkidle");
+    const settled = await look();
+    graphite(settled, "nach dem Start");
+    assert.ok(!/kalo-(appearance|design)=/.test(settled.cookie), "alte Wahl gelöscht");
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    graphite(await look(), "nach Reload");
     if (process.env.KALO_SHOTS) await page.screenshot({ path: process.env.KALO_SHOTS + "/home-" + label + ".png" });
     await page.getByRole("button", { name: "Profil", exact: true }).click();
     await page.getByRole("button", { name: "Einstellungen" }).click();
     await page.getByRole("heading", { name: "Einstellungen" }).waitFor();
-    assert.equal(await page.getByText("Farbschema").count(), 0, "keine Farbschema-Wahl");
-    assert.equal(await page.locator('input[name="appearance"]').count(), 0, "keine Hell/System-Auswahl");
-    assert.equal(await page.getByRole("radio", { name: "Bisherig" }).count(), 1, "Designwahl unverändert");
-    assert.equal((await look()).page, "rgb(22, 21, 19)", "Einstellungen dunkel");
+    for (const text of ["Darstellung", "Farbschema", "Bisherig", "Design"]) assert.equal(await page.getByText(text, { exact: true }).count(), 0, "keine Wahl " + text);
+    assert.equal(await page.locator('input[name="appearance"], input[name="design"]').count(), 0, "keine Design- oder Farbschema-Auswahl");
+    assert.equal(await page.getByRole("heading", { name: "Tagesziel" }).count(), 1, "übrige Einstellungen bleiben");
+    graphite(await look(), "Einstellungen");
     if (process.env.KALO_SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: process.env.KALO_SHOTS + "/settings-" + label + ".png" }); }
-  }, { colorScheme: "light", cookies: [{ name: "kalo-appearance", value: saved }] });
+  }, { colorScheme: "light", cookies: [{ name: "kalo-appearance", value: appearance }, { name: "kalo-design", value: "classic" }] });
 }
 
 for (const [state, text] of results) console.log((state === "ok" ? "ok   " : "FAIL ") + text);
