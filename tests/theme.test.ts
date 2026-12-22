@@ -49,7 +49,11 @@ test("Installierte App und Startbildschirm sind Graphit, auch über das alte Man
     const manifest = JSON.parse(readFileSync(new URL("../" + file, import.meta.url), "utf8"));
     assert.equal(manifest.background_color, GRAPHITE, file);
     assert.equal(manifest.theme_color, GRAPHITE, file);
-    assert.ok(manifest.icons.every((icon: { src: string }) => icon.src.startsWith("/kalo-brown-")), file);
+    for (const icon of manifest.icons as { src: string; sizes: string }[]) {
+      const png = readFileSync(new URL("../public" + icon.src, import.meta.url));
+      assert.equal(png.readUInt32BE(16) + "x" + png.readUInt32BE(20), icon.sizes, icon.src);
+    }
+    assert.ok(manifest.icons.some((icon: { purpose: string }) => icon.purpose === "maskable"), file);
   }
   assert.match(readFileSync(new URL("../app/globals.css", import.meta.url), "utf8"), /--page: #242321;/);
 });

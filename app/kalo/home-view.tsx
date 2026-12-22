@@ -6,8 +6,7 @@ import { dayGreeting, dayNote, dayStats, daysAway, examIn, examPace, goalOf, hou
 import { growthOf, homeScene, nextScene, SCENES, type Growth, type Scene } from "../../lib/mascot";
 import { DeckTile } from "./deck-tile";
 import { DailyHero, stepAction } from "./progress-ui";
-import { EmptyState } from "./feedback";
-import { Icon, IconPill } from "./icons";
+import { Icon, RowIcon } from "./icons";
 import { Mascot } from "./mascot";
 import { haptic } from "./motion";
 import { dateFormat, plural, type Draft } from "./types";
@@ -15,7 +14,7 @@ import { dateFormat, plural, type Draft } from "./types";
 export type DueSet = { deck: Deck; side: Direction; count: number; oldest: number };
 export type Recent = { deckId: string; title: string; mode: string; detail: string; progress: number; onOpen: () => void };
 type Props = {
-  workspace: Workspace; decks: Deck[]; busy: boolean; dueSets: DueSet[]; dueCount: number; dueByDeck: Map<string, number>; storageFull: number; nextReview: number; now: number; name?: string;
+  workspace: Workspace; decks: Deck[]; busy: boolean; dueSets: DueSet[]; dueCount: number; dueByDeck: Map<string, number>; tidy?: { text: string; open: () => void; later: () => void }; nextReview: number; now: number; name?: string;
   recent?: Recent; step: Step; drafts: Draft[]; onStep: (step: Step) => void; onGoal: () => void; onDraft: (draft: Draft) => void; onSets: () => void;
   unsaved?: { title: string; onOpen: () => void; onDiscard: () => void };
   onReview: (item: DueSet) => void; onOpenDeck: (deck: Deck) => void; onCreate: () => void; onChat: () => void; onImport: () => void; onSample: () => void; onExamDate: (deck: Deck) => void;
@@ -29,7 +28,7 @@ function HomeKalo({ scene, growth }: { scene: Scene; growth: Growth }) {
   return <button className="home-kalo" aria-label={"Kalo, " + ["noch eine Knospe", "ein Blatt", "zwei Blätter", "blüht"][growth]} onClick={() => { haptic(); setTurns(count => (count + 1) % SCENES.length); }}><span key={turns} data-turn={turns > 0 || undefined}><Mascot scene={shown} growth={growth} size={92} /></span></button>;
 }
 
-export default function HomeView({ workspace, decks, busy, dueSets, dueCount, dueByDeck, storageFull, nextReview, now, name, recent, step, drafts, onStep, onGoal, onDraft, onSets, unsaved, onReview, onOpenDeck, onCreate, onChat, onImport, onSample, onExamDate }: Props) {
+export default function HomeView({ workspace, decks, busy, dueSets, dueCount, dueByDeck, tidy, nextReview, now, name, recent, step, drafts, onStep, onGoal, onDraft, onSets, unsaved, onReview, onOpenDeck, onCreate, onChat, onImport, onSample, onExamDate }: Props) {
   const missingDates = decks.filter(deck => !deck.examDate);
   // The plan up to the exams: how many open cards a day, summed over every set with an upcoming exam.
   const paces = decks.map(deck => examPace(workspace, deck, now)).filter(item => item !== null);
@@ -50,7 +49,7 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
   const inDays = (days: number) => days === 0 ? "Prüfung heute" : "Prüfung in " + days + (days === 1 ? " Tag" : " Tagen");
   const nextExam = exam && exam.deck.id !== primaryDeck?.id ? exam : null;
   // Every set appears once: in the main card, in the exam line or here.
-  const others = decks.filter(deck => deck.id !== primaryDeck?.id && deck.id !== nextExam?.deck.id);
+  const others = (decks.length ? decks : workspace.decks).filter(deck => deck.id !== primaryDeck?.id && deck.id !== nextExam?.deck.id);
 
   const today = streak(workspace, now);
 
@@ -58,11 +57,12 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
     <header className="page-head home-head"><div><h1>{dayGreeting(now)}{name ? ", " + name : ""}</h1><p>{dayNote(workspace, now)}</p></div>
       <HomeKalo scene={homeScene({ hour: hourOf(now), sets: workspace.decks.length, reached: today.todayDone, atRisk: today.atRisk, due: dueCount, away: daysAway(workspace, now) })} growth={growthOf(dayStats(workspace, dayOf(now)).points, goalOf(workspace))} /></header>
 
-    {/* Warns long before the account is full, so saving never fails out of the blue. */}
-    {storageFull > 0.85 && <p className="storage-warning" role="status"><Icon kind="alert" size="s" /> Dein Speicher ist zu {Math.round(storageFull * 100)} % voll. Lösche alte Sets oder kürze lange Beispiele.</p>}
+    {/* Comes long before the account is full, so saving never fails out of the blue. */}
+    {tidy && <div className="tidy-note" role="status"><p>{tidy.text}</p><button className="button small" onClick={tidy.open}>Aufräumen</button>
+      <button className="icon-button small" aria-label="Später" title="Später" onClick={tidy.later}><Icon kind="close" size="s" /></button></div>}
 
     {missingDates.length > 0 && <section className="panel exam-date-prompt" aria-labelledby="exam-date-prompt-title">
-      <IconPill kind="calendar" />
+      <RowIcon kind="calendar" />
       <h2 id="exam-date-prompt-title">{missingDates.length === 1 ? "Prüfungstermin fehlt" : missingDates.length + " Prüfungstermine fehlen"}</h2>
       <button className="button primary small" disabled={busy} onClick={() => onExamDate(missingDates[0])}>Datum eintragen</button>
     </section>}
@@ -72,9 +72,9 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       <h2 id="first-title">Dein erstes Set</h2>
       <p className="muted">Kalo fragt dich ab, bis die Karten sitzen, und holt sie vor der Prüfung rechtzeitig zurück.</p>
       <div className="first-ways">
-        <button className="first-way" onClick={onChat}><IconPill kind="chat" /><span><strong>Aus Unterlagen mit ChatGPT</strong><small>Skript oder Fotos, ChatGPT schreibt die Karten</small></span></button>
-        <button className="first-way" onClick={onImport}><IconPill kind="import" /><span><strong>Liste importieren</strong><small>Aus Quizlet, Excel oder CSV</small></span></button>
-        <button className="first-way" onClick={onCreate}><IconPill kind="edit" /><span><strong>Selbst schreiben</strong><small>Frage und Antwort, Karte für Karte</small></span></button>
+        <button className="first-way" onClick={onChat}><RowIcon kind="chat" /><span><strong>Aus Unterlagen mit ChatGPT</strong><small>Skript oder Fotos, ChatGPT schreibt die Karten</small></span></button>
+        <button className="first-way" onClick={onImport}><RowIcon kind="import" /><span><strong>Liste importieren</strong><small>Aus Quizlet, Excel oder CSV</small></span></button>
+        <button className="first-way" onClick={onCreate}><RowIcon kind="edit" /><span><strong>Selbst schreiben</strong><small>Frage und Antwort, Karte für Karte</small></span></button>
       </div>
       <button className="button primary" disabled={busy} onClick={onSample}><Icon kind="cards" /> Beispielset ausprobieren</button>
     </section> : <>
@@ -88,8 +88,8 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
         {primaryDeck && <button className="primary-foot" onClick={() => onOpenDeck(primaryDeck)}>
           {primaryExam !== null ? <><Icon kind="calendar" size="s" /><span>{inDays(primaryExam)}{primaryPace ? " · " + primaryPace.perDay + " pro Tag" : ""}</span></> : <><Icon kind="cards" size="s" /><span>{plural(primaryDeck.cards.length, "Karte", "Karten")}</span></>}
           <span className="primary-open">Set öffnen</span><Icon kind="chevronRight" size="s" /></button>}
-      </div> : decks.length === 0 ? <EmptyState scene="coffee" title="Keine offenen Prüfungen" text="Deine bisherigen Themen findest du im Tab Sets."><button className="button" onClick={onSets}>Alle Sets</button></EmptyState>
-        : <div className="daily-done"><Icon kind="check" /><div><strong>Alles für heute geschafft</strong>{Number.isFinite(nextReview) && <p>Nächste Wiederholung {dateFormat.format(nextReview)}</p>}</div></div>}
+      </div> : <div className="daily-done"><Icon kind="check" />{decks.length === 0 ? <div><strong>Keine offenen Prüfungen</strong><p>Deine letzten Sets bleiben hier zum Auffrischen.</p></div>
+        : <div><strong>Alles für heute geschafft</strong>{Number.isFinite(nextReview) && <p>Nächste Wiederholung {dateFormat.format(nextReview)}</p>}</div>}</div>}
       <DailyHero workspace={workspace} now={now} onGoal={onGoal} />
     </>}
 
@@ -111,7 +111,7 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       </details>}
     </section>}
 
-    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><IconPill kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{inDays(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
+    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><RowIcon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{inDays(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
     {paces.length > 1 && <p className="exam-pace"><Icon kind="target" size="s" /> Für alle Prüfungen: {perDay} Karten pro Tag</p>}
 
     {others.length > 0 && <section aria-labelledby="recent" className="sets">

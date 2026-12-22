@@ -46,17 +46,42 @@ async function until(page, question, message, arg) {
   assert.fail(message);
 }
 
+/** Starts the matching game and waits for the short countdown: the words come with the clock. */
+async function startMatch(page) {
+  await page.getByRole("button", { name: "Spiel starten" }).click();
+  await page.waitForFunction(() => document.querySelector(".match-tile") && !document.querySelector(".match-count"));
+}
+
+/** As if the focus had been running for five minutes already. */
+async function laterInFocus(page) {
+  await page.evaluate(() => { const state = JSON.parse(localStorage.getItem("kalo-focus")); localStorage.setItem("kalo-focus", JSON.stringify({ ...state, end: state.end - 300_000 })); });
+  await page.reload();
+  await page.locator(".bottom-dock nav button", { hasText: "min" }).click();
+}
+
+/** After the breath: the finger has to stay on the button for five seconds. */
+async function holdToStop(page) {
+  await page.locator(".gate-ways[data-ready]").waitFor({ timeout: 12_000 });
+  const box = await page.locator(".hold-button").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+  await page.locator(".hold-button").waitFor({ state: "detached", timeout: 9000 });
+  await page.mouse.up();
+}
+
+/** The dimmed strip under the status bar is there exactly while a window is open. */
+const edge = page => page.evaluate(() => Boolean(document.querySelector(".edge-dim")));
+
 const vocabulary = [
   { front: "die Rechnung", back: "invoice", examples: "Wir haben die Rechnung bezahlt.\nWe have already paid the invoice." },
   { front: "die Frist", back: "deadline", examples: "The deadline is on Friday." },
   { front: "das Angebot", back: "offer" }, { front: "der Vertrag", back: "contract" }, { front: "die Mahnung", back: "reminder" },
 ];
 
-async function scenario(name, viewport, run, { colorScheme, cookies } = {}) {
+async function scenario(name, viewport, run, { colorScheme, cookies, touch } = {}) {
   // KALO_ONLY="Probeprüfung|Home" runs only the matching scenarios.
   if (process.env.KALO_ONLY && !new RegExp(process.env.KALO_ONLY).test(name)) return;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport, colorScheme });
+  const page = await browser.newPage({ viewport, colorScheme, hasTouch: touch, isMobile: touch });
   page.setDefaultTimeout(Number(process.env.KALO_TIMEOUT ?? 15_000));
   if (cookies) await page.context().addCookies(cookies.map(cookie => ({ ...cookie, url: BASE })));
   const errors = [];
@@ -123,19 +148,21 @@ async function finishedUnit(page) {
 
 await scenario("Lernlayouts: lange Abschlüsse bleiben im Bildschirm, volle Fragebreite und inhaltsgrosse Beispiele", phone, async page => {
   const { deckId } = await finishedUnit(page);
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    const layout = await page.locator(".milestone").evaluate(element => {
-      const box = element.getBoundingClientRect();
-      const body = element.querySelector(".milestone-body").getBoundingClientRect();
-      const dock = element.querySelector(".stage-dock").getBoundingClientRect();
-      const button = element.querySelector(".dock-main button").getBoundingClientRect();
-      return { page: document.documentElement.scrollWidth, width: innerWidth, left: box.left, right: box.right, height: box.height,
-        gap: dock.top - body.bottom, buttonRight: button.right };
+  for (const [width, height] of [[390, 844], [375, 667], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    const layout = await page.locator(".learn").evaluate(element => {
+      const box = selector => { const { left, right, top, bottom } = element.querySelector(selector).getBoundingClientRect(); return { left, right, top, bottom }; };
+      const panel = element.querySelector(".learn-panel");
+      const reach = panel.scrollHeight - panel.clientHeight;
+      panel.scrollTop = 99999;
+      return { page: [document.documentElement.scrollWidth, document.documentElement.scrollHeight], panel: box(".learn-panel"), main: box(".dock-main button"), more: box(".dock-more"), reach, scrolled: panel.scrollTop };
     });
-    assert.ok(layout.page <= layout.width + 1 && layout.left >= 0 && layout.right <= width + 1 && layout.buttonRight <= width + 1, JSON.stringify(layout));
-    assert.ok(layout.gap <= 24 && layout.height < 724, "Abschluss bleibt kompakt: " + JSON.stringify(layout));
+    assert.ok(layout.page[0] <= width && layout.page[1] <= height, "nichts ragt über den Bildschirm: " + JSON.stringify(layout));
+    assert.ok(layout.panel.left >= 0 && layout.panel.right <= width && layout.panel.bottom <= layout.main.top && layout.more.bottom <= height && layout.main.right <= width, JSON.stringify(layout));
+    assert.ok(Math.abs(layout.scrolled - layout.reach) <= 1, "ein langer Abschluss scrollt in sich bis zum Ende: " + JSON.stringify(layout));
   }
+  await page.setViewportSize(phone);
   await page.evaluate(async () => {
     const { workspace } = await (await fetch("/api/workspace")).json();
     workspace.session.done = false; workspace.session.round = 2; workspace.session.cursor = 0;
@@ -263,12 +290,12 @@ await scenario("Kartenmodus: Stern, Pfeiltasten und mehrfach zurück vom Ergebni
   const star = page.locator(".card-star");
   await star.click();
   await page.locator('.card-star[aria-pressed="true"]').waitFor();
-  assert.ok(await page.locator(".card-toolbar").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.ok(await page.locator(".learn-head").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await page.keyboard.press("ArrowLeft");
   await at(2);
   await page.keyboard.press("ArrowRight");
-  await page.locator(".card-viewer .finish").waitFor();
-  await page.locator(".card-toolbar [aria-label=Rückgängig]").click();
+  await page.getByRole("heading", { name: "Set durchgesehen" }).waitFor();
+  await page.locator(".learn-head [aria-label=Rückgängig]").click();
   await page.locator(".card-dock [aria-label=Rückgängig]").click();
   await at(1);
   assert.ok(await page.locator(".card-dock [aria-label=Rückgängig]").isDisabled());
@@ -338,7 +365,7 @@ await scenario("Lernen: Wörter, Wischen folgt dem Finger, Beispiel nach falsche
   assert.match(await page.locator(".question").evaluate(element => element.style.transform), /translateX\(60/, "folgt dem Finger");
   await page.mouse.move(panel.x + 330, panel.y + 30, { steps: 5 }); await page.mouse.up();
   await page.waitForTimeout(500);
-  assert.equal(await page.locator(".answer-mark").count(), 0, "Wischen geht weiter");
+  assert.equal(await page.locator(".answer[data-result]").count(), 0, "Wischen geht weiter");
 });
 
 await scenario("Navigation: Zurück führt in den Tab, Menü im Set", phone, async page => {
@@ -438,20 +465,19 @@ await scenario("Feinschliff: Kreis mittig, kein Leuchten, Dialog dunkelt Leiste 
   await page.waitForSelector(".flashcard");
   assert.equal(await page.getByText("Wischen: links noch nicht").count(), 0, "kein Erklärsatz mehr");
   assert.equal(await page.locator(".progress-line > i").evaluate(element => getComputedStyle(element).boxShadow), "none", "kein Leuchten");
-  const theme = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute("content"));
-  const before = await theme();
-  // One rated card, so «Mischen» asks before starting over.
-  await page.locator(".card-dock .rate-again").click();
-  await page.waitForTimeout(800);
-  const shuffle = page.getByRole("button", { name: "Karten mischen und neu beginnen" });
-  await shuffle.click();
+  // Going through the whole set rates every card; starting over asks first.
+  for (let i = 0; i < 5; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(650); }
+  assert.equal(await edge(page), false);
+  await page.getByRole("button", { name: "Set neu starten" }).click();
   await page.waitForSelector(".sheet-dialog[open]");
-  assert.notEqual(await theme(), before, "Statusleiste dunkelt mit ab");
+  await page.waitForFunction(() => document.querySelector(".edge-dim"), undefined, { timeout: 2000 });
+  const strip = await page.locator(".edge-dim").evaluate(element => { const box = element.getBoundingClientRect(); return [box.top, box.left, box.width]; });
+  assert.deepEqual(strip, [0, 0, phone.width], "der Streifen unter der Statusleiste dunkelt mit ab");
   const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
   assert.notEqual(outline, "solid", "kein blauer Ring nach Tippen");
   await page.locator(".sheet-dialog").getByRole("button", { name: "Abbrechen" }).click();
-  await page.waitForTimeout(300);
-  assert.equal(await theme(), before, "Farbe kommt zurück");
+  await page.locator(".sheet-dialog").waitFor({ state: "detached" });
+  assert.equal(await edge(page), false, "Farbe kommt zurück");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: "Profil", exact: true }).click();
@@ -464,7 +490,7 @@ await scenario("Feinschliff: Kreis mittig, kein Leuchten, Dialog dunkelt Leiste 
     return [Math.abs(ring.left + ring.width / 2 - (text.left + text.width / 2)), Math.abs(ring.top + ring.height / 2 - (text.top + text.height / 2))];
   });
   assert.ok(centre[0] < 2 && centre[1] < 3, "Zahl mittig im Kreis: " + centre);
-});
+}, { touch: true });
 
 await scenario("Lernleiste: startet und setzt leer fort, Lernstand bleibt und neue Antworten füllen sie", phone, async page => {
   await save(page, "Leiste", vocabulary.slice(0, 2));
@@ -476,13 +502,13 @@ await scenario("Lernleiste: startet und setzt leer fort, Lernstand bleibt und ne
     return workspace.progress;
   });
   const workspace = () => page.evaluate(async () => (await (await fetch("/api/workspace")).json()).workspace);
-  const width = () => page.locator(".study-progress .progress-line > i").evaluate(element => parseFloat(element.style.width));
+  const width = () => page.locator(".learn-progress .progress-line > i").evaluate(element => parseFloat(element.style.width));
   await page.reload(); await page.waitForLoadState("networkidle");
   await openDeck(page, "Leiste");
   await page.locator("button.mode", { hasText: "Lernen" }).click();
   await page.waitForSelector("#prompt");
   assert.equal(await width(), 0, "gespeicherte Stufen füllen die neue Leiste nicht");
-  const fill = await page.locator(".study-progress .progress-line > i").evaluate(element => getComputedStyle(element).backgroundColor);
+  const fill = await page.locator(".learn-progress .progress-line > i").evaluate(element => getComputedStyle(element).backgroundColor);
   const text = await page.evaluate(() => getComputedStyle(document.body).color);
   assert.equal(fill, text, "eine Füllung in Textfarbe");
   assert.deepEqual((await workspace()).progress, seeded, "Start ändert den Lernstand nicht");
@@ -508,7 +534,7 @@ await scenario("Lernleiste: startet und setzt leer fort, Lernstand bleibt und ne
   await page.locator(".answer-field textarea").fill(vocabulary.find(card => card.front === prompt).back);
   const resumedWidth = await width();
   await page.getByRole("button", { name: "Prüfen" }).click();
-  await page.waitForFunction(old => parseFloat(document.querySelector(".study-progress .progress-line > i").style.width) > old, resumedWidth);
+  await page.waitForFunction(old => parseFloat(document.querySelector(".learn-progress .progress-line > i").style.width) > old, resumedWidth);
 });
 
 await scenario("Vorschau: schnelle Tipps am Rand und Umdrehen unterbrechen keine zukünftigen Wechsel", phone, async page => {
@@ -563,7 +589,7 @@ await scenario("Vorlesen: erster Tipp klappt trotz spät geladener Stimmen, Spra
   await page.getByRole("button", { name: "Kartenmodus im Vollbild" }).click();
   await page.locator("button.card-flip").click();
   await page.waitForFunction(() => document.querySelector(".card-face")?.classList.contains("back"));
-  await page.locator(".card-viewer").getByRole("button", { name: "Vorlesen", exact: true }).click();
+  await page.locator(".learn").getByRole("button", { name: "Vorlesen", exact: true }).click();
   assert.equal(await page.evaluate(() => window.reviewUtterances.at(-1).lang), "de-CH", "gilt auch im Vollbild");
   await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("kalo-speech:")).forEach(key => localStorage.removeItem(key)));
 });
@@ -573,7 +599,7 @@ await scenario("Zuordnen: blockierendes erstes Paar wird ersetzt; unmögliche Au
   await openDeck(page);
   await page.evaluate(() => { Math.random = () => 0.999999; });
   await page.locator(".mode", { hasText: "Zuordnen" }).click();
-  await page.getByRole("button", { name: "Spiel starten" }).click();
+  await startMatch(page);
   assert.equal(await page.locator(".match-tile").count(), 4);
   await page.getByRole("button", { name: "Zurück zum Set" }).click();
   await save(page, "Keine Paare", [{ front: "Gleich", back: "gleich" }, { front: "Identisch", back: "identisch" }]);
@@ -619,12 +645,20 @@ await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, asyn
   await openDeck(page);
   await page.locator(".mode", { hasText: "Zuordnen" }).click();
   await page.getByRole("button", { name: "Spiel starten" }).click();
+  // 3, 2, 1 in about a second. The clock stands still and the tiles stay empty until it is over.
+  const started = Date.now();
+  await page.locator(".match-count", { hasText: "3" }).waitFor();
   assert.equal(await page.locator(".match-tile").count(), 10);
+  assert.equal((await page.locator(".match-tile").allInnerTexts()).join(""), "", "die Wörter kommen erst mit der Zeit");
+  assert.equal(await page.locator(".learn-time").innerText(), "0.0 s");
+  await page.locator(".match-count", { hasText: "1" }).waitFor();
+  await page.locator(".match-count").waitFor({ state: "detached" });
+  assert.ok(Date.now() - started < 2500, "der Countdown ist kurz: " + (Date.now() - started) + " ms");
   const pairs = Object.fromEntries(vocabulary.flatMap(card => [[card.front, card.back], [card.back, card.front]]));
   const texts = await page.locator(".match-tile").allInnerTexts();
   await page.locator(".match-tile", { hasText: texts[0] }).click();
   await page.locator(".match-tile").filter({ hasText: texts.find(text => text !== texts[0] && pairs[texts[0]] !== text) }).first().click();
-  await page.waitForSelector(".match-time[data-penalty]");
+  await page.waitForSelector(".learn-time[data-penalty]");
   await page.waitForTimeout(600);
   for (const text of texts) {
     const tile = page.locator(".match-tile:not([disabled])").filter({ hasText: new RegExp("^" + text + "$") });
@@ -658,7 +692,7 @@ for (const [label, viewport, appearance] of [["Handy", phone, "light"], ["Deskto
       assert.equal(state.ink, "rgb(239, 233, 222)", where + ": heller Text");
       assert.equal(state.bar, "#242321", where + ": Statusleiste Graphit");
       assert.equal(state.manifest, "/kalo-brown.webmanifest", where + ": Graphit-Manifest");
-      assert.ok(state.icons.length && state.icons.every(href => href.startsWith("/kalo-brown-")), where + ": Graphit-Symbole");
+      assert.ok(state.icons.length && state.icons.every(href => href.startsWith("/kalo-gesicht-")), where + ": Graphit-Symbole");
       assert.equal(state.design, null, where + ": kein Designattribut");
     };
     // signIn already loaded the app once; put the old choices back as an old device would have them.
@@ -695,7 +729,7 @@ await scenario("Kartenmodus: Karte folgt schräg, Zähler leuchtet kurz und ist 
   const x = box.x + 120, y = box.y + box.height * .6;
   const offset = () => page.evaluate(() => { const style = document.querySelector(".flashcard").closest("[style*='--drag']").style; return [parseFloat(style.getPropertyValue("--drag")), parseFloat(style.getPropertyValue("--drag-y"))]; });
   const color = index => page.locator(".sort-count").nth(index).evaluate(element => getComputedStyle(element).color);
-  const white = await page.locator(".card-toolbar h1").evaluate(element => getComputedStyle(element).color);
+  const white = await page.locator(".learn-head h1").evaluate(element => getComputedStyle(element).color);
   assert.deepEqual([await color(0), await color(1)], [white, white], "Zähler in der Textfarbe");
   // Straight up only plays with the card.
   await page.mouse.move(x, y); await page.mouse.down();
@@ -715,7 +749,7 @@ await scenario("Kartenmodus: Karte folgt schräg, Zähler leuchtet kurz und ist 
   assert.equal(await page.locator(".sort-count").nth(1).innerText(), "1");
   await page.getByRole("button", { name: "Rückgängig" }).click(); await page.waitForTimeout(900);
   assert.equal(await page.locator(".sort-count").nth(1).innerText(), "0", "Rückgängig zählt zurück");
-  for (let i = 0; i < 5; i++) { await page.locator(".rate-known").click(); await page.waitForTimeout(650); }
+  for (let i = 0; i < 5; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(650); }
   await page.getByRole("button", { name: "Set neu starten" }).click();
   await page.locator("dialog[open]").getByRole("button", { name: "Neu starten", exact: true }).click();
   await page.waitForFunction(() => /1 von 5/.test(document.querySelector(".card-position")?.textContent ?? ""));
@@ -747,6 +781,7 @@ await scenario("Kartenmodus: eine andere Auswahl startet ihren eigenen Durchgang
   await page.waitForFunction(() => document.querySelector(".card-position")?.textContent === "1 von 1");
   await page.locator(".card-star").click();
   await page.getByText("Keine markierten Karten mehr").waitFor();
+  assert.equal(await page.locator(".donut").count(), 0, "ohne Karten kein Ergebnis");
 });
 
 await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben", phone, async page => {
@@ -756,7 +791,7 @@ await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben",
   await page.getByRole("button", { name: "Prüfung starten" }).click();
   const answers = Object.fromEntries(vocabulary.map(card => [card.front, card.back]));
   for (let i = 0; i < 5; i++) {
-    await page.waitForFunction(n => document.querySelector(".study-progress span")?.textContent === n + " von 5", i + 1);
+    await page.waitForFunction(n => document.querySelector(".learn-progress > span")?.textContent === n + " von 5", i + 1);
     if (i === 2) {
       // The back gesture and even a reload keep the answers.
       await page.goBack();
@@ -766,12 +801,13 @@ await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben",
       await page.locator("button.mode", { hasText: "Probeprüfung" }).click();
       await page.getByText("2 von 5 beantwortet").waitFor();
       await page.getByRole("button", { name: "Weitermachen" }).click();
-      await page.waitForFunction(() => document.querySelector(".study-progress span")?.textContent === "3 von 5");
+      await page.waitForFunction(() => document.querySelector(".learn-progress > span")?.textContent === "3 von 5");
     }
     const right = answers[await page.locator("#prompt").innerText()];
     if (i < 4) {
       const statement = page.locator(".exam-statement");
-      if (await page.locator(".exam-input").count()) { await page.locator(".exam-input").fill(right); await page.getByRole("button", { name: "Weiter", exact: true }).click(); }
+      const typed = page.locator(".answer-field textarea");
+      if (await typed.count()) { await typed.fill(right); await page.getByRole("button", { name: "Weiter", exact: true }).click(); }
       else if (await statement.count()) await page.getByRole("button", { name: await statement.innerText() === right ? "Stimmt" : "Stimmt nicht", exact: true }).click();
       else await page.locator(".answer", { hasText: right }).click();
     }
@@ -781,12 +817,28 @@ await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben",
   await page.getByRole("button", { name: "Abgeben" }).click();
   await page.locator(".exam-grade strong").waitFor();
   assert.equal(await page.locator(".exam-grade strong").innerText(), "5.0");
-  assert.equal(await page.locator(".exam-wrong li").count(), 1);
+  // Every question can be read again, right or wrong, down to the last one; the page itself stays where it is.
+  assert.equal(await page.locator(".exam-list li").count(), 5, "alle Aufgaben stehen da");
+  assert.equal(await page.locator('.exam-list li[data-mark="wrong"]').count(), 1);
+  const open = page.locator('.exam-list li[data-mark="wrong"]');
+  const asked = (await open.locator("strong").innerText()).replace(/^\d+\. /, "");
+  assert.match(await open.locator('[data-role="given"]').innerText(), /Keine/);
+  assert.ok((await open.locator('[data-role="answer"]').innerText()).includes(answers[asked]) || await open.locator("p").count(), "die Lösung steht dabei");
+  await page.setViewportSize({ width: 375, height: 560 });
+  await page.locator(".exam-review").hover();
+  await page.mouse.wheel(0, 3000);
+  await page.waitForFunction(() => { const list = document.querySelector(".exam-list li:last-child").getBoundingClientRect(), panel = document.querySelector(".exam-review").getBoundingClientRect(); return list.bottom <= panel.bottom + 1; });
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.setViewportSize(phone);
+  await page.getByText("Falsch 1", { exact: true }).click();
+  assert.equal(await page.locator(".exam-list li").count(), 1, "nur die Fehler");
   await until(page, async () => Object.keys((await (await fetch("/api/workspace")).json()).workspace.reviews).length === 5, "alle fünf Antworten sind im Konto");
   await page.getByRole("button", { name: "Fehler üben" }).click();
   await page.getByText("0 von 1 beantwortet").waitFor();
   await page.getByRole("button", { name: "Lernen unterbrechen" }).click();
-  await page.locator(".mode", { hasText: "Note 5.0" }).waitFor();
+  await page.locator(".mode", { hasText: "Note 5.0" }).click();
+  await page.getByRole("button", { name: "Letzte Prüfung ansehen" }).click();
+  assert.equal(await page.locator(".exam-list li").count(), 5, "die letzte Prüfung lässt sich später nochmals ansehen");
 });
 
 await scenario("Leiste: vier Tabs, Finger gleiten, Halten zeigt die letzten Sets", phone, async page => {
@@ -892,7 +944,6 @@ await scenario("Fokus: Timer läuft in allen Ansichten weiter, geht in die Pause
   await page.getByText("Zeit für eine Pause").waitFor();
   await page.locator(".bottom-dock nav button", { hasText: "5 min" }).click();
   await page.locator(".focus-state", { hasText: "Pause" }).waitFor();
-  await page.getByRole("button", { name: "Pause beenden" }).or(page.getByRole("button", { name: "Anhalten" })).first().click();
   await page.getByRole("button", { name: "Pause beenden" }).click();
   await page.getByText("Heute 15 Minuten").waitFor();
 });
@@ -1069,7 +1120,7 @@ await scenario("Zurück mit offenen Beispielen: die Seite lässt sich danach wie
   await save(page, "Zurück", vocabulary);
   await openDeck(page);
   await page.locator(".study-modes .mode", { hasText: "Karten" }).click();
-  await page.waitForSelector(".focus-dialog[open]");
+  await page.locator(".learn .flashcard").waitFor();
   await page.getByRole("button", { name: "Beispiele und Erklärung anzeigen" }).first().click();
   await page.waitForSelector(".examples-dialog[open]");
   await page.goBack();
@@ -1118,7 +1169,7 @@ await scenario("Sofort zurücknehmen: trifft immer die letzte Bewertung, auch we
     if (document.querySelector(".sort-count").textContent.trim() !== "1") return;
     observer.disconnect();
     dispatchEvent(new KeyboardEvent("keydown", { key: "z" }));
-  }).observe(document.querySelector(".card-viewer"), { subtree: true, childList: true, characterData: true }));
+  }).observe(document.querySelector(".learn"), { subtree: true, childList: true, characterData: true }));
   await page.keyboard.press("1");
   await undone();
   // A slow device: saving takes much longer than the next key press.
@@ -1185,7 +1236,7 @@ await scenario("Kalo ist traurig: angefangene Runde verlassen, Fokus aufgeben, u
   assert.equal(await page.evaluate(() => scrollY), 0, "er steht im Bild");
   assert.equal(await page.locator("dialog[open]").count(), 0, "kein Fenster hält auf");
   await page.locator(".continue-card").click();
-  await page.waitForFunction(() => document.querySelector(".study-progress")?.textContent.includes("1 von 5 beantwortet"));
+  await page.waitForFunction(() => document.querySelector(".learn-progress")?.textContent.includes("1 von 5 beantwortet"));
   await page.goBack();
   await page.locator(".bottom-dock nav button", { hasText: "Home" }).click();
   await openDeck(page, "Abbruch");
@@ -1193,15 +1244,216 @@ await scenario("Kalo ist traurig: angefangene Runde verlassen, Fokus aufgeben, u
   assert.equal(await page.locator(".continue-card .kalo-mascot").count(), 0, "später nicht nochmals");
   await page.locator(".bottom-dock nav button", { hasText: "Fokus" }).click();
   await page.getByRole("button", { name: "Starten" }).click();
-  await page.waitForTimeout(1100);
+  await page.waitForFunction(() => document.querySelector(".focus-clock").textContent.endsWith(":59"));
+  // Started by mistake: the first seconds let go at once, and nobody is sad about it.
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await page.getByRole("button", { name: "Starten" }).waitFor();
+  assert.equal(await page.locator('.focus-kalo [data-scene="sad"]').count(), 0);
+  await page.getByRole("button", { name: "Starten" }).click();
+  await laterInFocus(page);
   await page.getByRole("button", { name: "Anhalten" }).click();
-  await page.locator('.focus-kalo [data-scene="plead"]').waitFor();
-  await page.getByRole("button", { name: "Zurücksetzen" }).click();
+  await page.locator(".hold-button").waitFor();
+  await holdToStop(page);
+  await page.getByRole("button", { name: "Beenden" }).click();
   await page.locator('.focus-kalo [data-scene="sad"]').waitFor();
   await page.getByRole("button", { name: "Starten" }).click();
   assert.equal(await page.locator('.focus-kalo [data-scene="sad"]').count(), 0);
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+});
+
+await scenario("Fest: kein Lernmodus lässt sich verschieben, Weiter liegt überall gleich, beim Antippen springt nichts", phone, async page => {
+  await save(page, "Fest", vocabulary);
+  const touch = await page.context().newCDPSession(page);
+  const swipe = async (fromY, toY) => {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 330, y: fromY }] });
+    for (let i = 1; i <= 8; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 330, y: fromY + (toY - fromY) * i / 8 }] });
+    // The finger rests before it lifts: after a flick Chromium swallows the next tap wherever panning is off, even on an empty page.
+    for (let i = 0; i < 5; i++) { await page.waitForTimeout(30); await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 330 + i % 2, y: toY }] }); }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(250);
+  };
+  const frame = () => page.evaluate(() => {
+    const box = element => { const { left, top, width, height } = element.getBoundingClientRect(); return [left, top, width, height].map(Math.round); };
+    const learn = document.querySelector(".learn"), button = document.querySelector(".dock-main button");
+    return { learn: box(learn), head: box(document.querySelector(".learn-head")), button: button && box(button), y: scrollY, viewport: visualViewport.offsetTop, tall: document.documentElement.scrollHeight - innerHeight, colour: getComputedStyle(learn).backgroundColor, page: getComputedStyle(document.body).backgroundColor };
+  });
+  const seen = {};
+  const check = async name => {
+    const before = await frame();
+    assert.deepEqual(before.learn, [0, 0, phone.width, phone.height], name + " füllt den Bildschirm genau");
+    assert.equal(before.colour, before.page, name + ": oben deckend, damit iOS nichts verwischt");
+    // From the title and from the buttons, both ways: places where nothing scrolls in itself.
+    for (const [from, to] of [[60, 420], [780, 300]]) await swipe(from, to);
+    await page.mouse.wheel(0, 500); await page.waitForTimeout(100);
+    const after = await frame();
+    assert.deepEqual([after.learn, after.head, after.y, after.viewport], [before.learn, before.head, 0, 0], name + " bleibt stehen");
+    if (before.button) seen[name] = before.button;
+  };
+  const enter = async mode => { await page.goto(BASE); await page.waitForLoadState("networkidle"); await openDeck(page, "Fest"); await page.locator(`.mode[data-mode=${mode}]`).click(); await page.locator(".learn").waitFor(); await page.waitForTimeout(350); };
+  await enter("learn");
+  await page.locator(".answers").waitFor();
+  await check("Lernen");
+  const places = () => page.evaluate(() => [...document.querySelectorAll(".learn-head, .learn-progress, #prompt, .answer, .dock-main button, .dock-more")].map(element => { const { top, height } = element.getBoundingClientRect(); return [Math.round(top), Math.round(height)].join("+"); }).join(" "));
+  const before = await places();
+  const prompt = await page.locator("#prompt").innerText();
+  await page.locator(".answer").filter({ hasNotText: vocabulary.find(card => card.front === prompt).back }).first().tap();
+  await page.locator(".answer[data-result=incorrect]").waitFor();
+  await page.waitForTimeout(350);
+  assert.equal(await places(), before, "nach dem Antippen steht alles am selben Ort");
+  await enter("cram"); await page.locator(".answer-field").waitFor(); await check("Pauken");
+  const middle = await page.locator(".answer-field textarea").evaluate(element => { const style = getComputedStyle(element); return [parseFloat(style.paddingTop), parseFloat(style.paddingBottom), element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - parseFloat(style.lineHeight)]; });
+  assert.ok(Math.abs(middle[0] - middle[1]) <= 1 && Math.abs(middle[2]) <= 1, "«Deine Antwort» steht in der Mitte der Zeile: " + middle);
+  await enter("exam"); await check("Probeprüfung Start");
+  await page.getByRole("button", { name: "Prüfung starten" }).click(); await page.locator("#prompt").waitFor(); await check("Probeprüfung");
+  await enter("match"); await check("Zuordnen Start"); await startMatch(page); await check("Zuordnen");
+  await enter("cards"); await page.locator(".flashcard").waitFor();
+  assert.equal(await page.locator(".learn-head .icon-button").count(), 3, "oben rechts nur zwei Knöpfe neben Zurück");
+  await check("Karten");
+  assert.equal(new Set(Object.values(seen).map(String)).size, 1, "der grosse Knopf liegt in jedem Modus gleich: " + JSON.stringify(seen));
+}, { touch: true });
+
+await scenario("Kartenmodus: mitten im Durchgang mischen, ohne neu zu beginnen", phone, async page => {
+  const cards = Array.from({ length: 14 }, (_, i) => ({ front: "Begriff " + (i + 1), back: "Antwort " + (i + 1) }));
+  await save(page, "Mischen", cards);
+  await openDeck(page, "Mischen");
+  await page.locator(".mode[data-mode=cards]").click();
+  await page.locator(".flashcard").waitFor();
+  await page.waitForTimeout(400);
+  for (const key of ["ArrowRight", "ArrowLeft", "ArrowRight"]) { await page.keyboard.press(key); await page.waitForTimeout(650); }
+  const front = () => page.locator(".card-faces .card-copy").first().innerText();
+  const card = await front();
+  await page.getByRole("button", { name: "Restliche Karten mischen" }).click();
+  assert.equal(await page.locator("dialog[open]").count(), 0, "keine Rückfrage, es geht nichts verloren");
+  await page.waitForFunction(old => document.querySelector(".card-faces .card-copy")?.textContent !== old, card);
+  assert.equal(await page.locator(".card-position").innerText(), "4 von 14", "die Stelle bleibt");
+  assert.deepEqual(await page.locator(".sort-count").allInnerTexts(), ["1", "2"], "das Ergebnis bleibt");
+  const seen = [];
+  for (let i = 3; i < 14; i++) { await page.waitForTimeout(550); seen.push(await front()); await page.keyboard.press("ArrowRight"); }
+  await page.getByRole("heading", { name: "Set durchgesehen" }).waitFor();
+  assert.deepEqual([...seen].sort(), cards.slice(3).map(item => item.front).sort(), "jede restliche Karte kommt genau einmal");
+  assert.notDeepEqual(seen, cards.slice(3).map(item => item.front));
+});
+
+await scenario("Streak: das Tagesziel zündet die Flamme, auch im Kartenmodus, und hält niemanden auf", phone, async page => {
+  await save(page, "Streak", Array.from({ length: 8 }, (_, i) => ({ front: "Wort " + i, back: "word " + i })));
+  await post(page, { type: "setGoal", goal: 5 });
+  await page.reload(); await page.waitForLoadState("networkidle");
+  await openDeck(page, "Streak");
+  await page.locator(".mode[data-mode=cards]").click();
+  await page.locator(".flashcard").waitFor();
+  await page.waitForTimeout(400);
+  for (let i = 0; i < 4; i++) { await page.keyboard.press("ArrowRight"); await page.waitForTimeout(600); }
+  assert.equal(await page.locator(".streak-celebration").count(), 0);
+  await page.keyboard.press("ArrowRight");
+  await page.locator(".streak-celebration", { hasText: "Tag Streak" }).waitFor();
+  assert.ok(await page.locator(".streak-celebration svg").evaluate(element => element.getAnimations({ subtree: true }).some(item => item.playState === "running")), "die Flamme bewegt sich");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => document.querySelector(".card-position")?.textContent === "7 von 8", undefined, { timeout: 2500 });
+  await page.locator(".streak-celebration").waitFor({ state: "detached", timeout: 5000 });
+  await page.keyboard.press("ArrowRight"); await page.waitForTimeout(500);
+  assert.equal(await page.locator(".streak-celebration").count(), 0, "einmal am Tag");
+});
+
+await scenario("Fokus anhalten: zuerst durchatmen, kurz drücken zählt nicht, eine gelöste Karte schon", phone, async page => {
+  await save(page, "Hürde", vocabulary);
+  await page.locator(".bottom-dock nav button", { hasText: "Fokus" }).click();
+  await page.getByRole("button", { name: "Starten" }).click();
+  await laterInFocus(page);
   await page.getByRole("button", { name: "Anhalten" }).click();
-  await page.getByRole("button", { name: "Zurücksetzen" }).click();
+  await page.getByRole("heading", { name: "Einatmen" }).waitFor();
+  assert.ok(await page.locator(".gate-ways").evaluate(element => element.inert), "beim Durchatmen geht noch nichts");
+  await page.locator(".gate-ways[data-ready]").waitFor({ timeout: 12_000 });
+  const box = await page.locator(".hold-button").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up();
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("kalo-focus")).end), "zu kurz gehalten, der Fokus läuft weiter");
+  await page.getByRole("button", { name: "Eine Karte lösen" }).click();
+  const answer = async good => { const back = vocabulary.find(card => card.front === prompt).back; await page.locator(".answer").filter(good ? { hasText: back } : { hasNotText: back }).first().click(); };
+  let prompt = await page.locator(".prompt").innerText();
+  await answer(false);
+  await page.getByRole("button", { name: "Nächste Karte" }).click();
+  await page.waitForFunction(() => !document.querySelector(".answer[data-result]"));
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("kalo-focus")).end), "falsch gelöst, der Fokus läuft weiter");
+  prompt = await page.locator(".prompt").innerText();
+  await answer(true);
+  await page.getByRole("button", { name: "Beenden" }).waitFor();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("kalo-focus")).end), null, "jetzt steht die Uhr");
+});
+
+await scenario("Leiste: nur Symbole, eine Pille, und das Plus wird an Ort zum Minus", phone, async page => {
+  await save(page, "Leiste", vocabulary);
+  const labels = await page.locator(".bottom-dock nav button").evaluateAll(buttons => buttons.map(button => {
+    const text = [...button.querySelectorAll("span")].filter(span => span.textContent.trim()).every(span => { const box = span.getBoundingClientRect(); return box.width <= 2 || getComputedStyle(span).position === "absolute" && box.height <= 2; });
+    return [button.textContent.trim().length > 0, text];
+  }));
+  assert.deepEqual(labels, Array(4).fill([true, true]), "kein sichtbarer Text, der Name bleibt für die Sprachausgabe");
+  const look = () => page.locator(".nav-create").evaluate(element => { const { left, top, width } = element.getBoundingClientRect(); return [Math.round(left), Math.round(top), Math.round(width)]; });
+  const colour = selector => page.locator(selector).evaluate(element => getComputedStyle(element).backgroundColor);
+  assert.equal(await colour(".nav-create"), await colour(".bottom-dock nav"), "das Plus hat die Farbe der Leiste");
+  const place = await look();
+  await page.getByRole("button", { name: "Neues Set erstellen" }).click();
+  await page.locator(".editor-form, form").first().waitFor();
+  const minus = page.getByRole("button", { name: "Erstellen schliessen" });
+  await minus.waitFor(); await page.waitForTimeout(500);
+  const there = await look();
+  assert.ok(Math.abs(there[0] - place[0]) <= 1 && Math.abs(there[1] - place[1]) <= 1 && there[2] === place[2], "das Minus steht, wo das Plus war: " + place + " / " + there);
+  await minus.click();
+  await page.locator(".home-head").waitFor();
+  await page.getByRole("button", { name: "Neues Set erstellen" }).waitFor();
+});
+
+await scenario("Profil: Abzeichen erzählen, wofür es sie gibt, und der Haken sitzt bei 100 Prozent in der Mitte", phone, async page => {
+  await save(page, "Alles sitzt", Array.from({ length: 12 }, (_, i) => ({ front: "Wort " + i, back: "word " + i })));
+  await page.evaluate(async () => {
+    const { workspace } = await (await fetch("/api/workspace")).json();
+    for (const card of workspace.decks[0].cards) workspace.progress[card.id + ":front"] = { seen: true, streak: 2, missed: false };
+    await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: { type: "restore", data: workspace } }) });
+  });
+  await page.reload(); await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.locator("button.badge[data-earned]").first().click();
+  const sheet = page.locator("dialog[open]");
+  await sheet.getByRole("heading", { name: "10 Karten sitzen" }).waitFor();
+  assert.match(await sheet.innerText(), /Erreicht[\s\S]*Dein Bestwert sind \d+\.[\s\S]*Alles sitzt\s+12 von 12/);
+  await sheet.getByRole("button", { name: "Schliessen" }).click();
+  await sheet.waitFor({ state: "detached" });
+  await page.locator("button.badge:not([data-earned])").first().click();
+  await sheet.getByText(/^Noch \d+ (Karten?|Tage?)$/).waitFor();
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const top = selector => page.locator(selector).evaluate(element => element.getBoundingClientRect().top);
+  assert.ok(Math.abs(await top("#calendar") - await top("#badges")) < 1, "am Computer stehen Kalender und Abzeichen nebeneinander");
+  await page.getByRole("button", { name: "Statistik" }).click();
+  const off = await page.locator(".mastery-list .mastery-ring").first().evaluate(element => {
+    const ring = element.getBoundingClientRect(), mark = element.querySelector(".icon-svg").getBoundingClientRect();
+    return [ring.left + ring.width / 2 - mark.left - mark.width / 2, ring.top + ring.height / 2 - mark.top - mark.height / 2, mark.width / ring.width];
+  });
+  assert.ok(Math.abs(off[0]) < 1 && Math.abs(off[1]) < 1 && off[2] < .6, "Haken mittig im Kreis: " + off);
+});
+
+await scenario("Speicher: Anzeige öffnet die lange nicht gebrauchten Sets, Löschen geht direkt dort", phone, async page => {
+  await save(page, "Aktuell", vocabulary);
+  await save(page, "Vom letzten Jahr", vocabulary);
+  await page.evaluate(async () => {
+    const { workspace } = await (await fetch("/api/workspace")).json();
+    const old = workspace.decks.find(deck => deck.title === "Vom letzten Jahr"), day = 86_400_000;
+    workspace.passes = { [old.id + ":front"]: { filter: "all", order: old.cards.map(card => card.id), index: 1, known: [old.cards[0].id], later: [], done: false, updated: Date.now() - 200 * day } };
+    await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: { type: "restore", data: workspace } }) });
+  });
+  await page.reload(); await page.waitForLoadState("networkidle");
+  assert.equal(await page.locator(".tidy-note").count(), 0, "ohne Grund kein Hinweis");
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await page.getByRole("button", { name: /^Speicher.*belegt, Platz für rund/ }).click();
+  const rows = page.locator(".old-sets li");
+  assert.deepEqual(await rows.locator("strong").allInnerTexts(), ["Vom letzten Jahr"]);
+  assert.match(await rows.first().innerText(), /5 Karten · vor 6 Monaten/);
+  await page.getByRole("button", { name: "Vom letzten Jahr löschen" }).click();
+  await page.locator("dialog[open]").last().getByRole("button", { name: "Löschen", exact: true }).click();
+  await page.getByText("Alle Sets waren in den letzten zwei Monaten in Gebrauch.").waitFor();
+  const { workspace } = await page.evaluate(async () => (await fetch("/api/workspace")).json());
+  assert.deepEqual(workspace.decks.map(deck => deck.title), ["Aktuell"]);
 });
 
 await scenario("Ohne Netz: Neustart zeigt die Sets vom Gerät, eine neue Runde startet und gleicht sich später ab", phone, async page => {
@@ -1217,7 +1469,7 @@ await scenario("Ohne Netz: Neustart zeigt die Sets vom Gerät, eine neue Runde s
   await page.locator("button.mode[data-mode=cram]").click();
   await page.getByRole("button", { name: "Weiss ich nicht" }).click();
   await page.getByRole("button", { name: "Weiter", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector(".study-progress")?.textContent.includes("1 von 5 beantwortet"));
+  await page.waitForFunction(() => document.querySelector(".learn-progress")?.textContent.includes("1 von 5 beantwortet"));
   await page.unroute("**/api/workspace*", blocked);
   await page.evaluate(() => dispatchEvent(new Event("online")));
   await until(page, async () => (await (await fetch("/api/workspace")).json()).workspace.session?.cursor === 1, "die Antwort kommt beim Konto an");

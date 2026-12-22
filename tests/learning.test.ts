@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, empty, matches, parseImport, question, reviewQueue, type Action, type Workspace } from "../lib/learning.ts";
+import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, empty, matches, mixRest, parseImport, question, reviewQueue, type Action, type Workspace } from "../lib/learning.ts";
 
 // Keeps the deck order so the scenarios below stay readable. Shuffling has its own test.
 const keep = <T,>(items: T[]) => items;
@@ -179,6 +179,14 @@ test("Pauken ändert keine Fälligkeit, Bewertungen gelten einmal und neue Karte
   assert.equal(JSON.stringify(s.reviews), saved);
   s = apply(s, { type: "start", deckId: deck.id, mode: "review", direction: "front", filter: "all" }, Date.parse(due));
   assert.equal(question(s)?.card.id, deck.cards[0].id);
+});
+
+test("Von jedem Set bleibt nur die letzte offene Runde liegen", () => {
+  let s = apply(apply(empty(), { type: "save", title: "A", cards: [{ front: "a", back: "b" }, { front: "c", back: "d" }] } as Action, now), { type: "save", title: "B", cards: [{ front: "e", back: "f" }, { front: "g", back: "h" }] } as Action, now);
+  const [b, a] = s.decks;
+  for (let i = 0; i < 6; i += 1) for (const deck of [a, b]) for (const mode of ["learn", "cram"] as const) s = apply(s, { type: "start", deckId: deck.id, mode, direction: "front", filter: "all", writing: false }, now + i);
+  assert.equal(s.session!.mode, "cram");
+  assert.deepEqual(s.pausedSessions!.map(item => [item.deckId, item.mode]), [[b.id, "learn"], [a.id, "cram"]]);
 });
 
 test("Wiederholungsstand und offene Runde überstehen eine JSON Sicherung", () => {
@@ -533,4 +541,13 @@ test("Mehrfach zurück bis zur ersten Karte, auch nach Mitternacht und nach neue
   assert.equal(Object.values(current.stats!.days)[0].points, 0);
   assert.equal(Object.values(current.stats!.days)[0].cards, 0);
   assert.throws(() => undo(ids[0]), /nicht mehr/);
+});
+
+test("Mischen mitten im Durchgang behält alles Bewertete an seinem Platz und zeigt sofort eine andere Karte", () => {
+  const cards = ["a", "b", "c", "d", "e", "f"];
+  assert.deepEqual(mixRest(cards, 2, items => [...items].reverse()), ["a", "b", "f", "e", "d", "c"]);
+  assert.deepEqual(mixRest(cards, 2, items => [...items]), ["a", "b", "d", "e", "f", "c"], "auch wenn der Zufall nichts ändert, kommt eine andere Karte");
+  assert.deepEqual(mixRest(cards, 5), cards, "eine einzelne letzte Karte bleibt");
+  for (let position = 0; position < cards.length; position++) assert.deepEqual([...mixRest(cards, position)].sort(), cards, "keine Karte geht verloren");
+  assert.deepEqual(cards, ["a", "b", "c", "d", "e", "f"], "die alte Reihenfolge bleibt unberührt");
 });

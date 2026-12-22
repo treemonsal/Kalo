@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
-import { Dock, GoalBanner, nextDock } from "./progress-ui";
+import LearnScreen, { LearnPanel } from "./learn-screen";
+import { GoalBanner, nextDock } from "./progress-ui";
 import { play } from "./sound";
 import type { Scene } from "../../lib/mascot";
+import { AnswerField, Choices } from "./answers";
 import { Icon, Key } from "./icons";
 import { Mascot } from "./mascot";
 import ExamplesButton from "./examples-button";
 import { clozeFrom, exampleLines } from "../../lib/examples";
-import { finePointer, motionDuration, prefersReducedMotion, textSize } from "./motion";
+import { finePointer, fitText, motionDuration, prefersReducedMotion } from "./motion";
 import { type Mutate } from "./types";
 import { parseStored, readStored, writeStored } from "./storage";
 import ProgressLine from "./progress-beam";
@@ -158,38 +160,53 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     return () => window.clearTimeout(timer);
   }, [autoKey]);
 
-  const header = <>
-    <div className="study-top">
-      <button className="icon-button" aria-label={session.done ? "Zum Set" : "Lernen unterbrechen"} title={session.done ? "Zum Set" : "Unterbrechen"} onClick={onBack}><Icon kind="back" /></button>
-      <div className="toolbar-title"><h1>{modeTitle[session.mode]}</h1><span className="counter">{session.mixed?.length ? "Gemischt aus " + decks.length + " Sets" : deck?.title}</span></div>
-      {(session.combo ?? 0) >= 3 && !session.done && <span className="combo-chip" key={session.combo} aria-label={"Combo: " + session.combo + " richtig in Folge"}>
-        <Icon kind="flame" filled /> {session.combo}</span>}
-    </div>
-    {session.mode === "learn" && session.initial.length > 0 ? <div className="study-progress">
-      <ProgressLine progress={unit} />
-      {/* «sitzen» is said every time: multiple choice alone never counts, so the number must not look broken. */}
-      <span>{mastered.length} von {session.initial.length} sitzen</span>
-    </div> : !session.done || shown ? <div className="study-progress">
-      <ProgressLine progress={answered / total} />
-      <span>{answered} von {total} beantwortet</span>
-    </div> : null}
-  </>;
+  const answering = useAnswer({ key: draftKey + ":" + current, q: shown ? null : q, busy, direction: session.direction, submit,
+    rate: async grade => Boolean(await mutate({ type: "rate", sessionId: session.id, cursor: session.cursor, grade })) });
+  useKeys(!shown && !busy && !roundBreak && q?.kind === "choice", key => {
+    const option = q?.options[Number(key) - 1];
+    if (option) void submit(option);
+    return Boolean(option);
+  });
 
-  if (roundBreak) return <>{header}
-    <Milestone key={current} scene="juggle" title={"Runde " + (session.round - 1) + " geschafft"} score={<><strong>{roundCorrect}</strong> von {session.initial.length} richtig</>}
-      main={<button className="button primary" autoFocus onClick={() => setOpenedRound(current)}>
-        {session.round >= MAX_LEARN_ROUNDS ? "Letzte Runde starten" : "Runde " + session.round + " starten"}</button>}>
+  const learning = session.mode === "learn" && session.initial.length > 0;
+  const screen = {
+    mode: session.mode, title: modeTitle[session.mode], detail: session.mixed?.length ? "Gemischt aus " + decks.length + " Sets" : deck?.title,
+    back: session.done ? "Zum Set" : "Lernen unterbrechen", onBack,
+    actions: (session.combo ?? 0) >= 3 && !session.done && <span className="combo-chip" key={session.combo} aria-label={"Combo: " + session.combo + " richtig in Folge"}>
+      <Icon kind="flame" filled /> {session.combo}</span>,
+    // «sitzen» is said every time: multiple choice alone never counts, so the number must not look broken.
+    progress: learning ? <><ProgressLine progress={unit} /><span>{mastered.length} von {session.initial.length} sitzen</span></>
+      : !session.done || shown ? <><ProgressLine progress={answered / total} /><span>{answered} von {total} beantwortet</span></> : null,
+  };
+
+  if (roundBreak) return <LearnScreen {...screen} main={<button key={"round:" + session.round} className="button primary" autoFocus={finePointer()} onClick={() => setOpenedRound(current)}>
+    {session.round >= MAX_LEARN_ROUNDS ? "Letzte Runde starten" : "Runde " + session.round + " starten"}</button>}>
+    <Milestone scene="juggle" title={"Runde " + (session.round - 1) + " geschafft"} score={<><strong>{roundCorrect}</strong> von {session.initial.length} richtig</>}>
       {/* The cards of this unit with their state: seeing them listed is the progress, not a number. */}
       <CardList items={session.initial.map(id => ({ id, text: front(id), level: level(session.tally[id]) }))} />
-    </Milestone></>;
+    </Milestone></LearnScreen>;
 
-  if (session.done && !shown) return <>{header}<Finish session={session} workspace={workspace} busy={busy} mastered={mastered} open={open} front={front} now={now}
-    onBack={onBack} onStart={onStart} onStep={onStep} onHome={onHome} onContinue={continueLearn} /></>;
+  if (session.done && !shown) return <Finish screen={screen} session={session} workspace={workspace} busy={busy} mastered={mastered} open={open} front={front} now={now}
+    onBack={onBack} onStart={onStart} onStep={onStep} onHome={onHome} onContinue={continueLearn} />;
 
   const view = shown?.q ?? q;
-  if (!view) return header;
-  return <>{header}
-    <section ref={panel} className="panel question stage" data-gold={view.gold || undefined} data-examples data-choice-pending={view.kind === "choice" && !shown || undefined} aria-labelledby="prompt"
+  if (!view) return <LearnScreen {...screen}>{null}</LearnScreen>;
+  const asked = shown ? shown.from : current;
+  // Before the answer the button is already there, only quiet: tapping an option changes colours, never the layout.
+  const next = shown ? <NextButton key={"next:" + shown.from} auto={shown.correct} disabled={shown.to === null} onClick={() => advance()} />
+    : <button key="wait" className="button primary" disabled>Weiter</button>;
+  const parts: Parts = view.kind === "choice" ? {
+    zone: <Choices options={view.options} answer={view.answer} picked={shown ? shown.submitted : null} disabled={busy} onPick={option => void submit(option)} />,
+    main: next,
+    // Guessing teaches nothing: «Weiss ich nicht» shows the answer and brings the card back later. After a mistake an
+    // example takes the same place, so nothing above has to move.
+    more: !shown ? <button type="button" className="text-button" disabled={busy} onClick={() => void submit("")}>Weiss ich nicht</button>
+      : !shown.correct && <ExampleHint examples={view.card.examples} answer={view.answer} />,
+  } : shown ? { zone: <CorrectAnswer submitted={shown.submitted} answer={view.answer} />, main: next }
+    : answering(q?.kind === "rate" ? previewIntervals(workspace, q.card.id, session.direction, now) : undefined);
+
+  return <LearnScreen {...screen} main={parts.main} more={parts.more}>
+    <LearnPanel ref={panel} steady={asked} className="question" data-gold={view.gold || undefined} aria-labelledby="prompt"
       onPointerDown={event => {
         if (!shown?.to || leaving.current || !event.isPrimary) return;
         swipe.current = { id: event.pointerId, x: event.clientX, dx: 0 };
@@ -215,20 +232,17 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
       onPointerCancel={() => { swipe.current = null; if (panel.current) panel.current.style.transform = ""; }}
       // While a correct answer waits, a tap anywhere on the card skips the pause.
       onClick={event => { if (autoKey && !(event.target as HTMLElement).closest("button, a, input, textarea, details")) advance(); }}>
-      <ExamplesButton key={shown ? shown.from : current} card={{ cardId: view.card.id, deckId: view.deck.id, question: view.prompt, answer: view.answer, examples: view.card.examples }} revealed={Boolean(shown)} />
-      <div className="question-content" key={"prompt:" + (shown ? shown.from : current)}>
+      <ExamplesButton key={asked} card={{ cardId: view.card.id, deckId: view.deck.id, question: view.prompt, answer: view.answer, examples: view.card.examples }} revealed={Boolean(shown)} />
+      <div className="question-content" key={"prompt:" + asked}>
         {view.gold && <span className="question-top"><span className="gold-badge"><Icon kind="star" filled /> Zählt doppelt</span></span>}
-        <h2 id="prompt" className="prompt" data-size={textSize(view.prompt)}>{view.prompt}</h2>
+        <h2 id="prompt" className="prompt" {...fitText(view.prompt)}>{view.prompt}</h2>
       </div>
-      {view.kind === "choice"
-        ? <Choices q={view} shown={shown} busy={busy} onPick={option => void submit(option)} onNext={() => advance()} />
-        : shown ? <Frame zone={<CorrectAnswer submitted={shown.submitted} answer={view.answer} />}
-            main={<NextButton auto disabled={shown.to === null} onClick={() => advance()} />} />
-          : q && <AnswerArea key={"answer:" + current} storageKey={draftKey + ":" + current} q={q} busy={busy} direction={session.direction} submit={submit}
-              intervals={q.kind === "rate" ? previewIntervals(workspace, q.card.id, session.direction, now) : undefined}
-              rate={async grade => Boolean(await mutate({ type: "rate", sessionId: session.id, cursor: session.cursor, grade }))} />}
-    </section></>;
+      <div className="answer-zone" key={"zone:" + asked}>{parts.zone}</div>
+    </LearnPanel></LearnScreen>;
 }
+
+/** What belongs to one state of a question: its middle, the wide button and the quiet action below it. */
+type Parts = { zone: ReactNode; main?: ReactNode; more?: ReactNode };
 
 /** After a wrong answer, the first own example shows the word in use, the moment it helps most. */
 function ExampleHint({ examples, answer }: { examples?: string; answer: string }) {
@@ -238,21 +252,14 @@ function ExampleHint({ examples, answer }: { examples?: string; answer: string }
   return line ? <p className="answer-example"><Icon kind="cards" size="s" /> {line}</p> : null;
 }
 
-function Frame({ zone, main, more }: { zone: ReactNode; main?: ReactNode; more?: ReactNode }) {
-  return <><div className="answer-zone">{zone}</div><Dock main={main} more={more} /></>;
-}
-
-/** Round breaks and finish screens: the same card and the same dock as a question. */
-function Milestone({ scene, title, score, children, main, more }: { scene: Scene; title: string; score?: ReactNode; children?: ReactNode; main?: ReactNode; more?: ReactNode }) {
-  return <section className="panel milestone stage">
-    <div className="milestone-body">
-      <Mascot scene={scene} size={96} />
-      <h2>{title}</h2>
-      {score && <p className="milestone-score">{score}</p>}
-      {children}
-    </div>
-    <Dock main={main} more={more} />
-  </section>;
+/** Round breaks and finish screens stand on the same surface as a question. */
+function Milestone({ scene, title, score, children }: { scene: Scene; title: string; score?: ReactNode; children?: ReactNode }) {
+  return <LearnPanel className="milestone" steady={title}>
+    <Mascot scene={scene} size={96} />
+    <h2>{title}</h2>
+    {score && <p className="milestone-score">{score}</p>}
+    {children}
+  </LearnPanel>;
 }
 
 /** Cards with their state: open (orange), on the way (faint check) or learned (check). */
@@ -270,7 +277,7 @@ function NextButton({ disabled, auto, onClick }: { disabled?: boolean; auto?: bo
 /** A result as one line: the mark and the words, no box. Green check for right, red cross for a wrong answer. */
 function AnswerLine({ correct, text, label }: { correct: boolean; text: string; label: string }) {
   return <p className="answer-line" data-result={correct ? "correct" : "incorrect"}>
-    <Icon kind={correct ? "check" : "close"} /><span className="sr-only">{label}: </span><span data-size={textSize(text)}>{text}</span></p>;
+    <Icon kind={correct ? "check" : "close"} /><span className="sr-only">{label}: </span><span {...fitText(text)}>{text}</span></p>;
 }
 
 function CorrectAnswer({ submitted, answer }: { submitted: string; answer: string }) {
@@ -278,43 +285,6 @@ function CorrectAnswer({ submitted, answer }: { submitted: string; answer: strin
     <AnswerLine correct text={submitted} label="Richtig" />
     {normal(submitted) !== normal(answer) && <p className="answer-note">Musterantwort: {answer}</p>}
   </>;
-}
-
-function Choices({ q, shown, busy, onPick, onNext }: { q: Question; shown: Result | null; busy: boolean; onPick: (option: string) => void; onNext: () => void }) {
-  useKeys(!shown && !busy, key => {
-    const option = q.options[Number(key) - 1];
-    if (option) onPick(option);
-    return Boolean(option);
-  });
-  return <Frame
-    zone={<div className="answers">{q.options.map((option, i) => {
-      // The right answer looks different when it was not the one picked: dashed, as a correction, not a success.
-      const state = shown && (option === q.answer ? (shown.correct ? "correct" : "missed") : option === shown.submitted ? "incorrect" : "faded");
-      return <button key={option} className="answer" disabled={busy || !!shown} data-result={state || undefined} onClick={() => onPick(option)}>
-        {state === "correct" || state === "missed" ? <span className="answer-mark"><Icon kind="check" /><span className="sr-only">Richtige Antwort:</span></span>
-          : state === "incorrect" ? <span className="answer-mark"><Icon kind="close" /><span className="sr-only">Deine Antwort, falsch:</span></span>
-          : <Key>{String(i + 1)}</Key>}
-        <span data-size={textSize(option)}>{option}</span>
-      </button>;
-    })}{shown && !shown.correct && <ExampleHint examples={q.card.examples} answer={q.answer} />}</div>}
-    main={shown && <NextButton auto={shown.correct} disabled={shown.to === null} onClick={onNext} />}
-    // Guessing teaches nothing: «Weiss ich nicht» shows the answer and brings the card back later.
-    more={!shown && <button type="button" className="text-button" disabled={busy} onClick={() => onPick("")}>Weiss ich nicht</button>} />;
-}
-
-type AnswerProps = {
-  q: Question; busy: boolean; direction: Session["direction"]; storageKey: string;
-  submit: (value: string, self?: boolean, show?: boolean) => Promise<boolean>;
-  rate: (grade: 1 | 2 | 3 | 4) => Promise<boolean>;
-  /** For review cards: how long until the card comes back for each grade. */
-  intervals?: number[];
-};
-
-/** Fits a text field to its content, so a one-word answer needs one line and a sentence gets room. */
-function grow(field: HTMLTextAreaElement | null) {
-  if (!field) return;
-  field.style.height = "auto";
-  field.style.height = field.scrollHeight + 2 + "px";
 }
 
 /** «10 Min», «1 Tag», «3 Wochen»: short enough to fit under a rating button. */
@@ -335,84 +305,86 @@ function isAnswerDraft(value: unknown): value is AnswerDraft {
   return typeof draft?.answer === "string" && draft.answer.length <= 3000 && ["input", "wrong", "revealed"].includes(draft.phase);
 }
 
-/** Holds the typed answer and the revealed state. It remounts for every new question. */
-function AnswerArea({ q, busy, direction, storageKey, submit: saveAnswer, rate: saveRate, intervals }: AnswerProps) {
-  const [draft, setDraft] = useState<AnswerDraft>(() => parseStored(readStored(storageKey), isAnswerDraft) ?? { answer: "", phase: "input" });
-  const currentDraft = useRef(draft);
-  const sending = useRef(false);
-  const { answer, phase } = draft;
-  function update(change: Partial<AnswerDraft>) {
-    const next = { ...currentDraft.current, ...change };
-    currentDraft.current = next; setDraft(next);
-    writeStored(storageKey, JSON.stringify(next));
-  }
-  const setPhase = (phase: AnswerDraft["phase"]) => update({ phase });
-  async function submit(value: string, self?: boolean, show?: boolean) {
-    if (sending.current) return;
-    sending.current = true;
-    if (await saveAnswer(value, self, show)) writeStored(storageKey, null);
-    else sending.current = false;
-  }
-  async function rate(grade: 1 | 2 | 3 | 4) {
-    if (sending.current) return;
-    sending.current = true;
-    if (await saveRate(grade)) writeStored(storageKey, null);
-    else sending.current = false;
-  }
+const emptyDraft: AnswerDraft = { answer: "", phase: "input" };
+const loadDraft = (key: string) => parseStored(readStored(key), isAnswerDraft) ?? emptyDraft;
 
-  useKeys(phase === "revealed" && q.kind === "rate" && !busy, key => {
-    const grade = Number(key);
+type AnswerProps = {
+  /** One per question: a new key starts with an empty field, a reload brings back what was typed. */
+  key: string; q: Question | null; busy: boolean; direction: Session["direction"];
+  submit: (value: string, self?: boolean, show?: boolean) => Promise<boolean>;
+  rate: (grade: 1 | 2 | 3 | 4) => Promise<boolean>;
+};
+
+/** Written, revealed and rated answers. Returns the parts of the question for its current state. */
+function useAnswer({ key, q, busy, direction, submit: saveAnswer, rate: saveRate }: AnswerProps) {
+  const [state, setState] = useState(() => ({ key, draft: loadDraft(key) }));
+  if (state.key !== key) setState({ key, draft: loadDraft(key) });
+  const { answer, phase } = state.key === key ? state.draft : emptyDraft;
+  const sending = useRef("");
+  function update(change: Partial<AnswerDraft>) {
+    const next = { answer, phase, ...change };
+    setState({ key, draft: next });
+    writeStored(key, JSON.stringify(next));
+  }
+  async function once(run: () => Promise<boolean>) {
+    if (sending.current === key) return;
+    sending.current = key;
+    if (await run()) writeStored(key, null);
+    else sending.current = "";
+  }
+  const submit = (value: string, self?: boolean, show?: boolean) => void once(() => saveAnswer(value, self, show));
+  const rate = (grade: 1 | 2 | 3 | 4) => void once(() => saveRate(grade));
+
+  useKeys(phase === "revealed" && q?.kind === "rate" && !busy, pressed => {
+    const grade = Number(pressed);
     if (grade >= 1 && grade <= 4) rate(grade as 1 | 2 | 3 | 4);
     return grade >= 1 && grade <= 4;
   });
 
-  function check() {
-    if (!answer.trim() || busy) return;
-    if (accepts(q.deck.cards, q.card, direction, answer)) void submit(answer);
-    else { setPhase("wrong"); play("wrong"); }
-  }
-
-  if (q.kind === "write" && phase === "input") return <Frame
-    zone={<label className="answer-field"><span className="sr-only">Deine Antwort</span>
-      {/* One line for the usual short answer; the field grows with longer text. */}
-      <textarea rows={1} cols={1} wrap="soft" maxLength={3000} value={answer} placeholder="Deine Antwort" autoFocus={finePointer()} className="grow-field"
-        ref={grow} onInput={event => grow(event.currentTarget)}
-        autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="done"
-        onChange={event => update({ answer: event.target.value })}
-        onKeyDown={event => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); check(); }
-        }} /></label>}
-    main={<button className="button primary" disabled={busy || !answer.trim()} onClick={check}>Prüfen</button>}
-    more={<button className="text-button" type="button" onClick={() => setPhase("wrong")}>Weiss ich nicht</button>} />;
-
-  if (q.kind === "write") return <Frame
-    zone={<>
-      {answer.trim() && <AnswerLine correct={false} text={answer} label="Deine Antwort" />}
-      <AnswerLine correct text={q.answer} label="Richtige Antwort" />
-      <ExampleHint examples={q.card.examples} answer={q.answer} />
-    </>}
-    main={<button className="button primary next-button" disabled={busy} autoFocus={finePointer()} onClick={() => void submit(answer, false, false)}>Weiter</button>}
-    more={answer.trim() && <button className="text-button" disabled={busy} onClick={() => void submit(answer, true, false)}>Meine Antwort war sinngemäss richtig</button>} />;
-
-  // Think first, then reveal: the answer appears under the question, the decision takes the place of the button.
-  if (phase === "input") return <Frame zone={null}
-    main={<button type="button" className="button primary" autoFocus={finePointer()} onClick={() => setPhase("revealed")}>Antwort aufdecken</button>} />;
-
-  return <Frame
-    zone={<p className="revealed-answer" data-size={textSize(q.answer)}>{q.answer}</p>}
-    main={q.kind === "rate"
-      ? grades.map((label, i) => <button key={label} className="button grade" data-grade={i + 1} disabled={busy} onClick={() => rate((i + 1) as 1 | 2 | 3 | 4)}
-          aria-label={label + (intervals ? ", wieder in " + span(intervals[i]) : "")}><span className="grade-label"><Key>{String(i + 1)}</Key>{label}</span>{intervals && <small className="grade-next">{span(intervals[i])}</small>}</button>)
-      : <><button className="button rate-again" disabled={busy} onClick={() => void submit("", false, false)}><Icon kind="repeat" /> Noch nicht</button>
-        <button className="button rate-known" disabled={busy} autoFocus={finePointer()} onClick={() => void submit(answer, true, false)}><Icon kind="check" /> Kann ich</button></>} />;
+  /** `intervals`, for review cards: how long until the card comes back for each grade. */
+  return (intervals?: number[]): Parts => {
+    if (!q) return { zone: null };
+    function check(text: string) {
+      if (!q || !text.trim() || busy) return;
+      if (accepts(q.deck.cards, q.card, direction, text)) submit(text);
+      else { update({ phase: "wrong" }); play("wrong"); }
+    }
+    if (q.kind === "write" && phase === "input") return {
+      zone: <AnswerField value={answer} onChange={text => update({ answer: text })} onEnter={check} />,
+      main: <button key="check" className="button primary" disabled={busy || !answer.trim()} onClick={() => check(answer)}>Prüfen</button>,
+      more: <button className="text-button" type="button" onClick={() => update({ phase: "wrong" })}>Weiss ich nicht</button>,
+    };
+    if (q.kind === "write") return {
+      zone: <>
+        {answer.trim() && <AnswerLine correct={false} text={answer} label="Deine Antwort" />}
+        <AnswerLine correct text={q.answer} label="Richtige Antwort" />
+        <ExampleHint examples={q.card.examples} answer={q.answer} />
+      </>,
+      main: <button key="wrong" className="button primary next-button" disabled={busy} autoFocus={finePointer()} onClick={() => submit(answer, false, false)}>Weiter</button>,
+      more: answer.trim() && <button className="text-button" disabled={busy} onClick={() => submit(answer, true, false)}>Meine Antwort war sinngemäss richtig</button>,
+    };
+    // Think first, then reveal: the answer appears under the question, the decision takes the place of the button.
+    if (phase === "input") return { zone: null,
+      main: <button key={"reveal:" + key} type="button" className="button primary" autoFocus={finePointer()} onClick={() => update({ phase: "revealed" })}>Antwort aufdecken</button> };
+    return {
+      zone: <p className="revealed-answer" {...fitText(q.answer)}>{q.answer}</p>,
+      main: q.kind === "rate"
+        ? grades.map((label, i) => <button key={label} className="button grade" data-grade={i + 1} disabled={busy} onClick={() => rate((i + 1) as 1 | 2 | 3 | 4)}
+            aria-label={label + (intervals ? ", wieder in " + span(intervals[i]) : "")}><span className="grade-label"><Key>{String(i + 1)}</Key>{label}</span>{intervals && <small className="grade-next">{span(intervals[i])}</small>}</button>)
+        : <><button key="again" className="button rate-again" disabled={busy} onClick={() => submit("", false, false)}><Icon kind="repeat" /> Noch nicht</button>
+          <button key="known" className="button rate-known" disabled={busy} autoFocus={finePointer()} onClick={() => submit(answer, true, false)}><Icon kind="check" /> Kann ich</button></>,
+    };
+  };
 }
 
 type FinishProps = {
+  screen: Omit<ComponentProps<typeof LearnScreen>, "children">;
   session: Session; workspace: Workspace; busy: boolean; mastered: string[]; open: string[]; front: (id: string) => string; now: number;
   onBack: () => void; onStart: Props["onStart"]; onContinue: () => void; onStep: (step: Step) => void; onHome: () => void;
 };
 
-function Finish({ session, workspace, busy, mastered, open, front, now, onBack, onStart, onContinue, onStep, onHome }: FinishProps) {
+/** The end of a round: what was reached and the one next step. */
+function Finish({ screen, session, workspace, busy, mastered, open, front, now, onBack, onStart, onContinue, onStep, onHome }: FinishProps) {
   const step = nextStep(workspace, now, session.deckId);
   const deck = workspace.decks.find(item => item.id === session.deckId);
   const recent = workspace.mistakes[session.deckId + ":" + session.direction] ?? [];
@@ -423,31 +395,34 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
   const go = (label: ReactNode, onClick: () => void) => <button className="button primary next-step" autoFocus={finePointer()} disabled={busy} onClick={onClick}>{label}</button>;
   const next = nextDock(step, session.deckId, onStep, onHome);
   const goal = <GoalBanner workspace={workspace} now={now} />;
+  const end = ({ main, more, body }: { main: ReactNode; more?: ReactNode; body: ReactNode }) => <LearnScreen {...screen} main={main} more={more}>{body}</LearnScreen>;
 
-  if (session.mode === "learn" && !session.initial.length) return <Milestone scene="music" title="Hier sitzt schon alles"
-    main={go("Zum Set", onBack)} more={<button className="text-button" onClick={() => onStart("cram")}>Trotzdem pauken</button>}>
-    <p>Alle Karten dieser Auswahl sitzen. Sie kommen zur Wiederholung, sobald sie fällig sind.</p>
-  </Milestone>;
+  if (session.mode === "learn" && !session.initial.length) return end({
+    main: go("Zum Set", onBack), more: <button className="text-button" onClick={() => onStart("cram")}>Trotzdem pauken</button>,
+    body: <Milestone scene="music" title="Hier sitzt schon alles"><p>Alle Karten dieser Auswahl sitzen. Sie kommen zur Wiederholung, sobald sie fällig sind.</p></Milestone>,
+  });
 
-  if (session.mode === "learn") return <Milestone scene={open.length ? "coffee" : "cheer"} title={open.length ? "Lerneinheit beendet" : "Lerneinheit geschafft"}
-    score={<><strong>{mastered.length}</strong> von {session.initial.length} sitzen</>}
-    main={open.length > 0 ? go("Offene Karten üben", onContinue)
+  if (session.mode === "learn") return end({
+    main: open.length > 0 ? go("Offene Karten üben", onContinue)
       // The same set and selection go on; only when it is done does the next step look elsewhere.
       : otherOpen > 0 ? go(otherOpen > LEARN_UNIT ? "Nächste " + LEARN_UNIT + " Karten" : otherOpen === 1 ? "Letzte Karte lernen" : "Letzte " + otherOpen + " Karten", () => onStart("learn"))
-      : next.main}
-    more={open.length > 0 || otherOpen > 0 ? stop : next.more}>
-    {/* The same list as in the round break, so the unit reads as one story from start to finish. */}
-    <CardList items={[...mastered.map(id => ({ id, text: front(id), level: 3 })), ...open.map(id => ({ id, text: front(id), level: 0 }))]} />
-    {goal}
-  </Milestone>;
+      : next.main,
+    more: open.length > 0 || otherOpen > 0 ? stop : next.more,
+    body: <Milestone scene={open.length ? "coffee" : "cheer"} title={open.length ? "Lerneinheit beendet" : "Lerneinheit geschafft"} score={<><strong>{mastered.length}</strong> von {session.initial.length} sitzen</>}>
+      {/* The same list as in the round break, so the unit reads as one story from start to finish. */}
+      <CardList items={[...mastered.map(id => ({ id, text: front(id), level: 3 })), ...open.map(id => ({ id, text: front(id), level: 0 }))]} />
+      {goal}
+    </Milestone>,
+  });
 
-  if (session.mode === "cram") return <Milestone scene={session.mistakes.length ? "coffee" : "cheer"} title="Paukrunde beendet"
-    score={<><strong>{session.correct}</strong> von {session.initial.length} richtig</>}
-    main={session.mistakes.length > 0 ? go("Fehler pauken", () => onStart("cram", "mistakes")) : next.main}
-    more={session.mistakes.length > 0 ? stop : next.more}>
-    {session.mistakes.length > 0 && <CardList items={session.mistakes.map(id => ({ id, text: front(id), level: 0 }))} />}
-    {goal}
-  </Milestone>;
+  if (session.mode === "cram") return end({
+    main: session.mistakes.length > 0 ? go("Fehler pauken", () => onStart("cram", "mistakes")) : next.main,
+    more: session.mistakes.length > 0 ? stop : next.more,
+    body: <Milestone scene={session.mistakes.length ? "coffee" : "cheer"} title="Paukrunde beendet" score={<><strong>{session.correct}</strong> von {session.initial.length} richtig</>}>
+      {session.mistakes.length > 0 && <CardList items={session.mistakes.map(id => ({ id, text: front(id), level: 0 }))} />}
+      {goal}
+    </Milestone>,
+  });
 
-  return <Milestone scene={session.initial.length ? "cheer" : "sleep"} title={session.initial.length ? "Wiederholung erledigt" : "Nichts fällig"} main={next.main} more={next.more}>{goal}</Milestone>;
+  return end({ ...next, body: <Milestone scene={session.initial.length ? "cheer" : "sleep"} title={session.initial.length ? "Wiederholung erledigt" : "Nichts fällig"}>{goal}</Milestone> });
 }

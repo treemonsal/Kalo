@@ -6,10 +6,15 @@ const PATIENCE = 2500;
 const MOST_FILES = 160;
 
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+self.addEventListener("activate", event => event.waitUntil((async () => {
+  // The symbols from before the change to Kalo's face are not needed any more.
+  const cache = await caches.open(FILES);
+  await Promise.all((await cache.keys()).filter(key => new URL(key.url).pathname.startsWith("/kalo-brown")).map(key => cache.delete(key)));
+  await self.clients.claim();
+})()));
 
 /** Files with a version in their name, fonts and icons never change under the same address. */
-const lasting = path => path.startsWith("/_next/static/") || path.startsWith("/fonts/") || path.startsWith("/kalo-brown");
+const lasting = path => path.startsWith("/_next/static/") || path.startsWith("/fonts/") || path.startsWith("/kalo-gesicht");
 
 async function file(request) {
   const cache = await caches.open(FILES);
@@ -64,7 +69,7 @@ self.addEventListener("push", event => {
       const response = await fetch("/api/workspace?notice=1", { credentials: "include", cache: "no-store" });
       if (response.ok) text = await response.json();
     } catch { /* Keep the general text. */ }
-    await self.registration.showNotification(text.title, { body: text.body, icon: "/kalo-brown-192.png", badge: "/kalo-brown-192.png", tag: "kalo-review" });
+    await self.registration.showNotification(text.title, { body: text.body, icon: "/kalo-gesicht-192.png", badge: "/kalo-gesicht-marke-96.png", tag: "kalo-review" });
   })());
 });
 

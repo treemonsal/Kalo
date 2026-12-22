@@ -27,7 +27,7 @@ test("Zuordnen lässt doppelte oder gleiche Texte weg, damit kein Paar zweideuti
 test("Zeit und Kachelgrösse sind lesbar", () => {
   assert.equal(seconds(23_456), "23.4 s");
   assert.equal(tileSize("Soll"), "l");
-  assert.equal(tileSize("Erfolgsrechnung"), "s");
+  assert.equal(tileSize("Erfolgsrechnung"), "m");
   assert.equal(tileSize("Übersicht über Vermögen (Aktiven) und Kapital (Passiven) an einem Stichtag"), "s");
 });
 

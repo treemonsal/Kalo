@@ -155,21 +155,25 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
 .topbar .icon-button { background: var(--raised); box-shadow: 0 0 0 1px var(--glass-edge), 0 4px 14px #00000040; }
 .topbar-right { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-left: auto; }
 .topbar-title {
-  position: absolute; left: 50%; max-width: calc(100% - 232px); overflow: hidden; color: var(--ink); font-weight: 600; line-height: 44px; text-overflow: ellipsis; white-space: nowrap;
+  position: absolute; left: 50%; max-width: calc(100% - 256px); overflow: hidden; color: var(--ink); font-weight: 600; line-height: 44px; text-overflow: ellipsis; white-space: nowrap;
   opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--t-quick) ease, transform var(--t-base) var(--ease-settle);
 }
 .topbar[data-past] .topbar-title { opacity: 1; transform: translate(-50%, 0); }
+/* Without «back» the left side is free: the name starts there and never runs under the buttons on the right. */
+.topbar[data-root] .topbar-title { position: static; flex: 0 1 auto; min-width: 0; max-width: none; transform: translateY(8px); }
+.topbar[data-root] .topbar-right { flex: none; }
+.topbar[data-root][data-past] .topbar-title { transform: none; }
 .sync-status { display: flex; align-items: center; color: var(--known-ink); font-size: var(--fs-caption); }
 .sync-status .text-button { gap: 5px; min-height: 36px; color: var(--muted); font-size: var(--fs-caption); }
 /* Saving is normal and needs no words. Only when it takes noticeably long does the app say so. */
 .sync-status:is([data-state="saving"], [data-state="idle"]) { animation: fade-in var(--t-base) ease 1.2s both; }
 .sync-status[data-state="waiting"], .sync-status[data-state="blocked"] { color: var(--again-ink); }
 .sync-status[data-state="waiting"] .text-button, .sync-status[data-state="blocked"] .text-button { color: inherit; }
-/* Next to other pills only the symbol; alone on the first pages a small pill with words in the empty strip on top. */
+/* Next to other pills only the symbol; alone on the first pages a few quiet words in the empty strip on top. */
 .shell[data-bar] .sync-status .text-button { justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); }
 .shell[data-bar] .sync-status .text-button > span:not(.sr-only) { display: none; }
 .shell:not([data-bar], [data-view="study"], [data-view="duel"], [data-view="match"]) .sync-status { position: absolute; top: calc(4px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
-.shell:not([data-bar], [data-view="study"], [data-view="duel"], [data-view="match"]) .sync-status .text-button { min-height: 26px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--raised); }
+.shell:not([data-bar], [data-view="study"], [data-view="duel"], [data-view="match"]) .sync-status .text-button { min-height: 26px; padding: 0 10px; }
 .main {
   width: min(100%, 1040px); margin: 0 auto;
   padding: calc(var(--bar) + env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-right), 4vw) calc(88px + env(safe-area-inset-bottom)) max(var(--space-4), env(safe-area-inset-left), 4vw);
@@ -194,12 +198,18 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
 .dock-marker { position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / 4); border-radius: var(--radius-pill); background: #ffffff14; transition: transform var(--t-base) var(--ease-settle); }
 .dock-marker[data-sliding] { background: #ffffff24; transition-duration: var(--t-press); }
 .bottom-dock nav button {
-  position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; min-height: 48px; padding: 4px 0;
-  border: 0; border-radius: var(--radius-pill); color: var(--faint); background: transparent; font-size: .6875rem; font-weight: 550; line-height: 1.1;
+  position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; height: 46px; padding: 0;
+  border: 0; border-radius: var(--radius-pill); color: var(--faint); background: transparent;
 }
-.bottom-dock nav button .icon-svg { width: 22px; height: 22px; }
+.bottom-dock nav button .icon-svg { width: 25px; height: 25px; }
 .bottom-dock nav button[data-active] { color: var(--ink); }
-.dock-label { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dock-timer { position: absolute; top: 50%; left: 50%; width: 42px; height: 42px; margin: -21px; transform: rotate(-90deg); }
+.dock-timer circle { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; transition: stroke-dashoffset 500ms linear; }
+/* While a set is written only the minus stays, at the place of the plus. */
+.bottom-dock nav { transition: opacity var(--t-quick) ease, transform var(--t-base) var(--ease-settle), background-color var(--t-quick) ease; }
+.bottom-dock[data-creating] nav { opacity: 0; transform: translateX(-24px) scale(.96); pointer-events: none; }
+.plus-upright { transform-origin: 12px 12px; transition: transform var(--t-base) var(--ease-settle); }
+.bottom-dock[data-creating] .plus-upright { transform: rotate(90deg) scaleY(0); }
 .dock-menu { position: absolute; bottom: calc(100% + 10px); left: 0; display: grid; grid-template-columns: minmax(0, 1fr); width: min(280px, 100%); padding: 6px; pointer-events: auto; border: 1px solid var(--glass-edge); border-radius: var(--radius-surface); background: var(--paper); box-shadow: var(--shadow-float); transform-origin: 90px 100%; animation: dock-menu var(--t-quick) var(--ease-settle) both; }
 .dock-menu[data-kind="create"] { left: auto; right: 0; transform-origin: calc(100% - 26px) 100%; }
 .dock-menu button { display: flex; align-items: center; gap: var(--space-3); min-height: 46px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: none; text-align: left; font-weight: 500; }
@@ -207,7 +217,7 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
 .dock-menu button .icon-svg { color: var(--muted); }
 .dock-menu button:active { background: var(--raised); }
 @keyframes dock-menu { from { opacity: 0; transform: scale(.94) translateY(6px); } }
-.bottom-dock .nav-create { pointer-events: auto; flex: none; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--glass-edge); border-radius: 50%; color: var(--ink); background: var(--raised); box-shadow: var(--shadow-float); }
+.bottom-dock .nav-create { pointer-events: auto; flex: none; display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--glass-edge); border-radius: 50%; color: var(--ink); background: var(--glass); box-shadow: var(--shadow-float); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 .nav-create .icon-svg { width: 26px; height: 26px; }
 
 /* Controls. Every pressable thing reacts on press, not on release. */
@@ -237,7 +247,7 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
 
 /* Held set: its quick menu at the tile */
 .hold-menu { position: fixed; margin: 0; width: min(260px, calc(100% - 32px)); padding: 0; border: 1px solid var(--glass-edge); border-radius: var(--radius-surface); color: var(--ink); background: var(--paper); box-shadow: var(--shadow-float); }
-.hold-menu::backdrop { background: #00000073; animation: fade-in var(--t-quick) ease both; }
+.hold-menu::backdrop { background: #00000080; animation: fade-in var(--t-quick) ease both; }
 .hold-menu > div { padding: 6px; }
 .hold-menu p { margin: 0; padding: 8px var(--space-3) 6px; overflow: hidden; color: var(--muted); font-size: var(--fs-footnote); text-overflow: ellipsis; white-space: nowrap; }
 .hold-menu button { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 46px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: none; text-align: left; font-weight: 500; }
@@ -255,9 +265,10 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
   display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
   border: 0; border-radius: 50%; color: var(--ink); background: var(--pill);
 }
-.icon-pill { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; color: var(--ink); background: var(--pill); }
+.row-icon { display: grid; place-items: center; flex: none; width: 28px; height: 32px; color: var(--ink); }
+.row-icon .icon-svg { width: 24px; height: 24px; }
 .icon-button.small { width: 36px; height: 36px; background: transparent; color: var(--muted); }
-.icon-button.danger { color: var(--danger); }
+.icon-button.danger, .text-button.danger { color: var(--danger); }
 .icon-button[aria-current="page"] { color: var(--accent); }
 /* Text buttons: symbol and name side by side, no frame. */
 .text-button {
@@ -316,6 +327,8 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
   color: var(--ink); background: var(--raised); box-shadow: var(--shadow-raised);
   /* Opening grows from the pressed point in JavaScript (openDialog); only the closing uses CSS. */
 }
+.edge-dim { position: fixed; inset: 0 0 auto; width: 100%; height: 11px; max-width: none; margin: 0; padding: 0; border: 0; background-color: color-mix(in srgb, var(--page), #000 50%); pointer-events: none; animation: fade-in var(--t-base) ease both; }
+[data-closing] > .edge-dim { display: none; }
 .sheet-dialog::backdrop { background: #00000080; animation: fade-in var(--t-base) ease both; }
 .sheet-dialog[data-closing] { animation: sheet-out var(--t-quick) var(--ease-exit) both; }
 .sheet-dialog[data-closing]::backdrop { animation: fade-out var(--t-quick) ease both; }
@@ -396,7 +409,6 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
 .tile-title { font-size: var(--fs-headline); font-weight: 600; line-height: 1.3; letter-spacing: -.015em; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .tile-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--fs-footnote); }
 .due-badge { color: var(--again-ink); font-weight: 600; }
-.tile-progress { display: flex; align-items: center; gap: var(--space-2); margin-top: auto; color: var(--muted); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
 
 /* Forms */
 label { display: grid; gap: 6px; font-size: var(--fs-footnote); font-weight: 600; }
@@ -432,11 +444,11 @@ input[type="checkbox"].switch:checked::after { transform: translateX(20px); }
 .study-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .mode {
   display: grid; grid-template: "icon count" auto "name name" auto / auto minmax(0, 1fr); align-items: center; gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-surface);
+  padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-surface);
   color: var(--ink); background: var(--paper); box-shadow: var(--shadow-surface); text-align: left;
 }
 .mode:disabled { opacity: .5; }
-.mode .icon-pill { grid-area: icon; }
+.mode .row-icon { grid-area: icon; justify-items: start; }
 .mode strong { grid-area: name; font-size: var(--fs-headline); font-weight: 600; }
 .mode small { grid-area: count; justify-self: end; color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; text-align: right; }
 @media (max-width: 720px) {
@@ -450,7 +462,7 @@ input[type="checkbox"].switch:checked::after { transform: translateX(20px); }
 }
 /* The lead is the one obvious next step. An open round above outranks it; then the lead keeps its place but not the colour. */
 .mode.lead:not([data-quiet]) { border-color: transparent; color: var(--on-primary); background: var(--brand); }
-.mode.lead:not([data-quiet]) .icon-pill { color: var(--on-primary); background: #0000001a; }
+.mode.lead:not([data-quiet]) .row-icon { color: var(--on-primary); }
 .mode.lead:not([data-quiet]) small { color: inherit; opacity: .86; }
 @media (hover: hover) and (pointer: fine) { button.mode.lead:not([data-quiet]):hover:not(:disabled) { background: var(--primary-hover); border-color: transparent; } }
 .card-rows { padding: var(--space-1) var(--space-4); }
@@ -481,11 +493,8 @@ details[open] > summary { margin-bottom: var(--space-3); }
   backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
 }
 .editor-actions { flex-wrap: nowrap; }
-.editor-actions .icon-button { margin-left: auto; }
-@media (max-width: 540px) {
-  
-  .editor-actions .button { padding-inline: 12px; }
-}
+.editor { display: flex; flex-direction: column; min-height: calc(100dvh - var(--bar) - 48px); }
+.editor-delete { align-self: center; margin-bottom: var(--space-4); }
 .preview-list > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-2) 0; }
 .preview-list > div + div { border-top: 1px solid var(--line); }
 .preview-list span { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; white-space: pre-wrap; }

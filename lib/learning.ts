@@ -27,6 +27,8 @@ export const MAX_LEARN_ROUNDS = 4;
 export const NEW_CARDS_PER_DAY = 10;
 /** A learn session covers a small unit, so it ends with a clear result instead of running through a whole set. */
 export const LEARN_UNIT = 8;
+/** Far more than anyone needs; it only keeps a broken file from being imported. */
+export const MAX_DECKS = 2000;
 const modeShape = z.enum(["learn", "cram", "review"]);
 const filterShape = z.enum(["all", "starred", "mistakes"]);
 const tallyShape = z.object({ seen: z.boolean(), streak: z.number().int().min(0).max(2), missed: z.boolean() });
@@ -72,7 +74,7 @@ export const MAX_PASSES = 40;
 export const passKey = (deckId: string, direction: Direction) => deckId + ":" + direction;
 
 export const workspaceShape = z.object({
-  decks: z.array(deckShape).max(80), session: sessionShape.nullable(),
+  decks: z.array(deckShape).max(MAX_DECKS), session: sessionShape.nullable(),
   pausedSessions: z.array(sessionShape).optional(),
   reviews: z.record(reviewShape), progress: z.record(tallyShape), mistakes: z.record(z.array(key).max(400)),
   lastSort: lastSortShape.nullable().optional(),
@@ -81,7 +83,9 @@ export const workspaceShape = z.object({
   stats: z.object({ days: z.record(dayShape), lastAt: z.number().optional() }).optional(),
   goal: z.number().int().min(5).max(200).optional(),
   /** Best values so far, so a badge stays when cards become shaky again or a set is deleted. */
-  records: z.object({ cards: z.number().int().nonnegative(), streak: z.number().int().nonnegative() }).optional(),
+  records: z.object({ cards: z.number().int().nonnegative(), streak: z.number().int().nonnegative(),
+    /** The day on which each badge was earned, by badgeKey. Missing for badges from before this was kept. */
+    dates: z.record(dateKey).optional() }).optional(),
 });
 export type Card = z.infer<typeof cardShape>;
 export type CardInput = z.input<typeof cardInput>;
@@ -166,6 +170,18 @@ export const shuffle: Shuffle = input => {
   }
   return items;
 };
+
+/**
+ * Mixes what is still to come and leaves everything before `position` where it is. The item in front always changes, so
+ * mixing is visible. With fewer than two items left there is nothing to mix: the same array comes back.
+ */
+export function mixRest(items: string[], position: number, order: Shuffle = shuffle): string[] {
+  const rest = items.slice(position);
+  if (rest.length < 2) return items;
+  const mixed = order(rest);
+  if (mixed[0] === rest[0]) mixed.push(mixed.shift()!);
+  return [...items.slice(0, position), ...mixed];
+}
 
 function hash(text: string) {
   let value = 2166136261;
@@ -425,16 +441,17 @@ function checkBackup(state: Workspace) {
 const EDITS_DECKS: ReadonlySet<string> = new Set(["save", "setDeckMeta", "addExample", "addCard", "star"]);
 /**
  * A copy that apply may change without touching the previous state. Copying every card text on every swipe made
- * large accounts stutter: entries of `reviews` and `progress` are only ever replaced, so a flat copy is enough.
+ * large accounts stutter: entries of `reviews` and `progress` are only ever replaced, so a flat copy is enough. Of the
+ * sets, only the edited one is copied.
  */
-function draftOf(previous: Workspace, edits: boolean): Workspace {
+function draftOf(previous: Workspace, edited: string | undefined): Workspace {
   const { decks, reviews, progress, ...rest } = previous;
-  return { ...structuredClone(rest), decks: edits ? structuredClone(decks) : decks, reviews: { ...reviews }, progress: { ...progress } };
+  return { ...structuredClone(rest), decks: edited ? decks.map(deck => deck.id === edited ? structuredClone(deck) : deck) : decks, reviews: { ...reviews }, progress: { ...progress } };
 }
 
 export function apply(previous: Workspace, raw: Action, now: number, order: Shuffle = shuffle): Workspace {
   const action = actionShape.parse(raw);
-  const state = draftOf(previous, EDITS_DECKS.has(action.type));
+  const state = draftOf(previous, EDITS_DECKS.has(action.type) && "deckId" in action ? action.deckId : undefined);
   if (action.type === "restore") {
     checkBackup(action.data);
     delete action.data.earlierSorts;
@@ -446,7 +463,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     if (old && action.base && action.base !== deckDigest(old)) {
       throw new ConflictError("Dieses Set wurde inzwischen auf einem anderen Gerät geändert. Kopiere deine Änderungen und öffne den Editor neu.");
     }
-    if (!old && state.decks.length >= 80) throw new Error("Du hast bereits 80 Sets.");
+    if (!old && state.decks.length >= MAX_DECKS) throw new Error("Du hast bereits " + MAX_DECKS + " Sets.");
     // The editor does not show stars, so the stored marking wins over a possibly stale copy.
     const cards = action.cards.map(card => {
       const existing = card.id ? old?.cards.find(c => c.id === card.id) : undefined;
@@ -474,7 +491,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       if (state.session && uses(state.session) && changed.length) state.session = null;
       if (changed.length && state.pausedSessions) state.pausedSessions = state.pausedSessions.filter(s => !uses(s));
     } else {
-      state.decks.unshift({ id: crypto.randomUUID(), title: action.title, cards });
+      state.decks = [{ id: crypto.randomUUID(), title: action.title, cards }, ...state.decks];
     }
     return state;
   }
@@ -693,10 +710,13 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   return state;
 }
 
-/** Switching activities preserves the exact unfinished round, including question order and cursor. */
+/**
+ * Switching activities preserves the exact unfinished round, including question order and cursor. One per set, the last:
+ * «Weitermachen» offers no other, and the ones left behind used to take up half of an account.
+ */
 function activateSession(state: Workspace, next: Session) {
-  const paused = (state.pausedSessions ?? []).filter(s => s.id !== next.id && s.id !== state.session?.id && !s.done);
-  if (state.session && !state.session.done && state.session.id !== next.id) paused.unshift(state.session);
-  state.pausedSessions = paused;
+  const open = [...(state.session ? [state.session] : []), ...(state.pausedSessions ?? [])].filter(s => s.id !== next.id && !s.done);
+  const sets = new Set<string>();
+  state.pausedSessions = open.filter(s => !sets.has(s.deckId) && sets.add(s.deckId));
   state.session = next;
 }

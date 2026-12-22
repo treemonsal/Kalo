@@ -4,7 +4,7 @@ import { use, useCallback, useLayoutEffect, useRef, useState, type MouseEvent } 
 import { flushSync } from "react-dom";
 import ExamplesButton, { HelpContext } from "./examples-button";
 import type { CardContent } from "./flashcard";
-import { motionDuration, prefersReducedMotion, textSize } from "./motion";
+import { fitText, motionDuration, prefersReducedMotion } from "./motion";
 import SpeechButton from "./speech-button";
 
 type Props = { card: CardContent; flipped: boolean; hint?: boolean; onFlip: (event: MouseEvent<HTMLButtonElement>) => void; onBeforeExamples: () => boolean };
@@ -71,7 +71,7 @@ export default function CardFace({ card, flipped, hint, onFlip, onBeforeExamples
       <SpeechButton text={side ? card.answer : card.question} deckId={deckId} side={side ? card.answerSide ?? "back" : card.questionSide ?? "front"} />
       <ExamplesButton card={{ cardId: card.key, question: card.question, answer: card.answer, examples: card.examples }} revealed={side} onBeforeOpen={beforeExamples} /></div>
     <button type="button" className="card-flip" aria-label={(side ? "Antwort: " + card.answer : "Frage: " + card.question) + ". Zum Umdrehen tippen."} onClick={onFlip}>
-      <span className="card-copy" data-size={textSize(side ? card.answer : card.question)}>{side ? card.answer : card.question}</span>
+      <span className="card-copy" {...fitText(side ? card.answer : card.question)}>{side ? card.answer : card.question}</span>
       <span className="card-hint">{!side && hint ? "Tippen zum Umdrehen" : ""}</span>
     </button>
   </div>;

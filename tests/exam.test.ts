@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { apply, empty, type Card, type Deck } from "../lib/learning.ts";
-import { buildExam, examCorrect, examGrade, fitsExam, gradeText, type ExamDraft } from "../lib/exam.ts";
+import { buildExam, examCorrect, examGrade, fitsExam, gradeText, isExamResult, type ExamDraft } from "../lib/exam.ts";
 
 const deckOf = (cards: { front: string; back: string }[]): Deck => apply(empty(), { type: "save", title: "T", cards }, 1000).decks[0];
 const words = deckOf(Array.from({ length: 12 }, (_, i) => ({ front: "Frage " + i, back: "Antwort " + i })));
@@ -52,4 +52,13 @@ test("Eine begonnene Prüfung lässt sich fortsetzen, solange ihre Karten gleich
   for (const value of broken) assert.ok(!fitsExam(value, words, "front"));
   const edited = { ...words, cards: words.cards.map(card => card.id === questions[3].cardId ? { ...card, back: "neu" } : card) };
   assert.ok(!fitsExam(draft, edited, "front"), "bearbeitete Karte");
+});
+
+test("Eine abgegebene Prüfung lässt sich nur ansehen, wenn zu jeder Aufgabe eine Bewertung gespeichert ist", () => {
+  const question = { cardId: "a", kind: "write" as const, prompt: "die Frist", answer: "deadline", options: [], statement: "", holds: true };
+  const result = { questions: [question, { ...question, kind: "truth" as const }], answers: { 0: "deadline" }, marks: [true, false] };
+  assert.ok(isExamResult(result));
+  assert.ok(isExamResult(JSON.parse(JSON.stringify(result))), "auch nach dem Speichern auf dem Gerät");
+  for (const broken of [null, "x", {}, { ...result, questions: [] }, { ...result, marks: [true] }, { ...result, answers: null }, { ...result, questions: [question, { ...question, kind: "neu" }] }])
+    assert.equal(isExamResult(broken), false, JSON.stringify(broken));
 });

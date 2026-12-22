@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apply, choices, dayOf, dueCards, shuffle, type CardInput } from "./learning.ts";
+import { apply, choices, dayOf, dueCards, MAX_DECKS, shuffle, type CardInput } from "./learning.ts";
 import { dayStats, goalOf, sharedStreak, streak } from "./progress.ts";
 import { pictureUrl } from "./picture.ts";
 import type { Account, AccountStore, SocialAccount } from "./service.ts";
@@ -173,7 +173,7 @@ export async function runSocial(store: AccountStore, me: Me, action: SocialActio
       const share = record.data;
       let deckId = "";
       const account = await updateAccount(store, me.id, current => {
-        if (current.workspace.decks.length >= 80) throw new Refusal("Du hast bereits 80 Sets.");
+        if (current.workspace.decks.length >= MAX_DECKS) throw new Refusal("Du hast bereits " + MAX_DECKS + " Sets.");
         current.workspace = apply(current.workspace, { type: "save", title: share.title, cards: share.cards }, now);
         deckId = current.workspace.decks[0].id;
       });
@@ -265,7 +265,7 @@ const hour = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour:
 export function notice(account: Account, now: number) {
   const due = dueTotal(account, now);
   const current = streak(account.workspace, now);
-  if (current.atRisk && Number(hour.format(now)) >= 16) return { title: "Deine Serie von " + current.days + (current.days === 1 ? " Tag" : " Tagen") + " endet heute", body: "Ein paar Karten reichen, um sie zu halten." };
+  if (current.atRisk && Number(hour.format(now)) >= 16) return { title: "Dein Streak von " + current.days + (current.days === 1 ? " Tag" : " Tagen") + " endet heute", body: "Ein paar Karten reichen, um ihn zu halten." };
   if (due) return { title: due + (due === 1 ? " Karte ist fällig" : " Karten sind fällig"), body: "Das sind etwa " + Math.max(1, Math.round(due * 0.3)) + " Minuten." };
   return { title: "Kalo", body: "Zeit für eine kurze Lerneinheit." };
 }

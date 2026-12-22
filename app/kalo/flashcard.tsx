@@ -4,7 +4,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type MouseEven
 import { dragOffset, sideways, swipeIntent, swipeStep, throwSlope } from "../../lib/swipe";
 import { Icon } from "./icons";
 import CardFace from "./card-face";
-import { haptic, motionDuration, prefersReducedMotion, rolling, springs, stepSpring, TAP_MS, textSize, toss, type Spring } from "./motion";
+import { fitText, haptic, motionDuration, prefersReducedMotion, rolling, springs, stepSpring, TAP_MS, toss, type Spring } from "./motion";
 
 type Sample = { x: number; y: number; time: number };
 type Drag = { id: number; down: number; tap: boolean; x: number; y: number; offset: number; offsetY: number; width: number; intent: "pending" | "horizontal" | "vertical"; samples: Sample[] };
@@ -321,7 +321,7 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
   return <div className="card-stage" ref={stage} data-mode="idle">
     {next && <div className="card-under" aria-hidden="true">
       <span className="card-face"><span className="card-face-header"><span className="eyebrow">Frage</span></span>
-        <span className="card-flip"><span className="card-copy" data-size={textSize(next.question)}>{next.question}</span><span className="card-hint">&nbsp;</span></span></span>
+        <span className="card-flip"><span className="card-copy" {...fitText(next.question)}>{next.question}</span><span className="card-hint">&nbsp;</span></span></span>
     </div>}
     <div
       ref={surface}

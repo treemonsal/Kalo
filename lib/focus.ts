@@ -27,6 +27,11 @@ export const startFocus = (state: FocusState, now: number): FocusState => state.
 export const pauseFocus = (state: FocusState, now: number): FocusState => state.end === null ? state : { ...state, left: remaining(state, now), end: null };
 /** Back to a full focus phase; the minutes already finished today stay. */
 export const resetFocus = (state: FocusState, minutes = state.minutes): FocusState => ({ ...freshFocus(minutes), day: state.day, done: state.done });
+/** Whoever hits «Starten» by mistake gets out again right away; after that stopping takes a breath and a hurdle. */
+export const GRACE_MS = 10_000;
+export const phaseLength = (state: FocusState) => (state.phase === "break" ? breakMinutes(state.minutes) : state.minutes) * MINUTE;
+export const elapsed = (state: FocusState, now: number) => Math.max(0, phaseLength(state) - remaining(state, now));
+export const stopsFreely = (state: FocusState, now: number) => state.phase === "break" || elapsed(state, now) < GRACE_MS;
 export const doneToday = (state: FocusState, now: number) => state.day === dayOf(now) ? state.done : 0;
 
 /** Moves on once a phase is over: focus leads into the break, the break back to a ready timer. Unchanged state is returned as is. */

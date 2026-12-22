@@ -14,6 +14,8 @@ const patterns: Record<string, Tone[]> = {
   combo: [{ frequency: 784, at: 0, length: 0.07 }, { frequency: 988, at: 0.06, length: 0.07 }, { frequency: 1319, at: 0.12, length: 0.16 }],
   mastered: [{ frequency: 523, at: 0, length: 0.12 }, { frequency: 784, at: 0.1, length: 0.22 }],
   goal: [{ frequency: 523, at: 0, length: 0.12 }, { frequency: 659, at: 0.12, length: 0.12 }, { frequency: 784, at: 0.24, length: 0.12 }, { frequency: 1047, at: 0.36, length: 0.32 }],
+  tick: [{ frequency: 440, at: 0, length: 0.07, gain: 0.05 }],
+  go: [{ frequency: 880, at: 0, length: 0.18, gain: 0.05 }],
   swipe: [{ frequency: 520, at: 0, length: 0.05, gain: 0.03 }],
 };
 export type Sound = keyof typeof patterns;

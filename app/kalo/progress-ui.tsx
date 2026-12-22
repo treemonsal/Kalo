@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { dayOf, type Workspace } from "../../lib/learning";
 import { dayStats, goalOf, levels, streak, week, type Step } from "../../lib/progress";
 import { Icon } from "./icons";
+import { plural } from "./types";
 import { finePointer } from "./motion";
 
 
@@ -43,7 +43,7 @@ export function DailyHero({ workspace, now, onGoal }: { workspace: Workspace; no
     <button className="hero-goal" onClick={onGoal} aria-label={"Tagesziel ändern, " + today.points + " von " + goal + " Punkten"} title="Tagesziel" data-done={today.points >= goal}>
       <Icon kind="target" /><strong>{today.points}<span className="metric-goal">/{goal} Punkte</span></strong>
     </button>
-    <div className="hero-streak" data-active={current.days > 0} aria-label={current.days + " Tage Serie"} title="Serie">
+    <div className="hero-streak" data-active={current.days > 0} aria-label={current.days + " Tage Streak"} title="Streak">
       <span className="flame"><Icon kind="flame" filled={current.days > 0} /></span><strong>{current.days}<span className="metric-goal"> {current.days === 1 ? "Tag" : "Tage"}</span></strong>
     </div>
     <div className="hero-week" role="img" aria-label={"Tagesziel erreicht an " + days.filter(day => day.reached).length + " von 7 Tagen dieser Woche"}>
@@ -59,14 +59,6 @@ export function stepAction(step: Step) {
   if (step.kind === "cram") return step.count + " wacklige pauken";
   if (step.kind === "resume") return "Runde fortsetzen";
   return step.label;
-}
-
-/**
- * The row at the bottom of every study screen: one wide main action, a quiet second one below.
- * Both slots always keep their height, so the main button never moves between questions and results.
- */
-export function Dock({ main, more }: { main?: ReactNode; more?: ReactNode }) {
-  return <div className="stage-dock"><div className="dock-main">{main}</div><div className="dock-more">{more}</div></div>;
 }
 
 /** After a round: one more small step as the main action, stopping for today right below it. */
@@ -102,13 +94,11 @@ export function SubjectLevels({ workspace }: { workspace: Workspace }) {
   if (!list.length) return null;
   return <section aria-labelledby="subjects">
     <div className="section-head"><h2 id="subjects">Fächer</h2></div>
-    <div className="levels">{list.map(item => <div className="level-card" key={item.subject}>
-      <span className="level-badge" aria-hidden="true">{item.level}</span>
-      <div><strong>{item.subject}</strong>
-        <span className="tile-progress"><span className="meter"><i style={{ width: item.progress * 100 + "%" }} /></span>
-          <span aria-label={item.toNext === null ? "Höchste Stufe" : item.toNext + " bis Stufe " + (item.level + 1)}>{item.toNext === null ? <Icon kind="check" size="s" /> : item.toNext}</span></span></div>
-      <span className="sr-only">Stufe {item.level}, {item.secure} Karten sitzen</span>
-    </div>)}</div>
+    <div className="levels">{list.map(item => <div className="level-card" key={item.subject}><div>
+      <strong>{item.subject}<span>Stufe {item.level}</span></strong>
+      <span className="meter"><i style={{ width: item.progress * 100 + "%" }} /></span>
+      <small>{item.toNext === null ? "Höchste Stufe erreicht" : "Noch " + plural(item.toNext, "Karte", "Karten") + " bis Stufe " + (item.level + 1)}</small>
+    </div></div>)}</div>
   </section>;
 }
 
