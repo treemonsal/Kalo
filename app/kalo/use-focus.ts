@@ -8,10 +8,14 @@ const KEY = "kalo-focus";
 const read = (value: string | null) => parseStored(value, isFocus) ?? freshFocus();
 export const writeFocus = (state: FocusState) => writeStored(KEY, JSON.stringify(state));
 
+/** The moment of the last tap on the timer; a clock that has rested since then must not show an older time. */
+let toggledAt = 0;
+
 /** Starts, pauses or resumes the timer. */
 export function toggleFocus() {
   const state = read(readStored(KEY));
   const at = Date.now();
+  toggledAt = at;
   writeFocus(state.end === null ? startFocus(state, at) : pauseFocus(state, at));
 }
 
@@ -27,7 +31,7 @@ export function useFocus() {
     document.addEventListener("visibilitychange", tick);
     return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, [running]);
-  return { state, now, running };
+  return { state, now: Math.max(now, toggledAt), running };
 }
 
 /** Moves the stored timer on. Reads storage again, so two components or tabs never count a phase twice. */

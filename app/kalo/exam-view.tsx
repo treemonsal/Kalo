@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Card, Deck, Direction } from "../../lib/learning";
-import { EXAM_MIN_CARDS, EXAM_SIZES, buildExam, examCorrect, examGrade, gradeText, type ExamQuestion } from "../../lib/exam";
+import { EXAM_MIN_CARDS, EXAM_SIZES, buildExam, examCorrect, examGrade, fitsExam, gradeText, type ExamDraft, type ExamQuestion } from "../../lib/exam";
 import { saveGrade } from "./exam-grade";
 import { Icon } from "./icons";
 import { Mascot } from "./mascot";
@@ -10,13 +10,13 @@ import { finePointer, motionDuration, textSize } from "./motion";
 import ProgressLine from "./progress-beam";
 import { Dock } from "./progress-ui";
 import { play } from "./sound";
+import { parseStored, readStored, writeStored } from "./storage";
 
 type Props = {
   deck: Deck; cards: Card[]; direction: Direction;
   /** Records one answer as learning progress. False when it could not be saved. */
   onSort: (cardId: string, correct: boolean) => Promise<boolean>;
-  /** Asks before a started exam is thrown away. */
-  onLeave: (started: boolean) => void; onPractise: () => void;
+  onLeave: () => void; onPractise: () => void;
 };
 type Phase = "ready" | "run" | "done";
 
@@ -25,12 +25,17 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
   const sizes = [...EXAM_SIZES.filter(size => size < cards.length), cards.length].slice(0, 3);
   const [size, setSize] = useState(sizes[0]);
   const [phase, setPhase] = useState<Phase>("ready");
+  const draftKey = "kalo-exam:" + deck.id;
+  const [draft, setDraft] = useState(() => parseStored(readStored(draftKey), (value): value is ExamDraft => fitsExam(value, deck, direction)));
   const [questions, setQuestions] = useState<ExamQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [index, setIndex] = useState(0);
   const moving = useRef(0);
   const submitted = useRef(false);
   useEffect(() => () => window.clearTimeout(moving.current), []);
+  useEffect(() => {
+    if (phase === "run" && Object.values(answers).some(text => text.trim())) writeStored(draftKey, JSON.stringify({ direction, questions, answers, index } satisfies ExamDraft));
+  }, [phase, draftKey, direction, questions, answers, index]);
 
   const question = questions[index];
   const answer = answers[index] ?? "";
@@ -41,7 +46,21 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
   const grade = examGrade(right, questions.length);
   const enough = cards.length >= EXAM_MIN_CARDS;
 
+  function drop() {
+    writeStored(draftKey, null);
+    setDraft(null);
+  }
+
+  function resume(from: ExamDraft) {
+    submitted.current = false;
+    setQuestions(from.questions);
+    setAnswers(from.answers);
+    setIndex(from.index);
+    setPhase("run");
+  }
+
   function begin() {
+    drop();
     submitted.current = false;
     setQuestions(buildExam(deck, cards, direction, size, crypto.randomUUID()));
     setAnswers({});
@@ -65,6 +84,7 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
     if (submitted.current) return;
     submitted.current = true;
     window.clearTimeout(moving.current);
+    drop();
     setPhase("done");
     saveGrade(deck.id, grade);
     play(grade >= 4 ? "mastered" : "wrong");
@@ -75,10 +95,21 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
   }
 
   const header = <div className="study-top">
-    <button className="icon-button" aria-label="Zurück zum Set" title="Zurück zum Set" onClick={() => onLeave(phase === "run" && open < questions.length)}><Icon kind="back" /></button>
+    <button className="icon-button" aria-label="Zurück zum Set" title="Zurück zum Set" onClick={onLeave}><Icon kind="back" /></button>
     <div className="toolbar-title"><h1>Probeprüfung</h1><span className="counter">{deck.title}</span></div>
     {phase === "run" && <button className="icon-button" aria-label="Vorherige Frage" title="Vorherige Frage" disabled={index === 0} onClick={() => go(index - 1)}><Icon kind="chevronLeft" /></button>}
   </div>;
+
+  if (phase === "ready" && draft) return <>{header}
+    <section className="panel stage exam-intro">
+      <div className="milestone-body">
+        <Mascot scene="wave" size={96} />
+        <h2>Deine Prüfung wartet</h2>
+        <p>{Object.values(draft.answers).filter(text => text.trim()).length} von {draft.questions.length} beantwortet</p>
+      </div>
+      <Dock main={<button className="button primary start" autoFocus={finePointer()} onClick={() => resume(draft)}>Weitermachen</button>}
+        more={<button className="text-button" onClick={drop}>Neu beginnen</button>} />
+    </section></>;
 
   if (phase === "ready") return <>{header}
     <section className="panel stage exam-intro">
@@ -90,7 +121,7 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
           {sizes.map(value => <label key={value}><input type="radio" name="exam-size" checked={size === value} onChange={() => setSize(value)} /><span>{value}</span></label>)}
         </fieldset>}
       </div>
-      <Dock main={<button className={"button primary" + (enough ? " start" : "")} autoFocus={finePointer()} onClick={enough ? begin : () => onLeave(false)}>{enough ? "Prüfung starten" : "Zum Set"}</button>} />
+      <Dock main={<button className={"button primary" + (enough ? " start" : "")} autoFocus={finePointer()} onClick={enough ? begin : () => onLeave()}>{enough ? "Prüfung starten" : "Zum Set"}</button>} />
     </section></>;
 
   if (phase === "done") {
@@ -105,7 +136,7 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
               <strong>{item.prompt}</strong><span>{item.answer}</span>
               <small>{!given ? "Keine Antwort" : item.kind === "truth" ? "«" + item.statement + "» " + (item.holds ? "stimmt" : "stimmt nicht") : "Deine Antwort: " + given}</small></li>)}</ul></section>}
         </div>
-        <Dock main={wrong.length ? <button className="button primary" onClick={onPractise}>{"Fehler üben"}</button> : <button className="button primary" onClick={() => onLeave(false)}>Zum Set</button>}
+        <Dock main={wrong.length ? <button className="button primary" onClick={onPractise}>{"Fehler üben"}</button> : <button className="button primary" onClick={() => onLeave()}>Zum Set</button>}
           more={<button className="text-button" onClick={() => setPhase("ready")}>Neue Prüfung</button>} />
       </section></>;
   }

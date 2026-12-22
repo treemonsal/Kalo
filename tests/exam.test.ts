@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { apply, empty, type Card, type Deck } from "../lib/learning.ts";
-import { buildExam, examCorrect, examGrade, gradeText } from "../lib/exam.ts";
+import { buildExam, examCorrect, examGrade, fitsExam, gradeText, type ExamDraft } from "../lib/exam.ts";
 
 const deckOf = (cards: { front: string; back: string }[]): Deck => apply(empty(), { type: "save", title: "T", cards }, 1000).decks[0];
 const words = deckOf(Array.from({ length: 12 }, (_, i) => ({ front: "Frage " + i, back: "Antwort " + i })));
@@ -41,4 +41,15 @@ test("Bewertung: leere Antwort ist falsch, Schreiben akzeptiert Varianten", () =
 test("Schweizer Note: 60 Prozent sind eine 4", () => {
   assert.deepEqual([0, 6, 8, 10].map(right => gradeText(examGrade(right, 10))), ["1.0", "4.0", "5.0", "6.0"]);
   assert.equal(examGrade(2, 3), 4.3);
+});
+
+test("Eine begonnene Prüfung lässt sich fortsetzen, solange ihre Karten gleich sind", () => {
+  const questions = buildExam(words, words.cards, "front", 10, "s");
+  const draft: ExamDraft = JSON.parse(JSON.stringify({ direction: "front", questions, answers: { 0: "x" }, index: 1 }));
+  assert.ok(fitsExam(draft, words, "front"));
+  assert.ok(!fitsExam(draft, words, "back"), "andere Richtung");
+  const broken: unknown[] = [Object.assign({}, draft, { index: 10 }), Object.assign({}, draft, { questions: [] }), {}, null];
+  for (const value of broken) assert.ok(!fitsExam(value, words, "front"));
+  const edited = { ...words, cards: words.cards.map(card => card.id === questions[3].cardId ? { ...card, back: "neu" } : card) };
+  assert.ok(!fitsExam(draft, edited, "front"), "bearbeitete Karte");
 });

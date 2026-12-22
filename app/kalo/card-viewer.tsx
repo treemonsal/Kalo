@@ -206,8 +206,8 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
       <ProgressLine progress={completed / Math.max(1, visible.length)} />
       {/* In the text colour like everything else. Only the number that was just swiped lights up for a moment. */}
       <div className="sort-counts">
-        <span className="sort-count" key={"a" + (last && !last.known ? last.id : "")} data-flash={last && !last.known ? "again" : undefined} aria-label={later.length + " noch nicht"}><Icon kind="repeat" size="s" /><b>{later.length}</b></span>
-        <span className="sort-count" key={"k" + (last?.known ? last.id : "")} data-flash={last?.known ? "known" : undefined} aria-label={known + " kann ich"}><Icon kind="check" size="s" /><b>{known}</b></span>
+        <span className="sort-count" key={"a" + (last && !last.known ? last.id : "")} data-flash={last && !last.known ? "again" : undefined} role="img" aria-label={later.length + " noch nicht"}><Icon kind="repeat" size="s" /><b>{later.length}</b></span>
+        <span className="sort-count" key={"k" + (last?.known ? last.id : "")} data-flash={last?.known ? "known" : undefined} role="img" aria-label={known + " kann ich"}><Icon kind="check" size="s" /><b>{known}</b></span>
       </div>
     </div>
     <span className="sr-only" role="status">{announce}</span>

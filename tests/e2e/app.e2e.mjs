@@ -687,6 +687,17 @@ await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben",
   const answers = Object.fromEntries(vocabulary.map(card => [card.front, card.back]));
   for (let i = 0; i < 5; i++) {
     await page.waitForFunction(n => document.querySelector(".study-progress span")?.textContent === n + " von 5", i + 1);
+    if (i === 2) {
+      // The back gesture and even a reload keep the answers.
+      await page.goBack();
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      await openDeck(page, "Prüfung");
+      await page.locator("button.mode", { hasText: "Probeprüfung" }).click();
+      await page.getByText("2 von 5 beantwortet").waitFor();
+      await page.getByRole("button", { name: "Weitermachen" }).click();
+      await page.waitForFunction(() => document.querySelector(".study-progress span")?.textContent === "3 von 5");
+    }
     const right = answers[await page.locator("#prompt").innerText()];
     if (i < 4) {
       const statement = page.locator(".exam-statement");
@@ -767,9 +778,11 @@ await scenario("Gefühl: Druck sofort sichtbar, Set halten, Fenster wegziehen, a
   assert.equal(await page.evaluate(() => document.activeElement.textContent), "Bearbeiten", "Pfeil hoch springt ans Ende");
   await page.keyboard.press("Escape");
   await page.locator(".hold-menu").waitFor({ state: "detached" });
+  await tile.focus();
   await tile.click({ button: "right" });
   await page.keyboard.press("Escape");
   await page.locator(".hold-menu").waitFor({ state: "detached" });
+  assert.ok(await tile.evaluate(element => element === document.activeElement), "Fokus kehrt zum Set zurück");
   await tile.click();
   await page.getByRole("heading", { name: "Halten eins" }).waitFor();
   // The active tab leads from a set back to all sets, and from there to the top.

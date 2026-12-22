@@ -31,6 +31,17 @@ export function buildExam(deck: Deck, cards: Card[], direction: Direction, count
   });
 }
 
+/** A started exam, kept on the device so that leaving, a back gesture or a closed app never costs the answers. */
+export type ExamDraft = { direction: Direction; questions: ExamQuestion[]; answers: Record<number, string>; index: number };
+
+/** A draft fits as long as every question still matches its card; after an edit the exam starts anew. */
+export function fitsExam(value: unknown, deck: Deck, direction: Direction): value is ExamDraft {
+  const draft = value as Partial<ExamDraft> | null;
+  return Boolean(draft && draft.direction === direction && Array.isArray(draft.questions) && draft.questions.length && draft.answers && typeof draft.answers === "object"
+    && Number.isInteger(draft.index) && draft.index! >= 0 && draft.index! < draft.questions.length
+    && draft.questions.every(item => deck.cards.some(card => card.id === item?.cardId && card[direction] === item.prompt && answerOf(card, direction) === item.answer)));
+}
+
 /** An empty answer counts as wrong, like on paper. */
 export function examCorrect(question: ExamQuestion, answer: string | undefined, deck: Deck, direction: Direction) {
   if (!answer?.trim()) return false;

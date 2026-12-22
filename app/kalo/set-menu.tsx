@@ -30,7 +30,9 @@ export function SetMenu({ deck, anchor, actions, onClose }: { deck: Deck; anchor
     const top = below + box.height > window.innerHeight - 16 ? Math.max(16, anchor.top - 8 - box.height) : below;
     element.style.top = top + "px";
     element.style.left = Math.max(16, Math.min(anchor.left, window.innerWidth - box.width - 16)) + "px";
-    return openDialog(element);
+    const release = openDialog(element);
+    // Closing it properly gives the focus back to the tile.
+    return () => { release(); element.close(); };
   }, [anchor]);
   return <dialog ref={dialog} className="hold-menu" aria-label={deck.title} onCancel={event => { event.preventDefault(); onClose(); }}
     onKeyDown={menuKeys}

@@ -108,10 +108,12 @@ export function output(context: BaseAudioContext) {
   return master;
 }
 
+/** A finger only counts as a user action once it lifts, a mouse and a key at once. */
+const WAKING = ["pointerdown", "pointerup", "touchend", "keydown"] as const;
 let context: AudioContext | null = null;
 let stopCurrent: (() => void) | null = null;
 let playing: Soundscape = "off";
-const wake = () => { if (context?.state === "suspended") void context.resume(); };
+const wake = () => { if (context && context.state !== "running" && context.state !== "closed") void context.resume().catch(() => undefined); };
 
 /** Switches the sound. Called from the tap itself, because browsers only allow sound after one. */
 export function setSoundscape(sound: Soundscape) {
@@ -124,7 +126,7 @@ export function setSoundscape(sound: Soundscape) {
     context ??= new AudioContext();
     wake();
     // After a reload with a running timer there was no tap yet; the next one starts the sound.
-    window.addEventListener("pointerdown", wake);
+    for (const type of WAKING) window.addEventListener(type, wake);
     const current = context;
     const master = output(current);
     const start = current.currentTime + 0.08;
@@ -146,7 +148,7 @@ export function setSoundscape(sound: Soundscape) {
       stopSource = () => window.clearInterval(timer);
     }
     stopCurrent = () => {
-      window.removeEventListener("pointerdown", wake);
+      for (const type of WAKING) window.removeEventListener(type, wake);
       const now = current.currentTime;
       master.gain.cancelScheduledValues(now);
       master.gain.setValueAtTime(master.gain.value, now);

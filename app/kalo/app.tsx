@@ -593,11 +593,6 @@ export default function Kalo({ accountId }: { accountId: string }) {
     if (await confirm({ title: "Freund entfernen?", message: "«" + friend.name + "» aus deinen Freunden entfernen?", confirm: "Entfernen", destructive: true })) void mutate({ type: "removeFriend", friendId: friend.id });
   }
 
-  async function leaveExam(started: boolean) {
-    if (started && !await confirm({ title: "Prüfung beenden?", message: "Deine Antworten gehen verloren.", confirm: "Beenden", destructive: true })) return;
-    returnToDeck();
-  }
-
   function returnToDeck() {
     if (view === "study" && session) setDeckId(session.deckId);
     navigate(deck || (view === "study" && session) ? "deck" : "home");
@@ -758,7 +753,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
         {data && view === "exam" && deck && <ExamView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} direction={direction}
           onSort={(cardId, correct) => mutate({ type: "sortCard", deckId: deck.id, cardId, direction, known: correct }, { queue: true }).then(Boolean)}
-          onLeave={started => void leaveExam(started)} onPractise={() => void start("cram", { target: deck, side: direction, filter: "mistakes" })} />}
+          onLeave={returnToDeck} onPractise={() => void start("cram", { target: deck, side: direction, filter: "mistakes" })} />}
 
         {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} onBack={returnToDeck} />}
 

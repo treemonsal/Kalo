@@ -201,8 +201,8 @@
 
 /* iPhone keyboard: while typing, the dock steps aside so it never covers the field or its buttons. */
 @media (hover: none) {
-  .shell:has(:is(input:not([type=checkbox], [type=radio], [type=file]), textarea, select):focus) .bottom-dock { opacity: 0; transform: translate(-50%, 140%); pointer-events: none; }
-  .shell:has(:is(input:not([type=checkbox], [type=radio], [type=file]), textarea, select):focus) .editor-actions { bottom: max(var(--space-2), env(safe-area-inset-bottom)); }
+  .shell:has(:is(input:not([type=checkbox], [type=radio], [type=file]), textarea):focus) .bottom-dock { opacity: 0; transform: translate(-50%, 140%); pointer-events: none; }
+  .shell:has(:is(input:not([type=checkbox], [type=radio], [type=file]), textarea):focus) .editor-actions { bottom: max(var(--space-2), env(safe-area-inset-bottom)); }
 }
 
 /* Accessibility preferences */

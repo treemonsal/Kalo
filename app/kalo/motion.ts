@@ -200,7 +200,11 @@ function pullToClose(element: HTMLDialogElement) {
     const away = event.type === "pointerup" && (dy > 110 || dy > 24 && speed > 700);
     const calm = prefersReducedMotion();
     if (!away) { if (!calm) element.animate([from, { transform: "none", opacity: 1 }], { duration: motionDuration(260), easing: "cubic-bezier(.2,.8,.2,1)" }); return; }
-    const leave = () => { element.style.visibility = "hidden"; element.dispatchEvent(new Event("cancel", { cancelable: true })); };
+    const leave = () => {
+      element.style.visibility = "hidden"; element.dispatchEvent(new Event("cancel", { cancelable: true }));
+      // A window that refuses to close, for example while it saves, comes back instead of blocking the page unseen.
+      window.setTimeout(() => { element.style.visibility = ""; }, 400);
+    };
     if (calm) { leave(); return; }
     void element.animate([from, { transform: "translateY(" + (dy + 160) + "px)", opacity: 0 }], { duration: motionDuration(150), easing: "ease-out" }).finished.then(leave, leave);
   };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { apply as applyShuffled, dayOf, empty, question, type Action, type Workspace } from "../lib/learning.ts";
-import { badges, newBadge, records } from "../lib/badges.ts";
+import { applyTracked, badges, newBadge, records } from "../lib/badges.ts";
 import { filterSets } from "../lib/sets.ts";
 import { calendar, dayGreeting, dayNote, examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week } from "../lib/progress.ts";
 
@@ -244,4 +244,13 @@ test("Lernkalender: fünf ganze Wochen ab Montag, Anteil am Ziel, Zukunft leer",
   assert.equal(today.points, 5);
   assert.ok(today.share > 0 && today.share < 1 && !today.reached);
   assert.deepEqual(days.slice(-4).map(item => [item.future, item.points]), Array(4).fill([true, 0]), "Mittwoch: vier Tage kommen noch");
+});
+
+test("Abzeichen: auch die erste Aktion eines alten Kontos verliert keinen Bestwert", () => {
+  let s = deck(empty(), "A", 12);
+  const d = s.decks[0];
+  for (const time of [now - 9 * DAY, now - 5 * DAY, now - DAY]) for (const card of d.cards) s = apply(s, { type: "sortCard", deckId: d.id, cardId: card.id, direction: "front", known: true }, time);
+  const best = records(s, now).cards;
+  assert.ok(best > 0 && !s.records, "altes Konto ohne gespeicherte Bestwerte");
+  assert.equal(applyTracked(s, { type: "delete", deckId: d.id }, now).records!.cards, best);
 });

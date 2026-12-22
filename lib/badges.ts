@@ -17,7 +17,8 @@ export function records(state: Workspace, now: number) {
 /** Applies an action and keeps the best values. Device and server both use this, so their states stay identical. */
 export function applyTracked(state: Workspace, action: Action, now: number, order?: Shuffle): Workspace {
   const next = apply(state, action, now, order);
-  return { ...next, records: records(next, now) };
+  // The state before counts too: the first tracked action of an older account may delete or reset cards.
+  return { ...next, records: records({ ...next, records: records(state, now) }, now) };
 }
 
 export function badges(state: Workspace, now: number): Badge[] {

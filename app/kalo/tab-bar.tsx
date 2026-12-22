@@ -54,7 +54,9 @@ export default function TabBar({ tab, root, onTab, onCreate, onNotice, profile, 
   useEffect(() => {
     if (!menu) return;
     const outside = (event: PointerEvent) => { if (!dock.current?.contains(event.target as Node)) setMenu(null); };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setMenu(null); };
+    // Keyboard users land in the menu and return to the button that opened it.
+    if (document.documentElement.dataset.keyboard) dock.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { dock.current?.querySelector<HTMLElement>("[aria-expanded=true]")?.focus(); setMenu(null); } };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
@@ -114,12 +116,12 @@ export default function TabBar({ tab, root, onTab, onCreate, onNotice, profile, 
     <nav ref={nav} aria-label="Hauptmenü" onPointerMove={move} onPointerUp={() => release()} onPointerCancel={() => release(true)}>
       <span className="dock-marker" aria-hidden="true" data-sliding={slide !== null || undefined} style={{ transform: `translateX(${index * 100}%)` }} />
       {tabs.map((item, i) => <button key={item.tab} aria-current={item.tab === tab ? "page" : undefined} data-active={i === index || undefined} aria-label={item.label}
-        aria-haspopup={item.tab === "sets" ? "menu" : undefined} onPointerDown={event => press(event, item.tab === "sets" ? "sets" : undefined)}
+        aria-haspopup={item.tab === "sets" ? "menu" : undefined} aria-expanded={item.tab === "sets" ? menu === "sets" : undefined} onPointerDown={event => press(event, item.tab === "sets" ? "sets" : undefined)}
         onContextMenu={item.tab === "sets" ? event => { event.preventDefault(); if (menu !== "sets") hold("sets"); } : undefined} onClick={tap(() => choose(item.tab))}>
         {item.tab === "profile" && profile?.picture ? <Avatar name={profile.name} picture={profile.picture} size={22} /> : <Icon kind={item.icon} />}
         <span className="dock-label">{item.tab === "focus" && running ? Math.ceil(remaining(state, now) / 60_000) + " min" : item.label}</span></button>)}
     </nav>
-    <button className="nav-create" aria-label="Neues Set erstellen" title="Neues Set" onPointerDown={event => press(event, "create")} onPointerUp={() => release()} onPointerCancel={() => release(true)}
+    <button className="nav-create" aria-label="Neues Set erstellen" title="Neues Set" aria-haspopup="menu" aria-expanded={menu === "create"} onPointerDown={event => press(event, "create")} onPointerUp={() => release()} onPointerCancel={() => release(true)}
       onContextMenu={event => { event.preventDefault(); if (menu !== "create") hold("create"); }} onClick={tap(onCreate)}><Icon kind="plus" /></button>
   </div>;
 }
