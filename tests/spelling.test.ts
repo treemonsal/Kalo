@@ -123,3 +123,22 @@ test("Bei mehreren möglichen Lösungen gehört die Korrektur zur getippten Antw
   assert.equal(closestAnswer(deck, deck.cards[0], "front", "deadlin").text, "deadline");
   assert.equal(closestAnswer(deck, deck.cards[0], "front", "last day").off, 0);
 });
+
+test("Eine französische Umkehrfrage ist keine Formel und wird locker korrigiert wie jeder andere Satz", () => {
+  for (const [answer, typed] of [
+    ["Quel âge a-t-il ?", "Quel age a-t-il?"], ["Quel âge a-t-il ?", "Quel âge a t il"], ["Y a-t-il une banque près d'ici ?", "Y a-t-il une banque pres d'ici"],
+    ["Y a-t-il une banque ?", "Y a-t il une banque"], ["Y a-t-il une banque ?", "Y a-t'il une banque"], ["Combien y a-t-il de collaborateurs ?", "Combien y a-t-il de colaborateurs"],
+    ["Qu'a-t-elle réservé ?", "Qu’a-t-elle reserve"], ["A-t-on signé ?", "A-t-on signe"],
+  ]) {
+    assert.equal(counts(answer, typed), true, answer + " | " + typed);
+    assert.equal(counts(answer, typed, [], true), false, "streng: " + answer + " | " + typed);
+  }
+  assert.equal(counts("Y a-t-il une banque ?", "Y a-t-il une poste"), false);
+});
+
+test("Neben einem Buchstabenpaar wie A/B darf man sich vertippen, im Paar selbst nicht", () => {
+  assert.equal(counts("Kategorie A/B", "Kategrie A/B"), true);
+  assert.equal(counts("Kategorie A/B", "Kategorie A / B"), true);
+  for (const typed of ["Kategorie A-B", "Kategorie AB", "Kategorie A/C", "Kategorie B/A", "Kategorie A"]) assert.equal(counts("Kategorie A/B", typed), false, typed);
+  for (const [answer, typed] of [["xy", "x-y"], ["a-b-c", "a-b/c"], ["a-b=c", "a-b=d"], ["f(a-b)", "g(a-b)"]]) assert.equal(counts(answer, typed), false, answer + " | " + typed);
+});

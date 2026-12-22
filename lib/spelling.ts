@@ -69,26 +69,40 @@ function slips(typed: string, word: string) {
   return off === 1 && sorted(typed) === sorted(word) || size === 4 && single(typed) === single(word) ? 1 : Infinity;
 }
 
+/** «y a-t-il», also typed «a t'il»: here the marks only join words, they are no minus. */
+const INVERSION = /(\p{L})[-' ]+t[-' ]+(?=(?:ils?|elles?|on)(?!\p{L}))/gu;
+/** Single letters joined by a minus or a fraction bar: «a - b», «x/y/z», the «A/B» in «Kategorie A/B». */
+const FORMULA = /(^|[^\p{L}])(\p{L}(?:\s*[-/]\s*\p{L}(?!\p{L}))+)/gu;
+/** A text with its formulas written tightly, and these formulas on their own. */
+function algebra(text: string) {
+  const found: string[] = [];
+  const tight = text.replace(INVERSION, "$1 t ").replace(FORMULA, (_, before: string, formula: string) => {
+    found.push(formula.replace(/\s/g, ""));
+    return before + found.at(-1);
+  });
+  return { tight, formulas: found.join(" ") };
+}
+
 /** How far a typed answer is from one that counts: 0 is right to the letter, below 1 only accents or gaps differ, then one for each slip. Infinity is wrong. */
 export function misses(typed: string, answer: string) {
   const own = canon(typed), right = canon(answer);
   if (own === right) return 0;
-  // In algebra, removing a minus or a fraction bar changes the answer. Keep ordinary hyphenated words flexible.
-  const algebra = /(?:^|[^\p{L}])\p{L}\s*[-/]\s*\p{L}(?!\p{L})/u;
-  if (algebra.test(own) || algebra.test(right)) return own.replace(/\s/g, "") === right.replace(/\s/g, "") ? 0.5 : Infinity;
+  // In algebra, removing a minus or a fraction bar changes the answer. The words around it and hyphenated words stay flexible.
+  const mine = algebra(own), wanted = algebra(right);
+  if (mine.formulas !== wanted.formulas) return Infinity;
   return Math.min(...READINGS.map(read => {
-    const a = read(own), b = read(right);
+    const a = read(mine.tight), b = read(wanted.tight);
     // Figures and signs are never a slip: 1291 is not 1292, and a + b is not a - b.
     const fixed = (text: string) => (text.match(/[^\p{L}\s]+/gu) ?? []).join(" ");
     if (!a || fixed(a) !== fixed(b)) return Infinity;
-    const words = a.split(" "), wanted = b.split(" ");
-    if (words.join("") === wanted.join("")) return 0.5;
+    const words = a.split(" "), goal = b.split(" ");
+    if (words.join("") === goal.join("")) return 0.5;
     const each = (own: string[], right: string[]) => right.reduce((sum, word, i) => sum + slips(own[i], word), 0);
-    if (words.length === wanted.length) return each(words, wanted);
-    const [short, full] = [rest(words), rest(wanted)];
+    if (words.length === goal.length) return each(words, goal);
+    const [short, full] = [rest(words), rest(goal)];
     if (short.length === full.length) return 0.5 + each(short, full);
     // «lentreprise» or «Kauf vertrag»: a gap too many or too few, compared as one word.
-    return slips(words.join(""), wanted.join(""));
+    return slips(words.join(""), goal.join(""));
   }));
 }
 

@@ -180,3 +180,7 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 - Kalo zeigt bei Tippfehlern die nächste gültige Schreibweise aus den hinterlegten Lösungen, auch bei Alternativen und identischen Fragen. In einfachen Formeln bleiben Minus und Divisionszeichen unterscheidbar.
 - Die Probeprüfung berechnet Antwortvorschläge nur für Aufgaben, die sie brauchen. Für lange, identische Lösungen ohne falsche Alternative zeigt sie die richtige Aussage zur Beurteilung.
 - Die Kalenderdatei verwendet für «morgen» den nächsten Zürcher Kalendertag. Das verhindert einen übersprungenen Tag beim Wechsel auf Sommerzeit. Auch Änderungen innerhalb einer Minute erhalten sekundengenaue Versionsnummern.
+
+## Zweite Nachprüfung vom 22.12.2026
+
+- Französische Umkehrfragen («Quel âge a-t-il ?») sind keine Formeln: Akzente und kleine Tippfehler zählen dort wie überall nicht. Bei Buchstabenpaaren wie «A/B» oder «x - y» bleibt nur das Zeichen dazwischen fest, die Wörter daneben werden locker korrigiert.
