@@ -87,6 +87,19 @@ test("Lokale Zusage wartet nicht auf den Server; ein gemeinsamer Abgleich bestä
   assert.equal(queue.state.pending, 0);
 });
 
+test("Eine bestätigte Bewertung steht immer im Journal oder im bestätigten Stand, nie in keinem von beiden", async () => {
+  const disk = storage(); let confirmed = 0; const missing: number[] = [];
+  const queue: DurableQueue<{ revision: number }> = new DurableQueue({ owner: "alice", storage: disk, lock: async work => { await tick(); const value = work(); check(); await tick(); check(); return value; },
+    send: async item => ({ status: 200, result: { revision: item.sequence } }), accept: result => { confirmed = result.revision; }, changed: () => check() });
+  let added = 0;
+  // What the screen shows is the confirmed state plus the journal; a gap would show an older question for a moment.
+  function check() { if (Math.max(confirmed, ...queue.pendingActions.map(item => item.sequence)) < added) missing.push(added); }
+  for (let i = 0; i < 3; i++) { await queue.enqueue({ ...action, sortId: crypto.randomUUID() }); added = i + 1; }
+  await queue.retry();
+  assert.equal(queue.state.pending, 0); assert.equal(confirmed, 3);
+  assert.deepEqual(missing, []);
+});
+
 test("Ein fehlgeschlagener lokaler Speichervorgang bestätigt und sendet keine Bewertung", async () => {
   let sent = 0;
   const queue = new DurableQueue({ owner: "alice", storage: { getItem: () => null, setItem: () => { throw Error("quota"); } },

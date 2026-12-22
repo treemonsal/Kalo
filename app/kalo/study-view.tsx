@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
 import { Dock, GoalBanner, nextDock } from "./progress-ui";
@@ -37,7 +37,8 @@ function typing(event: KeyboardEvent) {
 }
 
 function useKeys(active: boolean, handler: (key: string) => boolean) {
-  useEffect(() => {
+  // Renewed together with the picture, not after it, so a key always answers the question that is visible.
+  useLayoutEffect(() => {
     if (!active) return;
     const listener = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;

@@ -88,7 +88,9 @@ function ExamplesCard({ card, revealed, help, anchor, onClose }: { card: CardHel
     sync();
     // The examples card grows out of the «Beispiele» button that was pressed.
     const closeDialog = openDialog(element);
-    const resize = new ResizeObserver(sync);
+    // Placing the window changes the size that is being watched. In the next frame that is quiet; right here it is a loop.
+    let placing = 0;
+    const resize = new ResizeObserver(() => { cancelAnimationFrame(placing); placing = requestAnimationFrame(sync); });
     if (element) resize.observe(element);
     if (anchor) { resize.observe(anchor); frame = requestAnimationFrame(follow); }
     window.addEventListener("resize", sync);
@@ -96,7 +98,7 @@ function ExamplesCard({ card, revealed, help, anchor, onClose }: { card: CardHel
     window.visualViewport?.addEventListener("scroll", sync);
     return () => {
       closeDialog();
-      cancelAnimationFrame(frame); resize.disconnect(); unlock();
+      cancelAnimationFrame(frame); cancelAnimationFrame(placing); resize.disconnect(); unlock();
       window.removeEventListener("resize", sync);
       window.visualViewport?.removeEventListener("resize", sync);
       window.visualViewport?.removeEventListener("scroll", sync);
@@ -148,7 +150,7 @@ function ExamplesCard({ card, revealed, help, anchor, onClose }: { card: CardHel
         })}</ul>}
 
         {lookup === "loading" && <div className="explain-loading" role="status" aria-label="Wörterbuch wird geladen"><span /><span /><span /></div>}
-        {terms.map(word => <DictionaryTerm key={word.term} word={word} hide={hide} added={added}
+        {terms.map((word, i) => <DictionaryTerm key={i + word.term} word={word} hide={hide} added={added}
           onAdopt={(key, example) => void save(key, { type: "addExample", deckId: help.deckId, cardId: card.cardId, example })} />)}
         {lookup === "failed" && <p className="explain-missing" role="status">Wörterbuch gerade nicht erreichbar.</p>}
         {!lines.length && lookup !== "loading" && !terms.some(word => word.meanings.length) && <p className="muted">Für diese Karte gibt es noch keine Beispiele. ChatGPT schreibt dir welche.</p>}

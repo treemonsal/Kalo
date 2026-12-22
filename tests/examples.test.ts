@@ -16,5 +16,5 @@ test("Aus einem Beispiel wird eine Lückentext-Karte", () => {
   assert.deepEqual(clozeFrom("The deadline is on Friday.", "deadline"), { front: "The ___ is on Friday.", back: "deadline" });
   assert.deepEqual(clozeFrom("Eine Rechnung kam.", "die Rechnung"), { front: "Eine ___ kam.", back: "Rechnung" });
   assert.equal(clozeFrom("Die Frist läuft ab.", "deadline"), null);
-  assert.deepEqual(exampleLines(" a \n\n b\n"), ["a", "b"]);
+  assert.deepEqual(exampleLines(" a \n\n b\na\n"), ["a", "b"], "derselbe Satz steht nur einmal da");
 });

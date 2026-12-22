@@ -77,6 +77,18 @@ Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbol
 - **Widgets:** Kalo ist nach drei Tagen Pause traurig, im Quiz auch, wenn eine Serie ab drei Treffern reisst. Balken sind warmweiss, erreichte Tage grün, Gelb bleibt Kalo.
 - **Grenze:** Ein Konto nimmt Lernaktionen bis 1,9 MB an (`LEARNING_LIMIT`), neue Inhalte bis 1,45 MB (`ACCOUNT_LIMIT`). So blockiert ein volles Konto nie das Lernen.
 
+### Nachkontrolle am 22.12.2026
+
+- **Zurücknehmen gilt sofort.** Aktionen werden der Reihe nach geprüft und auf dem Gerät gesichert (`localChain` in `app.tsx`). «Rückgängig» direkt nach einer Bewertung kommt darum nie zu früh. Tasten werden zusammen mit dem Bild erneuert (`useLayoutEffect`), sonst nahm ein sehr schnelles Z die vorletzte Bewertung zurück. Änderungen am Set warten auf Bewertungen, die gerade gesichert werden.
+- **Kein Rücksprung beim Abgleich.** Eine bestätigte Aktion verlässt das Journal erst, wenn der neue Stand übernommen ist.
+- **Zurück mit offenen Beispielen** gibt die Seite wieder frei. Die Scrollsperre zählt die offenen Fenster, die Reihenfolge beim Schliessen spielt keine Rolle.
+- **Beispiele** messen ihre Grösse erst im nächsten Bild neu (sonst «ResizeObserver loop»), und derselbe Satz steht nur einmal da.
+- **Start:** Die früh geholte Bibliothek wird immer verwendet, wenn sie passt. Vorher fragte Kalo in seltenen Fällen doppelt und liess eine Antwort offen liegen.
+- **Wischen auf dem Wort.** Der Kartentext ist ein eigener Scrollbereich und bekam die Regel `touch-action` der Karte nicht. Ein Wisch, der auf dem Wort begann, ging darum an den Browser statt an die Karte. Dasselbe galt für das Wegwischen eines falschen Ergebnisses im Lernen. Lange Karten scrollen weiterhin senkrecht.
+- **Ein Tipp dreht beim Loslassen.** Karte und Vorschau warten auf dem Handy nicht mehr auf den Klick, den ein beschäftigter Browser manchmal nicht schickt. Wer mit dem Finger nur das Scrollen anhält, dreht nichts.
+- **Fingerprüfungen** schicken echte Berührungen. Die Maus kann diese Fehler nicht zeigen, weil der Browser ihr keine Geste wegnimmt.
+- **Browserprüfungen** scheitern auch an Fehlern, die nur in der Konsole oder am Fenster ankommen, und zeigen, was im Weg stand.
+
 ## 02.12.2026: Ein Gerüst für alle Lernscreens
 
 - Jeder Lernscreen (Lernen, Pauken, Wiederholen, Rundenpause, Abschlüsse, Kartenmodus-Ergebnis, Zuordnen Start und Ergebnis) ist eine Karte mit dem Inhalt in der Mitte und einer Leiste unten.

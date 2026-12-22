@@ -190,7 +190,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 148 grün (22.12.2026). Browserprüfungen: 32 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
+- Unit-Tests: 149 grün (22.12.2026). Browserprüfungen: 37 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
 
 ## 11. Git, CI und Deploy
 

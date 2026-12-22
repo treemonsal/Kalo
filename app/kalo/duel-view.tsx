@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { seconds } from "../../lib/match";
 import { EmptyState } from "./feedback";
 import { Icon, Key } from "./icons";
@@ -60,7 +60,7 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
     }, 450);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (phase !== "play" || !duel) return;
     const key = (event: KeyboardEvent) => {
       const option = duel.questions[index]?.options[Number(event.key) - 1];

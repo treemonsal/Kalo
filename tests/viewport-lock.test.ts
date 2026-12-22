@@ -33,4 +33,13 @@ test("Vollbild hält die Seite fest und stellt beim Verlassen Stil und Scrollpos
   assert.deepEqual(scrolls, [{ left: 4, top: 680, behavior: "instant" }]);
   unlock();
   assert.equal(scrolls.length, 1, "zweifache Bereinigung bewegt die Seite nicht nochmals");
+
+  // Going back from the card mode with the examples open removes the outer window first.
+  const outer = lockViewport(), inner = lockViewport();
+  outer();
+  assert.equal(body.position, "fixed", "das innere Fenster hält die Seite noch");
+  inner();
+  assert.deepEqual(root, savedRoot);
+  assert.deepEqual(body, savedBody, "nach dem letzten Fenster ist die Seite wieder frei");
+  assert.equal(scrolls.length, 2);
 });
