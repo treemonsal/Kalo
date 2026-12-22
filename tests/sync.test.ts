@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DurableQueue, WorkspaceProjection, actionShuffle, isDurableAction, type QueuedAction } from "../lib/learning-sync.ts";
+import { startHere, DurableQueue, WorkspaceProjection, actionShuffle, isDurableAction, type QueuedAction } from "../lib/learning-sync.ts";
 import { applyTracked } from "../lib/badges.ts";
 import { continuationDigest, empty, question } from "../lib/learning.ts";
 
@@ -218,4 +218,24 @@ test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselbe
   const helpOnly = structuredClone(finished); helpOnly.decks[0].cards[0].examples = "Weitere Hilfe";
   assert.equal(continuationDigest(helpOnly), command.base, "Hilfetext verändert den Lernplan nicht");
   assert.notEqual(applyTracked(finished, { type: "continueLearn", sessionId: command.sessionId }, now).session!.id, command.sessionId);
+});
+
+test("Gemischte Wiederholung mit mehr als 80 weiteren Sets startet offline und lässt den Rest fällig", () => {
+  const state = empty();
+  state.decks = Array.from({ length: 90 }, (_, i) => ({
+    id: crypto.randomUUID(), title: String(i),
+    cards: [{ id: crypto.randomUUID(), front: "F", back: "A", starred: false, frontAliases: [], backAliases: [] }],
+  }));
+  const now = Date.now();
+  let due = state;
+  for (const deck of state.decks) due = applyTracked(due, { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: false }, now);
+  const later = now + 86_400_000;
+  const cmd = startHere(due, { type: "start", deckId: state.decks[0].id, mixed: state.decks.slice(1).map(deck => deck.id), mode: "review", direction: "front", filter: "all", dueOnly: true }, later);
+  const session = applyTracked(due, cmd, later).session!;
+  assert.deepEqual(session.mixed, state.decks.slice(1, 81).map(deck => deck.id));
+  assert.equal(session.queue.length, 81);
+  for (const deck of state.decks.slice(81)) {
+    assert.ok(!session.queue.includes(deck.cards[0].id));
+    assert.ok(Date.parse(due.reviews[deck.cards[0].id + ":front"].due) <= later);
+  }
 });

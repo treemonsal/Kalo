@@ -296,3 +296,10 @@ test("Zum Aufräumen kommen nur Sets, die lange niemand gebraucht hat und die ke
   s = apply(s, { type: "setDeckMeta", deckId: by("Nie gelernt, Prüfung vorbei").id, examDate: day(-90) }, now);
   assert.deepEqual(unusedDecks(s, now).map(item => item.deck.title), ["Älter", "Nie gelernt, Prüfung vorbei", "Alt"]);
 });
+
+test("Eine Sicherung bringt frühere Bestwerte und das ursprüngliche Abzeichendatum mit", () => {
+  const backup = { ...empty(), records: { cards: 100, streak: 7, dates: { cards10: day(-10), streak7: day(-3) } } };
+  const current = { ...empty(), records: { cards: 50, streak: 14, dates: { cards10: day(-5), streak14: day(-2) } } };
+  const restored = applyTracked(current, { type: "restore", data: backup }, now);
+  assert.deepEqual(restored.records, { cards: 100, streak: 14, dates: { cards10: day(-10), streak7: day(-3), streak14: day(-2) } });
+});

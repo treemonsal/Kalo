@@ -1,3 +1,5 @@
+import { ACCOUNT_LIMIT, BACKUP_LIMIT, LEARNING_LIMIT } from "./storage-limits.ts";
+export { ACCOUNT_LIMIT, LEARNING_LIMIT } from "./storage-limits.ts";
 import { z } from "zod";
 import { applyTracked } from "./badges.ts";
 import { ConflictError, actionShape, cardLearningDigest, deckInput, empty, type Card, type CardInput, type Workspace } from "./learning.ts";
@@ -26,10 +28,6 @@ const pictureShape = z.string().max(PICTURE_MAX).refine(value => value.startsWit
 
 /** What fits into one database row. The database takes 2 MB; larger accounts are split over several rows. */
 export const ROW_LIMIT = 1_450_000;
-/** New content may fill an account up to this many bytes. Every action loads the account, and a worker has 128 MB of memory. */
-export const ACCOUNT_LIMIT = 16_000_000;
-/** A learning state grows with every new card, so learning keeps working in a full account. */
-export const LEARNING_LIMIT = 18_000_000;
 /** Below this a split account goes back into one row. Clearly less than ROW_LIMIT, so it does not flip with every card. */
 const JOIN_LIMIT = 1_000_000;
 /** Rows are read and written in portions of about this size. */
@@ -167,6 +165,8 @@ export class AccountStore {
       if (rows.length) await this.db.batch(rows.map(([rowKey, text]) => this.db.prepare("INSERT INTO accounts (owner, revision, payload) VALUES (?, 1, ?)").bind(rowKey, text)));
       rows = []; waiting = 0;
     };
+    // A lost reply to the final batch does not prove the transaction failed. The new pages may be live.
+    let committing = false;
     const drop = async () => { if (added.length) await this.db.prepare("DELETE FROM accounts WHERE owner IN (SELECT value FROM json_each(?))").bind(JSON.stringify(added)).run(); };
     try {
       for (const piece of pieces()) {
@@ -191,11 +191,12 @@ export class AccountStore {
       const payload = JSON.stringify({ ...main, pages });
       // Everything that belongs to no set still has to fit into the account row.
       if (sizeOf(payload) > ROW_LIMIT * 1.3) throw new InputError(FULL);
+      committing = true;
       const saved = await this.commit(owner, account, payload, pages, bytes, true);
       if (!saved) await drop();
       return saved;
     } catch (error) {
-      await drop().catch(() => undefined);
+      if (!committing) await drop().catch(() => undefined);
       throw error;
     }
   }
@@ -409,7 +410,7 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
   if (!trustedOrigin(req)) return json({ error: "Anfrage abgelehnt." }, 403);
   try {
     // A backup of a full account comes in one piece.
-    const input = await body(req, LEARNING_LIMIT + 500_000);
+    const input = await body(req, BACKUP_LIMIT);
     const social = z.object({ action: socialShape }).safeParse(input);
     if (social.success) {
       const reply = await runSocial(store, { id: owner, signInName: nameOf(req), name: async () => displayName(await store.read(owner), req) }, social.data.action, now);
@@ -464,7 +465,15 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
       }
       if (clientId && sequence) account.syncClients = { ...account.syncClients, [clientId]: sequence };
       // Learning, and making room by deleting, still work above the limit for new content.
-      if (await store.write(owner, account, isDurableAction(action) || ["delete", "discard", "resetDeck"].includes(action.type) ? LEARNING_LIMIT : ACCOUNT_LIMIT)) {
+      // Restored progress may use the learning reserve, but new card texts may not.
+      if (action.type === "restore") {
+        let content = 0;
+        for (const deck of account.workspace.decks) {
+          content += sizeOf(JSON.stringify(deck));
+          if (content > ACCOUNT_LIMIT) throw new InputError(FULL);
+        }
+      }
+      if (await store.write(owner, account, isDurableAction(action) || ["delete", "discard", "resetDeck", "restore"].includes(action.type) ? LEARNING_LIMIT : ACCOUNT_LIMIT)) {
         if (previous && previous !== account.profile?.picture) await store.dropRecord(pictureKey(previous));
         return json({ ...await reply(account, before), revision: account.revision + 1, token });
       }

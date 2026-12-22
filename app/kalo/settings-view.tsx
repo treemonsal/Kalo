@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BACKUP_LIMIT } from "../../lib/storage-limits";
 import { workspaceShape, type Workspace } from "../../lib/learning";
 import { goalOf } from "../../lib/progress";
 import { Icon, RowIcon } from "./icons";
@@ -66,7 +67,7 @@ export default function SettingsView({ workspace, busy, chatLink, mutate, onChat
     setRestore(null);
     if (!file) return;
     try {
-      if (file.size > 3_200_000) throw new Error("Diese Sicherung ist zu gross.");
+      if (file.size > BACKUP_LIMIT) throw new Error("Diese Sicherung ist zu gross.");
       let parsed: { format?: unknown; version?: unknown; workspace?: unknown };
       try { parsed = JSON.parse(await file.text()); }
       catch { throw new Error("Diese Datei ist keine Kalo Sicherung."); }

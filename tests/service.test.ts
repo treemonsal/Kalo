@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { slicesOf } from "../lib/account-pages.ts";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { cardLearningDigest, continuationDigest, deckDigest, question, type Action, type Workspace } from "../lib/learning.ts";
@@ -7,7 +8,7 @@ import { ACCOUNT_LIMIT, AccountStore, LEARNING_LIMIT, api, explainApi, mcp } fro
 import type { PairExplanation } from "../lib/explanations.ts";
 import { reminderFor, runReminders, vapidAuthorization } from "../lib/push.ts";
 
-function setup() {
+function setup(afterBatch?: (count: number) => void) {
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE accounts (owner TEXT PRIMARY KEY, revision INTEGER NOT NULL, payload TEXT NOT NULL)");
   const adapter = {
@@ -22,8 +23,11 @@ function setup() {
     /** One transaction, as in D1: all or nothing, and nobody else in between. */
     async batch(statements: { now: () => unknown }[]) {
       db.exec("BEGIN");
-      try { const results = statements.map(statement => statement.now()); db.exec("COMMIT"); return results; }
+      let results;
+      try { results = statements.map(statement => statement.now()); db.exec("COMMIT"); }
       catch (error) { db.exec("ROLLBACK"); throw error; }
+      afterBatch?.(statements.length);
+      return results;
     },
   };
   const rows = () => (db.prepare("SELECT owner, length(CAST(payload AS BLOB)) AS bytes FROM accounts ORDER BY owner").all() as { owner: string; bytes: number }[]);
@@ -631,4 +635,28 @@ test("Eine alte Seite liest und schreibt nach einem Kontowechsel keine fremden D
   const own = request("bob");
   own.headers.set("X-Kalo-Account", "bob");
   assert.equal((await api(own, store, now)).status, 200);
+});
+
+test("Mehrzeilige Konten erhalten Unicode-Zeichen an den Zeilengrenzen", () => {
+  const original = "a".repeat(599_999) + "𝄞" + "b".repeat(599_997) + "𠮷";
+  const rows = slicesOf(original);
+  assert.ok(rows.every(row => Buffer.byteLength(row) < 2_000_000));
+  assert.equal(rows.map(row => Buffer.from(row).toString()).join(""), original);
+});
+
+test("Verlorene Bestätigung nach dem Speichern löscht keine bereits verknüpften Seiten", async () => {
+  let batches = 0;
+  const { store } = setup(() => {
+    if (++batches === 2) throw new Error("Antwort nach dem Commit verloren");
+  });
+  const account = await store.read("alice");
+  const deck = { id: crypto.randomUUID(), title: "Test", cards: long(300, 5500).map(card => ({
+    ...card, id: crypto.randomUUID(), starred: false, frontAliases: [], backAliases: [],
+  })) };
+  account.workspace.decks = [deck];
+  await assert.rejects(store.write("alice", account), /Antwort nach dem Commit/);
+  const saved = await store.read("alice");
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(saved.workspace.decks, [deck]);
+  assert.ok(await store.write("alice", saved));
 });

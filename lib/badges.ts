@@ -23,6 +23,16 @@ export function applyTracked(state: Workspace, action: Action, now: number, orde
   // The state before counts too: the first tracked action of an older account may delete or reset cards.
   const before = records(state, now);
   const best = records({ ...next, records: before }, now);
+  if (action.type === "restore" && next.records) {
+    best.cards = Math.max(best.cards, next.records.cards);
+    best.streak = Math.max(best.streak, next.records.streak);
+    if (next.records.dates) {
+      const dates = best.dates = { ...best.dates };
+      for (const [key, day] of Object.entries(next.records.dates)) {
+        if (!dates[key] || day < dates[key]) dates[key] = day;
+      }
+    }
+  }
   const fresh = (Object.keys(BADGES) as BadgeKind[]).flatMap(kind => BADGES[kind].filter(at => before[kind] < at && best[kind] >= at).map(at => [badgeKey({ kind, at }), dayOf(now)]));
   // A restored backup brings its badges along; they were not earned today.
   if (fresh.length && action.type !== "restore") best.dates = { ...best.dates, ...Object.fromEntries(fresh) };
