@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accepts, apply, choices, empty, matches, type Action, type Card, type Deck, type Workspace } from "../lib/learning.ts";
+import { accepts, apply, choices, closestAnswer, empty, matches, type Action, type Card, type Deck, type Workspace } from "../lib/learning.ts";
 import { closest, spelling } from "../lib/spelling.ts";
 
 const card = (back: string, front = "Frage"): Card => ({ id: crypto.randomUUID(), front, back, frontAliases: [], backAliases: [], starred: false });
@@ -106,4 +106,20 @@ test("Die Korrektur gehört zum Set und gilt beim Lernen auf Gerät und Server g
   assert.equal(apply(empty(), { type: "restore", data: JSON.parse(JSON.stringify(s)) } as Action, now).decks[0].strict, true, "die Sicherung nimmt sie mit");
   s = apply(s, { type: "setDeckMeta", deckId: id, strict: false }, now);
   assert.equal("strict" in s.decks[0], false);
+});
+
+test("Auch die lockere Korrektur unterscheidet Rechenzeichen, Formeln und Einheiten", () => {
+  for (const [answer, typed] of [["a−b", "a/b"], ["a/b", "ab"], ["x - y", "xy"], ["4 (kg)", "4"], ["=SUMME(AB)", "=SUMME"]]) {
+    assert.equal(counts(answer, typed), false, answer + " | " + typed);
+  }
+  assert.ok(counts("a − b", "a-b"));
+  assert.ok(counts("E-Mail", "email"));
+});
+
+test("Bei mehreren möglichen Lösungen gehört die Korrektur zur getippten Antwort", () => {
+  const deck = deckOf(["time limit", "last day"]);
+  deck.cards[0].backAliases = ["deadline"];
+  deck.cards[1].front = deck.cards[0].front;
+  assert.equal(closestAnswer(deck, deck.cards[0], "front", "deadlin").text, "deadline");
+  assert.equal(closestAnswer(deck, deck.cards[0], "front", "last day").off, 0);
 });

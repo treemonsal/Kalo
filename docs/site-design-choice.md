@@ -173,3 +173,9 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 - **Lernzeit** der laufenden Woche steht wieder in der Statistik. Gezählt wurde sie immer.
 - **Erinnerung ohne Server:** Einstellungen, Erinnerung: Uhrzeit wählen und einen täglichen Termin mit Alarm in den Kalender des Handys eintragen. Der Termin hat keine Zeitzone (halb acht bleibt halb acht, auch in den Ferien), blockiert keine Zeit und hat immer dieselbe Kennung, damit ein neuer Eintrag den alten ersetzen kann. Er ist bewusst schlicht: Er weiss nicht, ob Karten fällig sind. Ist Push eingerichtet, erscheint stattdessen der Schalter für Mitteilungen.
 - **«Alles für heute geschafft»** nennt die nächste Wiederholung in Worten («morgen», «am Sonntag»). Vorher stand dort zum Beispiel «27.12.2026, 00:00».
+
+## Nachprüfung von Korrektur, Probeprüfung und Kalender
+
+- Kalo zeigt bei Tippfehlern die nächste gültige Schreibweise aus den hinterlegten Lösungen, auch bei Alternativen und identischen Fragen. In einfachen Formeln bleiben Minus und Divisionszeichen unterscheidbar.
+- Die Probeprüfung berechnet Antwortvorschläge nur für Aufgaben, die sie brauchen. Für lange, identische Lösungen ohne falsche Alternative zeigt sie die richtige Aussage zur Beurteilung.
+- Die Kalenderdatei verwendet für «morgen» den nächsten Zürcher Kalendertag. Das verhindert einen übersprungenen Tag beim Wechsel auf Sommerzeit. Auch Änderungen innerhalb einer Minute erhalten sekundengenaue Versionsnummern.

@@ -2,7 +2,7 @@ import { DefaultScheduler, type Grade } from "ts-fsrs";
 // DefaultScheduler loads its model on demand. Naming it here lets it arrive with the app instead of one round trip later.
 import "ts-fsrs/models/fsrs-7";
 import { z } from "zod";
-import { canon, forms, misses } from "./spelling.ts";
+import { canon, closest, forms, misses } from "./spelling.ts";
 
 const side = z.string().trim().min(1).max(1500);
 const key = z.string().uuid();
@@ -319,7 +319,8 @@ export function matches(card: Card, direction: Direction, answer: string) {
 
 /** Other cards in the set with the same prompt: their answers are right too, the prompt cannot tell them apart. */
 function twins(cards: Card[], card: Card, direction: Direction) {
-  return cards.filter(item => item.id !== card.id && normal(item[direction]) === normal(card[direction]));
+  const prompt = normal(card[direction]);
+  return cards.filter(item => item.id !== card.id && normal(item[direction]) === prompt);
 }
 
 /**
@@ -335,12 +336,31 @@ export function accepts(deck: Pick<Deck, "cards" | "strict">, card: Card, direct
   return own < Infinity && !deck.cards.some(item => !same.includes(item) && off(item) < own);
 }
 
+/** The accepted wording closest to the submitted answer, including aliases and identical prompts. */
+export function closestAnswer(deck: Pick<Deck, "cards">, card: Card, direction: Direction, answer: string) {
+  let best = closest(answer, card[reverse(direction)]);
+  if (best.off === 0) return best;
+  for (const item of [card, ...twins(deck.cards, card, direction)]) {
+    for (const value of answersOf(item, direction)) {
+      if (value === card[reverse(direction)]) continue;
+      const next = closest(answer, value);
+      if (next.off < best.off) best = next;
+      if (best.off === 0) return best;
+    }
+  }
+  return best;
+}
+
+/** Wrong options come from actual cards. Check their exact forms once per prompt, without grading a typo for each one. */
+export function acceptedForms(deck: Deck, card: Card, direction: Direction) {
+  return new Set([card, ...twins(deck.cards, card, direction)].flatMap(item => answersOf(item, direction).flatMap(value => [...forms(value)])));
+}
+
 export function choices(deck: Deck, card: Card, direction: Direction, seed = "") {
   const correct = card[reverse(direction)];
   const other = new Map<string, { text: string; prompt: string }>();
   if (correct.length > 110) return [];
-  // Build the accepted answers once, rather than finding the same twins for every distractor.
-  const accepted = new Set([card, ...twins(deck.cards, card, direction)].flatMap(item => answersOf(item, direction).flatMap(value => [...forms(value)])));
+  const accepted = acceptedForms(deck, card, direction);
   for (const item of deck.cards) {
     const candidate = item[reverse(direction)];
     if (candidate.length <= 110 && !accepted.has(canon(candidate))) other.set(normal(candidate), { text: candidate, prompt: item[direction] });
@@ -366,7 +386,8 @@ export function choices(deck: Deck, card: Card, direction: Direction, seed = "")
   // Distractors stay stable for a card, but their order changes with every round.
   const stable = (text: string) => hash(card.id + text);
   const order = (text: string) => hash(seed + card.id + text);
-  const distractors = [...other.values()].sort((a, b) => similarity(b) - similarity(a) || stable(a.text) - stable(b.text))
+  const distractors = [...other.values()].map(item => ({ text: item.text, score: similarity(item), tie: stable(item.text) }))
+    .sort((a, b) => b.score - a.score || a.tie - b.tie)
     .slice(0, 3).map(item => item.text);
   return [correct, ...distractors].sort((a, b) => order(a) - order(b));
 }
