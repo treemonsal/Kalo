@@ -115,6 +115,7 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
   private flight?: Promise<void>;
   private stopped = false;
   private current: SyncState;
+  private lastAt = 0;
   private readonly key: string;
   private readonly fallbackClient = crypto.randomUUID();
   private readonly options: { owner: string; storage: Storage; send: (item: QueuedAction) => Promise<Reply<T>>; read?: () => Promise<T>;
@@ -187,7 +188,9 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
     await this.locked(() => {
       const latest = this.journal();
       if (latest.items.length >= 1024) throw new Error("Verbinde Kalo mit dem Internet, um deine Bewertungen zu speichern.");
-      item = { id: crypto.randomUUID(), clientId: latest.clientId, sequence: latest.sequence + 1, at, action, content };
+      // A device may set its clock back between two swipes. The later one must not look older: the server would take that for another device.
+      this.lastAt = Math.max(at, this.lastAt, latest.items[latest.items.length - 1]?.at ?? 0);
+      item = { id: crypto.randomUUID(), clientId: latest.clientId, sequence: latest.sequence + 1, at: this.lastAt, action, content };
       try { this.save([...withoutOldPasses(latest.items, action), item], item); }
       catch { throw new Error("Dein Browser blockiert das lokale Speichern. Die Bewertung wurde nicht übernommen."); }
     });

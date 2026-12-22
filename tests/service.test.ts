@@ -704,3 +704,29 @@ test("Ein grosses Set lässt sich ohne Netz durchwischen, ohne den Browserspeich
   assert.equal(queue.state.pending, 0);
   assert.deepEqual((await store.read("alice")).workspace, shown, "Auf dem Server steht derselbe Durchgang mit allen Bewertungen");
 });
+
+test("Stellt sich die Uhr des Geräts zwischen zwei Wischen zurück, kommen trotzdem alle Bewertungen an", async () => {
+  const { store, request, now } = setup();
+  const base = await data<ApiReply>(api(request("alice", { action: { ...save, cards: ["a", "b", "c"].map(front => ({ front, back: front + front })) } }), store, now));
+  const deck = base.workspace.decks[0], order = deck.cards.map(card => card.id);
+  const errors: string[] = [];
+  let journal = "";
+  const queue = new DurableQueue<ApiReply & { error?: string }>({ owner: "alice", storage: { getItem: key => key.startsWith("kalo-outbox-v3:") && journal || null, setItem: (_, value) => { journal = value; } },
+    send: async item => {
+      const response = await api(request("alice", { ...item, requestId: item.id }), store, now + 60_000);
+      const result = await data<ApiReply & { error?: string }>(response);
+      if (result.error) errors.push(result.error);
+      return { status: response.status, result };
+    }, accept() {}, changed() {} });
+  // The phone asks for the exact time again and jumps back a little, first with an empty journal, then with a full one.
+  for (const [i, at] of [now + 1000, now + 700, now + 690].entries()) {
+    const swipe = queue.enqueue({ type: "sortCard", deckId: deck.id, cardId: order[i], direction: "front", known: true }, at);
+    const place = queue.enqueue({ type: "cardPass", deckId: deck.id, direction: "front", filter: "all", order, index: i + 1, known: order.slice(0, i + 1), later: [], done: i === 2 }, at);
+    await Promise.all([swipe, place]);
+    if (!i) await queue.retry();
+  }
+  await queue.retry();
+  await queue.retry();
+  assert.deepEqual([errors, queue.state.phase, queue.state.pending], [[], "idle", 0]);
+  assert.equal((await store.read("alice")).workspace.passes![deck.id + ":front"].index, 3);
+});
