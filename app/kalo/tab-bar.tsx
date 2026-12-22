@@ -20,7 +20,7 @@ const tabs: { tab: Tab; label: string; icon: IconKind }[] = [
 type Props = {
   /** `root` is false inside a set or the settings: the active tab then leads back to its first page. */
   tab: Tab; root: boolean; onTab: (tab: Tab) => void; onCreate: () => void; onNotice: (text: string) => void;
-  profile?: { name: string; picture: string | null }; recent: Deck[]; onOpenDeck: (deck: Deck) => void;
+  profile?: { name: string; picture: string | null }; recent: () => Deck[]; onOpenDeck: (deck: Deck) => void;
   onImport: () => void; onChat: () => void;
 };
 
@@ -108,7 +108,7 @@ export default function TabBar({ tab, root, onTab, onCreate, onNotice, profile, 
 
   return <div className="bottom-dock" ref={dock}>
     {menu && <div className="dock-menu" data-kind={menu} role="menu" onKeyDown={menuKeys} aria-label={menu === "sets" ? "Zuletzt geöffnet" : "Neues Set"}>
-      {menu === "sets" ? recent.map(deck => <button key={deck.id} role="menuitem" onClick={pick(() => onOpenDeck(deck))}><Icon kind="cards" /><span>{deck.title}</span></button>)
+      {menu === "sets" ? recent().map(deck => <button key={deck.id} role="menuitem" onClick={pick(() => onOpenDeck(deck))}><Icon kind="cards" /><span>{deck.title}</span></button>)
         : <><button role="menuitem" onClick={pick(onChat)}><Icon kind="chat" /><span>Mit ChatGPT</span></button>
           <button role="menuitem" onClick={pick(onImport)}><Icon kind="import" /><span>Liste importieren</span></button></>}
       <button role="menuitem" onClick={pick(onCreate)}><Icon kind="plus" /><span>{menu === "sets" ? "Neues Set" : "Selbst schreiben"}</span></button>

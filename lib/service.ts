@@ -3,7 +3,7 @@ import { applyTracked } from "./badges.ts";
 import { ConflictError, actionShape, cardLearningDigest, deckInput, empty, type Card, type CardInput, type Workspace } from "./learning.ts";
 import type { PushSettings } from "./push.ts";
 import { friendSummaries, notice, publicDuel, runSocial, socialShape, type Duel, type FriendRef, type Share } from "./social.ts";
-import { isDurableAction, actionShuffle } from "./learning-sync.ts";
+import { isDurableAction, actionShuffle, slimWorkspace } from "./learning-sync.ts";
 import { PICTURE_MAX, PICTURE_PREFIX, pictureBytes, pictureKey, pictureUrl, type StoredPicture } from "./picture.ts";
 import { explainPair } from "./explanations.ts";
 
@@ -129,6 +129,8 @@ const mutation = z.object({
   requestId: key.optional(), at: z.number().finite().nonnegative().optional(),
   clientId: key.optional(), sequence: z.number().int().positive().safe().optional(),
   content: z.string().max(20).optional(),
+  /** The library revision whose sets the device already holds; the answer then only brings what changed. */
+  known: z.number().int().nonnegative().optional(),
 });
 const WRITE_ATTEMPTS = 3;
 class InputError extends Error {}
@@ -308,17 +310,24 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
     }
     const parsed = mutation.safeParse(input);
     if (!parsed.success) return json({ error: "Prüfe die Felder. Pro Karte sind 1500 Zeichen je Seite erlaubt." }, 400);
-    const { action, requestId, at, content, clientId, sequence } = parsed.data;
+    const { action, requestId, at, content, clientId, sequence, known } = parsed.data;
     if (requestId && (!clientId || !sequence) || !requestId && (clientId || sequence)) return json({ error: "Die lokale Anfrage ist unvollständig." }, 400);
     if (requestId && !isDurableAction(action)) return json({ error: "Diese Aktion kann nicht nachträglich übertragen werden." }, 400);
     // Replies to learning actions (swipes, answers, ratings) leave out friends: the app keeps the last known ones,
     // and a swipe must not read every friend's account. Other changes still bring friends along.
-    const reply = async (account: Account) => isDurableAction(action) ? visible(account, req) : await currentVisible(store, account, req, owner, now);
+    const reply = async (account: Account, before = account.workspace) => {
+      if (!isDurableAction(action)) return await currentVisible(store, account, req, owner, now);
+      const full = visible(account, req);
+      // A device that holds exactly this revision only needs what changed, not every card of the account.
+      const slim = known === account.revision ? slimWorkspace(before, account.workspace) : null;
+      return slim ? { ...full, workspace: slim } : full;
+    };
     const picture = action.type === "profile" && action.picture ? crypto.randomUUID() : undefined;
     if (picture && action.type === "profile" && action.picture) await store.putRecord(pictureKey(picture), 0, { owner, data: action.picture } satisfies StoredPicture);
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
       const account = await store.read(owner);
       const previous = account.profile?.picture;
+      const before = account.workspace;
       if (clientId && sequence) {
         const confirmed = account.syncClients?.[clientId] ?? 0;
         if (sequence <= confirmed) return json(await reply(account));
@@ -348,7 +357,7 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
       if (clientId && sequence) account.syncClients = { ...account.syncClients, [clientId]: sequence };
       if (await store.write(owner, account)) {
         if (previous && previous !== account.profile?.picture) await store.dropRecord(pictureKey(previous));
-        return json({ ...await reply(account), revision: account.revision + 1, token });
+        return json({ ...await reply(account, before), revision: account.revision + 1, token });
       }
     }
     if (picture) await store.dropRecord(pictureKey(picture));

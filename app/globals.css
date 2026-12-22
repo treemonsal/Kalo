@@ -204,12 +204,12 @@ p { color: var(--muted); }
 }
 /* The pressed look comes from trackPress (motion.ts), so even a quick tap shows. Down is fast, back up springs.
    Large surfaces give way a little, buttons a bit more, and small round glass controls swell and light up. */
-:is(.button, .pill-button, .text-button, .mode, .deck-tile, .continue-card, .answer, .first-way, .chip, .home-exam, .icon-button, .nav-create, .home-kalo):not(:disabled) {
+:is(.button, .text-button, .mode, .deck-tile, .continue-card, .answer, .first-way, .chip, .home-exam, .icon-button, .nav-create, .home-kalo):not(:disabled) {
   transition: background-color var(--t-quick) ease, border-color var(--t-quick) ease, color var(--t-quick) ease, opacity var(--t-quick) ease,
     box-shadow var(--t-quick) ease, filter var(--t-quick) ease, transform calc(380ms * var(--motion-scale)) var(--ease-bounce);
 }
-:is(.button, .pill-button, .text-button, .mode, .deck-tile, .continue-card, .answer, .first-way, .chip, .home-exam, .icon-button, .nav-create, .home-kalo)[data-pressed]:not(:disabled) { transition-duration: var(--t-press); }
-:is(.button, .pill-button, .text-button, .chip)[data-pressed]:not(:disabled) { transform: scale(.955); filter: brightness(1.1); }
+:is(.button, .text-button, .mode, .deck-tile, .continue-card, .answer, .first-way, .chip, .home-exam, .icon-button, .nav-create, .home-kalo)[data-pressed]:not(:disabled) { transition-duration: var(--t-press); }
+:is(.button, .text-button, .chip)[data-pressed]:not(:disabled) { transform: scale(.955); filter: brightness(1.1); }
 :is(.mode, .deck-tile, .continue-card, .answer, .first-way, .home-exam)[data-pressed]:not(:disabled) { transform: scale(.975); filter: brightness(1.12); }
 :is(.icon-button, .nav-create)[data-pressed]:not(:disabled) { transform: scale(1.1); filter: brightness(1.18); }
 .icon-button[data-pressed]:not(:disabled) { background: #ffffff1f; }

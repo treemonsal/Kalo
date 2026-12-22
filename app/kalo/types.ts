@@ -1,12 +1,12 @@
 import type { Action, CardInput, Direction, Filter, Workspace } from "../../lib/learning";
-import type { FriendSummary, PartnerSummary, SocialAction } from "../../lib/social";
+import type { FriendSummary, SocialAction } from "../../lib/social";
 
 export type Draft = { id: string; title: string; cards: CardInput[]; created: number };
 export type Data = {
   workspace: Workspace; drafts: Draft[]; revision: number;
   confirmed?: Record<string, number>;
   published?: Record<string, string>; push?: { enabled: boolean; morning: string; evening: string };
-  partner?: PartnerSummary | null; pushKey?: string | null;
+  pushKey?: string | null;
   /** Bytes used and allowed for this account, from the last full load. */
   storage?: { used: number; limit: number };
   friends?: FriendSummary[];

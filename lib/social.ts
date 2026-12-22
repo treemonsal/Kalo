@@ -252,13 +252,6 @@ export async function friendSummaries(store: AccountStore, account: SocialAccoun
   });
 }
 
-export async function partnerSummary(store: AccountStore, account: Account, myId: string, now: number): Promise<PartnerSummary | null> {
-  const first = (await friendSummaries(store, account, myId, now))[0];
-  if (!first) return null;
-  return { name: first.name, picture: first.picture, streak: first.streak, shared: first.shared,
-    todayDone: first.todayDone, todayPoints: first.todayPoints, goal: first.goal };
-}
-
 export function dueTotal(account: Account, now: number) {
   const workspace = account.workspace;
   return workspace.decks.reduce((total, deck) => total + dueCards(workspace, deck.cards, "front", now).length + dueCards(workspace, deck.cards, "back", now).length, 0);

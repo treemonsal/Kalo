@@ -48,11 +48,13 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     return () => { cancelAnimationFrame(state.frame); window.clearTimeout(state.fallback); };
   }, []);
 
+  const wide = useRef(0);
   // Long text scrolls inside the card. A fade at the bottom shows that there is more.
   useLayoutEffect(() => {
     const element = stage.current;
     if (!element) return;
     const mark = () => {
+      wide.current = surface.current?.offsetWidth ?? 0;
       element.querySelectorAll<HTMLElement>(".card-copy").forEach(copy => {
         copy.dataset.overflow = String(copy.scrollHeight > copy.clientHeight + 2);
       });
@@ -68,8 +70,9 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     return () => { observer.disconnect(); content.disconnect(); };
   }, [card.key, card.question, card.answer, next?.key, flipped]);
 
+  /** Measured when the size changes, not while painting: reading it there forces a full layout on every finger move. */
   function width() {
-    return surface.current?.offsetWidth || 360;
+    return wide.current || surface.current?.offsetWidth || 360;
   }
 
   function paint(x: number, y = 0) {

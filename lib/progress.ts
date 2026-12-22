@@ -103,7 +103,21 @@ export type Level = { subject: string; secure: number; level: number; toNext: nu
 
 /** Cards of a set that sit in at least one direction. The one rule for tiles, profile, statistics and levels. */
 export function sitting(state: Workspace, deck: Deck) {
-  return deck.cards.filter(card => secure(state, card.id, "front") || secure(state, card.id, "back")).length;
+  const ids = securedIds(state);
+  return deck.cards.reduce((sum, card) => sum + Number(ids.has(card.id)), 0);
+}
+
+const secured = new WeakMap<Workspace["reviews"], { progress: Workspace["progress"]; ids: Set<string> }>();
+/** Cards that sit in at least one direction. Collected once per learning state, because tiles, badges and levels all ask; states never change in place. */
+function securedIds({ reviews, progress }: Workspace) {
+  const known = secured.get(reviews);
+  if (known?.progress === progress) return known.ids;
+  const ids = new Set<string>();
+  const add = (key: string) => ids.add(key.slice(0, key.lastIndexOf(":")));
+  for (const key in reviews) if (reviews[key].state === 2) add(key);
+  for (const key in progress) if (progress[key].streak === 2) add(key);
+  secured.set(reviews, { progress, ids });
+  return ids;
 }
 
 export function levels(state: Workspace): Level[] {

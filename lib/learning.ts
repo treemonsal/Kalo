@@ -1,4 +1,6 @@
 import { DefaultScheduler, type Grade } from "ts-fsrs";
+// DefaultScheduler loads its model on demand. Naming it here lets it arrive with the app instead of one round trip later.
+import "ts-fsrs/models/fsrs-7";
 import { z } from "zod";
 
 const side = z.string().trim().min(1).max(1500);
@@ -405,9 +407,20 @@ function checkBackup(state: Workspace) {
   }
 }
 
+/** The only actions that change a set itself. All others share the card texts with the previous state. */
+const EDITS_DECKS: ReadonlySet<string> = new Set(["save", "setDeckMeta", "addExample", "addCard", "star"]);
+/**
+ * A copy that apply may change without touching the previous state. Copying every card text on every swipe made
+ * large accounts stutter: entries of `reviews` and `progress` are only ever replaced, so a flat copy is enough.
+ */
+function draftOf(previous: Workspace, edits: boolean): Workspace {
+  const { decks, reviews, progress, ...rest } = previous;
+  return { ...structuredClone(rest), decks: edits ? structuredClone(decks) : decks, reviews: { ...reviews }, progress: { ...progress } };
+}
+
 export function apply(previous: Workspace, raw: Action, now: number, order: Shuffle = shuffle): Workspace {
   const action = actionShape.parse(raw);
-  const state = structuredClone(previous);
+  const state = draftOf(previous, EDITS_DECKS.has(action.type));
   if (action.type === "restore") {
     checkBackup(action.data);
     return { ...action.data, lastSort: null };

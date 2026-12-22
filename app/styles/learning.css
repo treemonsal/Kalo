@@ -77,7 +77,6 @@
 .swipe-stamp.again { color: var(--again-ink); opacity: var(--again); transform: translate(-50%, -50%) scale(calc(.78 + .22 * var(--again))) rotate(4deg); }
 
 .rating-known { color: var(--known-ink); }
-.rating-again { color: var(--again-ink); }
 /* The two ratings are the main controls: large, centred and easy to reach with the thumb. */
 
 .button.rate-known, .button.rate-again { border: 0; background: transparent; box-shadow: none; }
@@ -208,7 +207,7 @@
 /* Accessibility preferences */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; }
-  :is(.button, .icon-button, .pill-button, .text-button, .mode, .deck-tile, .continue-card, .answer, .bottom-dock button):active:not(:disabled) { transform: none; }
+  :is(.button, .icon-button, .text-button, .mode, .deck-tile, .continue-card, .answer, .bottom-dock button):active:not(:disabled) { transform: none; }
   [data-pressed], [data-pressed] .icon-svg { transform: none !important; }
   .flashcard, .bottom-dock { transition: opacity var(--t-quick) ease; }
   .flashcard { transform: none; }
@@ -237,7 +236,6 @@
 .answer[data-result="faded"] { opacity: .38; }
 @keyframes nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 
-.rating-wrong { color: var(--wrong-ink); }
 @keyframes verdict-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
 /* «Weiter»: a real labelled button. After a correct answer it fills while the short pause runs. */
 .next-button { position: relative; overflow: hidden; min-width: 132px; min-height: 52px; isolation: isolate; }

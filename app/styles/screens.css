@@ -43,14 +43,10 @@
 .gold-badge { display: inline-flex; align-items: center; gap: 4px; color: #f0d48a; font-size: var(--fs-caption); font-weight: 600; }
 .question[data-gold] { border-color: #7d6c3a; box-shadow: 0 0 0 3px #3b3522, var(--shadow-surface); }
 
-/* Exams, partner, subjects */
+/* Exams and subjects */
 
 .exam-badge { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
 
-.partner-card {
-  display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--paper);
-}
 .avatar { display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 50%; color: var(--on-primary); background: var(--primary); font-weight: 600; line-height: 1; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
 
@@ -81,10 +77,6 @@
 .goal-mark { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--faint); pointer-events: none; }
 .mastery-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .mastery-list li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); }
-.partner-copy { display: grid; flex: 1; min-width: 0; }
-.partner-copy span { color: var(--muted); font-size: var(--fs-footnote); }
-.partner-flame { display: inline-flex; align-items: center; gap: 4px; color: var(--faint); font-weight: 600; font-variant-numeric: tabular-nums; }
-.partner-flame[data-on="true"] { color: var(--mark); }
 .levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: var(--space-3); }
 .level-card { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--paper); }
 .level-card > div { display: grid; flex: 1; gap: 4px; min-width: 0; }
@@ -178,13 +170,6 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 /* Long units: a plain bar instead of many tiny segments */
 .study-progress .meter.unit { flex: 1; }
 
-/* Tap the answer box to reveal */
-
-/* Partner card: name on one line, progress on the right */
-.partner-copy strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.partner-today { flex: none; display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
-.partner-today strong { font-size: var(--fs-headline); }
-.partner-today span { color: var(--muted); font-size: var(--fs-caption); }
 
 /* Exam shown on the set only when it is set */
 .deck-exam { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); font-weight: 600; color: var(--muted); }

@@ -38,7 +38,8 @@ import MatchView from "./match-view";
 import ExamView from "./exam-view";
 import { badgeText, newBadge } from "../../lib/badges";
 import { syncThemeColor } from "./theme";
-import { DurableQueue, WorkspaceProjection, isDurableAction, type SyncState } from "../../lib/learning-sync";
+import { takeFirstLoad } from "./first-load";
+import { DurableQueue, WorkspaceProjection, fullWorkspace, isDurableAction, type SyncState } from "../../lib/learning-sync";
 import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
 
 const DEFAULT_CHAT = "https://chatgpt.com/";
@@ -118,10 +119,12 @@ export default function Kalo({ accountId }: { accountId: string }) {
     const old = dataRef.current;
     const previous = confirmedData.current;
     if (previous && next.revision < previous.revision) return;
-    // Mutation replies leave out partner and push key; keep the last known ones.
-    const base = { ...next, friends: next.friends === undefined ? previous?.friends : next.friends, partner: next.partner === undefined ? previous?.partner : next.partner, pushKey: next.pushKey ?? previous?.pushKey, storage: next.storage ?? previous?.storage };
+    // Mutation replies leave out friends and push key; keep the last known ones.
+    const base = { ...next, friends: next.friends === undefined ? previous?.friends : next.friends, pushKey: next.pushKey ?? previous?.pushKey, storage: next.storage ?? previous?.storage };
     confirmedData.current = base;
     const value = { ...base, workspace: projection.current.project(base.workspace, outbox.current?.pendingActions ?? [], base.confirmed) };
+    // The queue reports every step; without anything new there is nothing to draw.
+    if (old && next === previous && value.workspace === old.workspace) return;
     dataRef.current = value;
     setData(value);
     if (!old) return;
@@ -150,12 +153,15 @@ export default function Kalo({ accountId }: { accountId: string }) {
         return await response.json() as MutateResult;
       },
       send: async item => {
+        const base = confirmedData.current;
         const response = await fetch("/api/workspace", {
           method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
-          body: JSON.stringify({ requestId: item.id, clientId: item.clientId, sequence: item.sequence, at: item.at, action: item.action, content: item.content }),
+          body: JSON.stringify({ requestId: item.id, clientId: item.clientId, sequence: item.sequence, at: item.at, action: item.action, content: item.content, known: base?.revision }),
         });
         const result = await response.json() as MutateResult;
         if (response.ok && !result.workspace) throw new Error("Unvollständige Antwort");
+        // At a known revision the server only sends what changed.
+        if (base && result.workspace) result.workspace = fullWorkspace(base.workspace, result.workspace);
         return { status: response.status, result };
       },
       accept: next => { if (next.workspace) accept(next); setTime(Date.now()); },
@@ -187,13 +193,13 @@ export default function Kalo({ accountId }: { accountId: string }) {
     const requestNumber = ++refreshSequence.current;
     try {
       const known = dataRef.current?.revision;
-      const result = await fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" });
+      const result = await (known === undefined && takeFirstLoad() || fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" }));
       if (result.status === 401) { setProblem(problemFor(401, undefined, () => undefined)); return; }
       if (!result.ok) throw new Error();
-      const next = await result.json() as Data | { unchanged: true; friends?: FriendSummary[]; partner?: Data["partner"] };
+      const next = await result.json() as Data | { unchanged: true; friends?: FriendSummary[] };
       if (requestNumber !== refreshSequence.current) return;
       if (!("unchanged" in next)) accept(next);
-      else if (confirmedData.current && known === confirmedData.current.revision && next.friends !== undefined) accept({ ...confirmedData.current, friends: next.friends, partner: next.partner });
+      else if (confirmedData.current && known === confirmedData.current.revision && next.friends !== undefined) accept({ ...confirmedData.current, friends: next.friends });
       setTime(Date.now());
       setProblem(current => current?.action?.label === "Erneut laden" ? null : current);
     } catch {
@@ -614,27 +620,32 @@ export default function Kalo({ accountId }: { accountId: string }) {
     }).then((result): UndoResult => result ? "ok" : status === 0 || status >= 500 ? "offline" : "conflict");
   }
 
-  const dueSets: DueSet[] = workspace?.decks.flatMap(item =>
-    (["front", "back"] as const).flatMap(side => {
-      const ready = dueCards(workspace, item.cards, side, time);
-      return ready.length ? [{ deck: item, side, count: ready.length, oldest: ready[0].due }] : [];
-    }),
-  ).sort((a, b) => a.oldest - b.oldest) ?? [];
-  const activeHomeDecks = workspace ? homeDecks(workspace, time) : [];
-  const homeDeckIds = new Set(activeHomeDecks.map(deck => deck.id));
-  const homeCardIds = new Set(activeHomeDecks.flatMap(deck => deck.cards.map(card => card.id)));
-  const homeDueSets = dueSets.filter(item => homeDeckIds.has(item.deck.id));
-  const homeDueCount = homeDueSets.reduce((total, item) => total + item.count, 0);
+  // The library at a glance. It asks about every card, so it is only worked out when the learning state or the time changes.
+  const overview = useMemo(() => {
+    const dueSets: DueSet[] = workspace?.decks.flatMap(item =>
+      (["front", "back"] as const).flatMap(side => {
+        const ready = dueCards(workspace, item.cards, side, time);
+        return ready.length ? [{ deck: item, side, count: ready.length, oldest: ready[0].due }] : [];
+      }),
+    ).sort((a, b) => a.oldest - b.oldest) ?? [];
+    const activeHomeDecks = workspace ? homeDecks(workspace, time) : [];
+    const homeDeckIds = new Set(activeHomeDecks.map(deck => deck.id));
+    const homeCardIds = new Set(activeHomeDecks.flatMap(deck => deck.cards.map(card => card.id)));
+    const homeDueSets = dueSets.filter(item => homeDeckIds.has(item.deck.id));
+    const homeDueCount = homeDueSets.reduce((total, item) => total + item.count, 0);
+    const dueByDeck = new Map<string, number>();
+    dueSets.forEach(item => dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count));
+    const nextReview = Object.entries(workspace?.reviews ?? {}).reduce((next, [key, item]) => {
+      if (!homeCardIds.has(key.split(":")[0])) return next;
+      const due = Date.parse(item.due);
+      return due > time ? Math.min(next, due) : next;
+    }, Infinity);
+    return { homeDueSets, homeDueCount, activeHomeDecks, dueByDeck, nextReview };
+  }, [workspace, time]);
+  const { homeDueSets, homeDueCount, activeHomeDecks, dueByDeck, nextReview } = overview;
   // Keeps sending the in-app reminder for people who switched it on earlier.
   useReminders(accountId, homeDueCount, time);
   useAppBadge(workspace ? homeDueCount : null);
-  const dueByDeck = new Map<string, number>();
-  dueSets.forEach(item => dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count));
-  const nextReview = Object.entries(workspace?.reviews ?? {}).reduce((next, [key, item]) => {
-    if (!homeCardIds.has(key.split(":")[0])) return next;
-    const due = Date.parse(item.due);
-    return due > time ? Math.min(next, due) : next;
-  }, Infinity);
 
   const recentDeck = lastActivity?.mode === "cards" ? activeHomeDecks.find(item => item.id === lastActivity.deckId) : undefined;
   const recentCard = lastActivity?.mode === "cards" ? recentDeck?.cards.find(item => item.id === lastActivity.cardId) : undefined;
@@ -660,7 +671,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   // «Jetzt lernen» from the focus timer does what the main card on Home does.
-  const step = workspace && nextStep(workspace, time, lastActivity?.mode === "cards" ? lastActivity.deckId : undefined, activeHomeDecks);
+  const step = workspace && (view === "home" || view === "focus") ? nextStep(workspace, time, lastActivity?.mode === "cards" ? lastActivity.deckId : undefined, activeHomeDecks) : null;
   const learnNext = recent ? recent.onOpen : step && step.kind !== "done" ? () => runStep(step) : undefined;
   /** Holding a set: the same starts as inside the set, without opening it first. An open round of the set goes on. */
   const setActions: SetActions = {
@@ -800,7 +811,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
       </main>
       {/* Outside the top bar: its backdrop filter would otherwise anchor this fixed dock to the bar. */}
       <TabBar tab={tab} root={view === tab} onTab={navigate} onCreate={() => { setDeckId(""); edit(); }} onNotice={setNotice} profile={data?.profile}
-        recent={workspace ? recentDecks(workspace, 3) : []} onOpenDeck={openDeck} onImport={() => importText("new")} onChat={() => { setDeckId(""); openChat(); }} />
+        recent={() => workspace ? recentDecks(workspace, 3) : []} onOpenDeck={openDeck} onImport={() => importText("new")} onChat={() => { setDeckId(""); openChat(); }} />
       {confirmDialog}
       {celebrate && <StreakCelebration previous={celebrate.previous} days={celebrate.streak} onClose={() => setCelebrate(null)} />}
     </div></SetActionsContext>

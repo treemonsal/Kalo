@@ -3,7 +3,7 @@ import test from "node:test";
 import { apply as applyShuffled, dayOf, empty, question, type Action, type Workspace } from "../lib/learning.ts";
 import { applyTracked, badges, newBadge, records } from "../lib/badges.ts";
 import { filterSets } from "../lib/sets.ts";
-import { calendar, dayGreeting, dayNote, examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week } from "../lib/progress.ts";
+import { calendar, dayGreeting, dayNote, examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week, sitting } from "../lib/progress.ts";
 
 const keep = <T,>(items: T[]) => items;
 const apply = (state: Workspace, action: Action, time: number) => applyShuffled(state, action, time, keep);
@@ -253,4 +253,14 @@ test("Abzeichen: auch die erste Aktion eines alten Kontos verliert keinen Bestwe
   const best = records(s, now).cards;
   assert.ok(best > 0 && !s.records, "altes Konto ohne gespeicherte Bestwerte");
   assert.equal(applyTracked(s, { type: "delete", deckId: d.id }, now).records!.cards, best);
+});
+
+test("Die gemerkte Anzahl sitzender Karten folgt jeder Änderung", () => {
+  let s = deck(empty(), "A", 3);
+  const d = s.decks[0];
+  assert.equal(sitting(s, d), 0);
+  for (let i = 0; i < 3; i += 1) s = apply(s, { type: "sortCard", deckId: d.id, cardId: d.cards[0].id, direction: "front", known: true }, now + i * 3 * DAY);
+  assert.equal(sitting(s, s.decks[0]), 1);
+  assert.equal(sitting(apply(s, { type: "resetDeck", deckId: d.id }, now), s.decks[0]), 0);
+  assert.equal(sitting(s, s.decks[0]), 1);
 });

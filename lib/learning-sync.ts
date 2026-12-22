@@ -48,6 +48,35 @@ export class WorkspaceProjection {
     return value;
   }
 }
+/** The learning state without what the device already holds: no sets, and only the cards whose state changed (null: removed). */
+export type SlimWorkspace = Omit<Workspace, "decks" | "reviews" | "progress"> & {
+  slim: { reviews: Record<string, Workspace["reviews"][string] | null>; progress: Record<string, Workspace["progress"][string] | null> };
+};
+function difference<T>(before: Record<string, T>, after: Record<string, T>) {
+  const changed: Record<string, T | null> = {};
+  // Learning replaces entries and never changes them in place, so the same object means the same state.
+  for (const key in after) if (after[key] !== before[key]) changed[key] = after[key];
+  for (const key in before) if (!(key in after)) changed[key] = null;
+  return changed;
+}
+function merged<T>(base: Record<string, T>, changed: Record<string, T | null>) {
+  const next = { ...base };
+  for (const [key, value] of Object.entries(changed)) { if (value === null) delete next[key]; else next[key] = value; }
+  return next;
+}
+/** Null when a set changed as well; then the whole workspace has to be sent. */
+export function slimWorkspace(before: Workspace, after: Workspace): SlimWorkspace | null {
+  if (before.decks !== after.decks) return null;
+  const { decks, reviews, progress, ...rest } = after;
+  void decks;
+  return { ...rest, slim: { reviews: difference(before.reviews, reviews), progress: difference(before.progress, progress) } };
+}
+/** Puts a slim answer back together with the state it was built on. */
+export function fullWorkspace(base: Workspace, reply: Workspace | SlimWorkspace): Workspace {
+  if (!("slim" in reply)) return reply;
+  const { slim, ...rest } = reply;
+  return { ...rest, decks: base.decks, reviews: merged(base.reviews, slim.reviews), progress: merged(base.progress, slim.progress) };
+}
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 type Reply<T> = { status: number; result: T };
 

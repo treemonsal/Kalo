@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { cardLearningDigest, continuationDigest, deckDigest, question, type Workspace } from "../lib/learning.ts";
-import { WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
+import { fullWorkspace, WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
 import { AccountStore, api, explainApi, mcp } from "../lib/service.ts";
 import type { PairExplanation } from "../lib/explanations.ts";
 import { reminderFor, runReminders, vapidAuthorization } from "../lib/push.ts";
@@ -405,4 +405,30 @@ test("Vollständiges Laden meldet den belegten Speicher, Lernantworten nicht", a
   assert.equal(full.storage?.limit, 1_450_000);
   const reply = await data<{ storage?: unknown }>(api(request("alice", { action: save }), store, now));
   assert.equal(reply.storage, undefined, "Antworten auf Aktionen messen nicht");
+});
+
+test("Kennt das Gerät den Stand, bringt die Antwort nur die Änderungen und ergibt dasselbe wie ganz geladen", async () => {
+  const { store, request, now } = setup();
+  const cards = Array.from({ length: 5 }, (_, i) => ({ front: "F" + i, back: "B" + i }));
+  let device = await data<ApiReply>(api(request("alice", { action: { ...save, cards } }), store, now));
+  const deck = device.workspace.decks[0], clientId = crypto.randomUUID(), sortId = crypto.randomUUID();
+  let sequence = 0;
+  const send = (known: number | undefined, action: object) => { sequence += 1; return data<ApiReply>(api(request("alice", { requestId: crypto.randomUUID(), clientId, sequence, at: now + sequence, known, action }), store, now + sequence)); };
+  const swipe = (i: number, known: boolean, id?: string) => ({ type: "sortCard", deckId: deck.id, cardId: deck.cards[i].id, direction: "front", known, ...(id ? { sortId: id } : {}) });
+  const step = async (action: object) => {
+    const reply = await send(device.revision, action);
+    assert.ok("slim" in reply.workspace && !("decks" in reply.workspace), "nur Änderungen");
+    device = { ...reply, workspace: fullWorkspace(device.workspace, reply.workspace) };
+    assert.deepEqual(device.workspace, (await data<ApiReply>(api(request("alice"), store, now))).workspace);
+  };
+  await step(swipe(0, true));
+  await step(swipe(1, false, sortId));
+  await step({ type: "undoSort", sortId });
+  assert.equal(Object.keys(device.workspace.reviews).length, 1, "Rückgängig entfernt den Eintrag auch auf dem Gerät");
+  await step({ type: "cardPass", deckId: deck.id, direction: "front", filter: "all", order: deck.cards.map(card => card.id), index: 1, known: [], later: [], done: false });
+  // Another device moved on, an older app version or a changed set: everything is sent.
+  assert.equal((await send(device.revision - 1, swipe(2, true))).workspace.decks.length, 1, "veralteter Stand");
+  const full = await send(undefined, swipe(3, true));
+  assert.equal(full.workspace.decks.length, 1, "ältere App ohne Angabe");
+  assert.equal((await send(full.revision, { type: "star", deckId: deck.id, cardId: deck.cards[0].id, starred: true })).workspace.decks[0].cards[0].starred, true, "Markieren ändert das Set");
 });
