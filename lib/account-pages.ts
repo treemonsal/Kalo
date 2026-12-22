@@ -17,7 +17,19 @@ type Drafts = Account["drafts"];
 const SLICE = 600_000;
 export const pagePrefix = (owner: string) => "page:" + owner + ":";
 export const pageKeys = (owner: string, page: Page) => Array.from({ length: page.slices }, (_, i) => pagePrefix(owner) + page.id + (i ? "." + i : ""));
-export const slicesOf = (text: string) => Array.from({ length: Math.max(1, Math.ceil(text.length / SLICE)) }, (_, i) => text.slice(i * SLICE, (i + 1) * SLICE));
+export function slicesOf(text: string) {
+  const parts: string[] = [];
+  let start = 0;
+  do {
+    let end = Math.min(start + SLICE, text.length);
+    // D1 encodes each row separately. A split surrogate pair would turn into two replacement characters.
+    const last = text.charCodeAt(end - 1);
+    if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+    parts.push(text.slice(start, end));
+    start = end;
+  } while (start < text.length);
+  return parts;
+}
 
 export async function hashOf(text: string) {
   const bytes = new TextEncoder().encode(text);

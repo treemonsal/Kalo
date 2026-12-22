@@ -1495,6 +1495,32 @@ await scenario("Start: die früh geholte Bibliothek wird gebraucht und bleibt ni
   }
 });
 
+await scenario("Sicherung über 3,2 MB lässt sich nach Bestätigung vollständig wiederherstellen", phone, async page => {
+  const decks = Array.from({ length: 2 }, (_, index) => ({
+    id: crypto.randomUUID(), title: "Sicherung " + index,
+    cards: Array.from({ length: 280 }, (_, i) => ({
+      id: crypto.randomUUID(), front: "Frage " + i, back: "Antwort " + i, examples: "x".repeat(5900) + "𠮷",
+    })),
+  }));
+  const workspace = { decks, session: null, reviews: {}, progress: {}, mistakes: {}, records: { cards: 50, streak: 7, dates: { cards50: "2026-09-02" } } };
+  const buffer = Buffer.from(JSON.stringify({ format: "kalo", version: 1, workspace }));
+  assert.ok(buffer.length > 3_200_000);
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await page.locator('.file-button input[type="file"]').setInputFiles({ name: "Kalo Sicherung.json", mimeType: "application/json", buffer });
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/2 Sets und 560 Karten/).waitFor();
+  assert.equal(await page.evaluate(async () => (await (await fetch("/api/workspace")).json()).workspace.decks.length), 0);
+  const reply = page.waitForResponse(r => r.url().endsWith("/api/workspace") && r.request().method() === "POST");
+  await dialog.getByRole("button", { name: "Ersetzen" }).click();
+  assert.equal((await reply).status(), 200);
+  const restored = await page.evaluate(async () => {
+    const { workspace } = await (await fetch("/api/workspace")).json();
+    return [workspace.decks.length, workspace.decks[1].cards.length, workspace.decks[1].cards.at(-1).examples.slice(-2), workspace.records.dates.cards50];
+  });
+  assert.deepEqual(restored, [2, 280, "𠮷", "2026-09-02"]);
+});
+
 for (const [state, text] of results) console.log((state === "ok" ? "ok   " : "FAIL ") + text);
 const failed = results.filter(([state]) => state !== "ok").length;
 console.log(results.length - failed + " von " + results.length + " Browserprüfungen bestanden");

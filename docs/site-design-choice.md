@@ -144,3 +144,9 @@ Auftrag von Tim nach dem Test auf dem iPhone (14 Screenshots).
 - Der Stern in der Kopfzeile markiert die aktuelle Karte. Bei der Auswahl «Markierte» verschwindet eine abgewählte Karte gleich. (Der Stern sitzt seit der vierten Runde vom 22.12.2026 unten rechts, die Bewertungsknöpfe und das Überspringen sind weg.)
 - Rückgängig funktioniert bis zur ersten Bewertung des Durchgangs, auch aus dem Ergebnis. Die Tageswerte ändern sich am ursprünglichen Lerntag. Neustart beginnt einen neuen Verlauf. Mischen tut das seit der vierten Runde nicht mehr.
 - Die lokal gemischte Runde prüft beim Abgleich die Fragen, Lösungen und Lernstufen. Neue Beispiele bleiben erlaubt. Eine offene Seite mit einem anderen Konto darf die Bibliothek weder abrufen noch verändern.
+
+## Nachprüfung des erweiterten Speichers
+
+- Einstellungen und Server benutzen dieselbe Dateigrenze für Sicherungen. Beim Wiederherstellen bleibt Platz für Lernstände über der Inhaltsgrenze von 16 MB. Vorhandene und gesicherte Bestwerte bleiben erhalten, bei einem Abzeichen zählt das frühere bekannte Datum.
+- Die Datenbank speichert auch Zeichen ausserhalb der Unicode-Basisebene vollständig in einer Zeile. Bei unklarer Bestätigung einer Transaktion bleiben die neuen Seiten erhalten. Der nächste erfolgreiche Schreibvorgang eines aufgeteilten Kontos räumt ungenutzte Seiten auf.
+- Bei sehr vielen fälligen Sets nimmt die App zum Startset bis zu 80 weitere in Reihenfolge der Fälligkeit. So können auch ältere offene Tabs das lokale Journal lesen. Die übrigen Karten bleiben fällig.

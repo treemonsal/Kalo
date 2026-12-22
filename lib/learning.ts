@@ -29,13 +29,15 @@ export const NEW_CARDS_PER_DAY = 10;
 export const LEARN_UNIT = 8;
 /** Far more than anyone needs; it only keeps a broken file from being imported. */
 export const MAX_DECKS = 2000;
+/** Kept compatible with pending offline rounds from earlier app versions. */
+export const MAX_MIXED = 80;
 const modeShape = z.enum(["learn", "cram", "review"]);
 const filterShape = z.enum(["all", "starred", "mistakes"]);
 const tallyShape = z.object({ seen: z.boolean(), streak: z.number().int().min(0).max(2), missed: z.boolean() });
 const sessionShape = z.object({
   id: key, deckId: key, mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean(),
   /** Further sets in a mixed review. Questions from several sets interleave, as in an exam. */
-  mixed: z.array(key).max(80).optional(),
+  mixed: z.array(key).max(MAX_MIXED).optional(),
   initial: z.array(key).max(400), queue: z.array(key).max(400), tally: z.record(tallyShape),
   cursor: z.number().int().min(0).max(400), round: z.number().int().positive(), done: z.boolean(),
   correct: z.number().int().nonnegative(), mistakes: z.array(key).max(400),
@@ -109,7 +111,7 @@ export const actionShape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addExample"), deckId: key, cardId: key, example: z.string().trim().min(1).max(700) }),
   /** Adds a single card to a set, for example a cloze card made from an example sentence. */
   z.object({ type: z.literal("addCard"), deckId: key, front: z.string().trim().min(1).max(1500), back: z.string().trim().min(1).max(1500) }),
-  z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(80).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional(),
+  z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(MAX_MIXED).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional(),
     /** The round as the device already built it: its ID and its cards in order. Device and server then ask the same questions. */
     round: z.object({ id: key, cards: z.array(key).max(400), base: z.string().min(1).max(20).optional() }).optional() }),
   z.object({ type: z.literal("continueLearn"), sessionId: key, nextSessionId: key.optional(), base: z.string().min(1).max(20).optional() }),
