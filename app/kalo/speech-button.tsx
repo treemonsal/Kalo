@@ -1,28 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { guessLanguage, speechPreference } from "../../lib/speech";
-import { canSpeak, speak } from "./speak";
+import { guessLanguage, localVoice, speechPreference, type SpeechLanguage } from "../../lib/speech";
+import type { Direction } from "../../lib/learning";
+import { speak, useVoices } from "./speak";
 import { Icon } from "./icons";
 import { useStored, writeStored } from "./storage";
 
-/** One preference per physical card side, shared by preview and full-screen cards. */
-export default function SpeechButton({ text, storageKey, className = "" }: { text: string; storageKey: string; className?: string }) {
-  const preference = speechPreference(useStored(storageKey));
+const languages: [SpeechLanguage, string][] = [["de-CH", "Deutsch"], ["en-GB", "Englisch"], ["fr-CH", "Französisch"]];
+/** Every set has its own language per side: English vocabulary and French vocabulary must not share one setting. */
+const storageKey = (deckId: string | undefined, side: Direction) => "kalo-speech:" + (deckId ? deckId + ":" : "") + side;
+
+/** Reads the visible side aloud. Without a matching voice on the device there is no button at all. */
+export default function SpeechButton({ text, deckId, side, className = "" }: { text: string; deckId?: string; side: Direction; className?: string }) {
+  const preference = speechPreference(useStored(storageKey(deckId, side)));
   const language = preference === "auto" ? guessLanguage(text) : preference;
-  const [available, setAvailable] = useState(false);
-  const [notice, setNotice] = useState("");
-  useEffect(() => { queueMicrotask(() => setAvailable(canSpeak())); }, []);
-  if (!available) return null;
-  return <div className={"speech-controls " + className} onPointerDown={event => event.stopPropagation()}>
-    <button type="button" className="icon-button speak-button" aria-label="Vorlesen" title="Vorlesen" onClick={() => {
-      setNotice(speak(text, language) ? "" : "Keine Stimme für diese Sprache auf dem Gerät verfügbar.");
-    }}><Icon kind="speaker" /></button>
-    <select aria-label="Vorlesesprache" title="Vorlesesprache" value={preference} onChange={event => {
-      writeStored(storageKey, speechPreference(event.target.value)); setNotice("");
-    }}>
-      <option value="auto">Auto</option><option value="de-CH">DE</option><option value="en-GB">EN</option><option value="fr-CH">FR</option>
-    </select>
-    {notice && <span className="speech-notice" role="status">{notice}</span>}
-  </div>;
+  const voices = useVoices();
+  if (!localVoice(voices, language)) return null;
+  return <button type="button" className={"icon-button speak-button " + className} aria-label="Vorlesen" title="Vorlesen"
+    onPointerDown={event => event.stopPropagation()} onClick={() => speak(text, language)}><Icon kind="speaker" /></button>;
+}
+
+/** The language of one side, set once per set in «Lernoptionen» instead of on every card. */
+export function SpeechLanguageSelect({ deckId, side }: { deckId: string; side: Direction }) {
+  const key = storageKey(deckId, side);
+  const preference = speechPreference(useStored(key));
+  const voices = useVoices();
+  if (!voices.length) return null;
+  return <label>{side === "front" ? "Vorderseite vorlesen" : "Rückseite vorlesen"}<select value={preference} onChange={event => writeStored(key, event.target.value === "auto" ? null : speechPreference(event.target.value))}>
+    <option value="auto">Sprache erkennen</option>
+    {languages.map(([value, label]) => <option key={value} value={value} disabled={!localVoice(voices, value)}>{label}{localVoice(voices, value) ? "" : " (keine Stimme)"}</option>)}
+  </select></label>;
 }

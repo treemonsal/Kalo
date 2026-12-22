@@ -1,23 +1,35 @@
 "use client";
 
+import { useState } from "react";
 import type { Deck, Direction, Workspace } from "../../lib/learning";
-import { examIn, examPace, openCards, recentDecks, type Step } from "../../lib/progress";
+import { dayGreeting, dayNote, examIn, examPace, hourOf, openCards, recentDecks, streak, type Step } from "../../lib/progress";
+import { homeScene, nextScene, SCENES, type Scene } from "../../lib/mascot";
 import { DeckTile } from "./deck-tile";
 import { DailyHero, stepAction } from "./progress-ui";
 import { EmptyState } from "./feedback";
 import { Icon } from "./icons";
+import { Mascot } from "./mascot";
+import { haptic } from "./motion";
 import { dateFormat, plural, type Draft } from "./types";
 
 export type DueSet = { deck: Deck; side: Direction; count: number; oldest: number };
-export type Recent = { title: string; mode: string; detail: string; progress: number; onOpen: () => void };
+export type Recent = { deckId: string; title: string; mode: string; detail: string; progress: number; onOpen: () => void };
 type Props = {
-  workspace: Workspace; decks: Deck[]; busy: boolean; dueSets: DueSet[]; dueCount: number; dueByDeck: Map<string, number>; storageFull: number; nextReview: number; now: number;
-  recent?: Recent; step: Step; drafts: Draft[]; onStep: (step: Step) => void; onGoal: () => void; onDraft: (draft: Draft) => void; onProfile: () => void;
+  workspace: Workspace; decks: Deck[]; busy: boolean; dueSets: DueSet[]; dueCount: number; dueByDeck: Map<string, number>; storageFull: number; nextReview: number; now: number; name?: string;
+  recent?: Recent; step: Step; drafts: Draft[]; onStep: (step: Step) => void; onGoal: () => void; onDraft: (draft: Draft) => void; onSets: () => void;
   unsaved?: { title: string; onOpen: () => void; onDiscard: () => void };
   onReview: (item: DueSet) => void; onOpenDeck: (deck: Deck) => void; onCreate: () => void; onChat: () => void; onImport: () => void; onSample: () => void; onExamDate: (deck: Deck) => void;
 };
 
-export default function HomeView({ workspace, decks, busy, dueSets, dueCount, dueByDeck, storageFull, nextReview, now, recent, step, drafts, onStep, onGoal, onDraft, onProfile, unsaved, onReview, onOpenDeck, onCreate, onChat, onImport, onSample, onExamDate }: Props) {
+/** Kalo on Home. A tap turns him over like a card, and he comes back doing something else. */
+function HomeKalo({ scene }: { scene: Scene }) {
+  const [turns, setTurns] = useState(0);
+  let shown = scene;
+  for (let i = 0; i < turns; i += 1) shown = nextScene(shown);
+  return <button className="home-kalo" aria-label="Kalo" onClick={() => { haptic(); setTurns(count => (count + 1) % SCENES.length); }}><span key={turns} data-turn={turns > 0 || undefined}><Mascot scene={shown} size={84} /></span></button>;
+}
+
+export default function HomeView({ workspace, decks, busy, dueSets, dueCount, dueByDeck, storageFull, nextReview, now, name, recent, step, drafts, onStep, onGoal, onDraft, onSets, unsaved, onReview, onOpenDeck, onCreate, onChat, onImport, onSample, onExamDate }: Props) {
   const missingDates = decks.filter(deck => !deck.examDate);
   // The plan up to the exams: how many open cards a day, summed over every set with an upcoming exam.
   const paces = decks.map(deck => examPace(workspace, deck, now)).filter(item => item !== null);
@@ -27,13 +39,24 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
   const examFocus = exam ? examPace(workspace, exam.deck, now) : null;
   // Exactly one main action. An open learning round wins over a previous card view.
   const primary = step.kind === "resume"
-    ? { label: "Weiterlernen", title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, progress: recent?.mode !== "Karten" ? recent?.progress : undefined, open: () => onStep(step) }
-    : recent ? { label: "Weiterlernen · " + recent.mode, title: recent.title, detail: recent.detail, progress: recent.progress, open: recent.onOpen }
-      : step.kind === "review" && dueSets[0] ? { label: "Jetzt wiederholen", title: dueSets[0].deck.title, detail: plural(dueCount, "fällige Karte", "fällige Karten"), open: () => onReview(dueSets[0]) }
-        : step.kind !== "done" ? { label: stepAction(step), title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, open: () => onStep(step) } : null;
+    ? { deckId: step.deckId, label: "Weiterlernen", title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, progress: recent?.mode !== "Karten" ? recent?.progress : undefined, open: () => onStep(step) }
+    : recent ? { deckId: recent.deckId, label: "Weiterlernen · " + recent.mode, title: recent.title, detail: recent.detail, progress: recent.progress, open: recent.onOpen }
+      : step.kind === "review" && dueSets[0] ? { deckId: dueSets[0].deck.id, label: "Jetzt wiederholen", title: dueSets[0].deck.title, detail: plural(dueCount, "fällige Karte", "fällige Karten"), open: () => onReview(dueSets[0]) }
+        : step.kind !== "done" ? { deckId: step.deckId, label: stepAction(step), title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, open: () => onStep(step) } : null;
+
+  const primaryDeck = primary && workspace.decks.find(deck => deck.id === primary.deckId);
+  const primaryExam = primaryDeck ? examIn(primaryDeck, now) : null;
+  const primaryPace = primaryDeck ? examPace(workspace, primaryDeck, now) : null;
+  const inDays = (days: number) => days === 0 ? "Prüfung heute" : "Prüfung in " + days + (days === 1 ? " Tag" : " Tagen");
+  const nextExam = exam && exam.deck.id !== primaryDeck?.id ? exam : null;
+  // Every set appears once: in the main card, in the exam line or here.
+  const others = decks.filter(deck => deck.id !== primaryDeck?.id && deck.id !== nextExam?.deck.id);
+
+  const today = streak(workspace, now);
 
   return <>
-    <header className="page-head"><h1>Was lernst du heute?</h1></header>
+    <header className="page-head home-head"><div><h1>{dayGreeting(now)}{name ? ", " + name : ""}</h1><p>{dayNote(workspace, now)}</p></div>
+      <HomeKalo scene={homeScene({ hour: hourOf(now), sets: workspace.decks.length, reached: today.todayDone, atRisk: today.atRisk, due: dueCount })} /></header>
 
     {/* Warns long before the account is full, so saving never fails out of the blue. */}
     {storageFull > 0.85 && <p className="storage-warning" role="status"><Icon kind="alert" size="s" /> Dein Speicher ist zu {Math.round(storageFull * 100)} % voll. Lösche alte Sets oder kürze lange Beispiele.</p>}
@@ -55,12 +78,17 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       </div>
       <button className="button primary" disabled={busy} onClick={onSample}><Icon kind="cards" /> Beispielset ausprobieren</button>
     </section> : <>
-      {primary ? <button className="continue-card learning-primary" disabled={busy} onClick={primary.open}>
+      {primary ? <div className="learning-primary"><button className="continue-card" disabled={busy} onClick={primary.open}>
         {/* Title first, the kind of step below it as quiet meta: no label above the heading. An empty bar says nothing, so it only appears with progress. */}
         <span className="continue-copy"><strong>{primary.title}</strong><span className="continue-meta">{primary.label}</span>
           {primary.progress !== undefined && primary.progress > 0 && <span className="meter"><i style={{ width: Math.round(primary.progress * 100) + "%" }} /></span>}
         </span><span className="continue-go" aria-hidden="true"><Icon kind="forward" /></span>
-      </button> : decks.length === 0 ? <EmptyState icon="calendar" title="Keine offenen Prüfungen" text="Deine bisherigen Themen findest du weiterhin unter Alle Sets."><button className="button" onClick={onProfile}>Alle Sets</button></EmptyState>
+      </button>
+        {/* The exam belongs to this set, so it sits on the same card. The line opens the set, the card itself starts. */}
+        {primaryDeck && <button className="primary-foot" onClick={() => onOpenDeck(primaryDeck)}>
+          {primaryExam !== null ? <><Icon kind="calendar" size="s" /><span>{inDays(primaryExam)}{primaryPace ? " · " + primaryPace.perDay + " pro Tag" : ""}</span></> : <><Icon kind="cards" size="s" /><span>{plural(primaryDeck.cards.length, "Karte", "Karten")}</span></>}
+          <span className="primary-open">Set öffnen</span><Icon kind="chevronRight" size="s" /></button>}
+      </div> : decks.length === 0 ? <EmptyState scene="coffee" title="Keine offenen Prüfungen" text="Deine bisherigen Themen findest du im Tab Sets."><button className="button" onClick={onSets}>Alle Sets</button></EmptyState>
         : <div className="daily-done"><Icon kind="check" /><div><strong>Alles für heute geschafft</strong>{Number.isFinite(nextReview) && <p>Nächste Wiederholung {dateFormat.format(nextReview)}</p>}</div></div>}
       <DailyHero workspace={workspace} now={now} onGoal={onGoal} />
     </>}
@@ -83,13 +111,13 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       </details>}
     </section>}
 
-    {exam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><Icon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{exam.days === 0 ? "Prüfung heute" : "Prüfung in " + exam.days + (exam.days === 1 ? " Tag" : " Tagen")}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
+    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><Icon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{inDays(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
     {paces.length > 1 && <p className="exam-pace"><Icon kind="target" size="s" /> Für alle Prüfungen: {perDay} Karten pro Tag</p>}
 
-    {decks.length > 0 && <section aria-labelledby="recent" className="sets">
-      <div className="section-head"><h2 id="recent">Zuletzt</h2>
-        <button className="text-button" onClick={onProfile}>Alle Sets <Icon kind="chevronRight" size="s" /></button></div>
-      <div className="decks">{recentDecks(workspace, 3, decks).map(deck => <DeckTile key={deck.id} workspace={workspace} deck={deck} now={now} due={dueByDeck.get(deck.id) ?? 0} onOpen={onOpenDeck} />)}</div>
+    {others.length > 0 && <section aria-labelledby="recent" className="sets">
+      <div className="section-head"><h2 id="recent">{primaryDeck || nextExam ? "Weitere Sets" : "Zuletzt"}</h2>
+        <button className="text-button" onClick={onSets}>Alle Sets <Icon kind="chevronRight" size="s" /></button></div>
+      <div className="decks">{recentDecks(workspace, 3, others).map(deck => <DeckTile key={deck.id} workspace={workspace} deck={deck} now={now} due={dueByDeck.get(deck.id) ?? 0} onOpen={onOpenDeck} />)}</div>
     </section>}
   </>;
 }

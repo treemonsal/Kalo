@@ -79,6 +79,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - **Beispiele:** Feld `examples` pro Karte. Vor dem Antworten ist die Lösung durch `___` ersetzt. Wiktionary-Beispiele lassen sich übernehmen, aus Beispielen entstehen Lückentext-Karten, und «In ChatGPT vertiefen» ist eingebaut.
 - **Editor und Import:** Karten, Varianten, Beispiele, Prüfung und Fach. Import aus Tab-, Semikolon- oder CSV-Text. ChatGPT-Auftrag.
 - **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, alle Sets mit Suche, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
+- **Steingrau-Runde (22.12.):** hellere Palette, freies Wischen, Zähler in der Fortschrittszeile, Set neu starten, Probeprüfung (`lib/exam.ts`), Abzeichen (`lib/badges.ts`, Feld `records` im Lernstand). Gerät und Server wenden Aktionen über `applyTracked` an, damit beide dieselben Bestwerte haben. Details in [site-design-choice.md](site-design-choice.md).
 - **Quizlet-Runde (30.11.):** Vorschaukarte auf der Set-Seite, Liste nach Stand, Zuordnen-Spiel, Vorlesen, automatisches Weiter nach richtigen Antworten. Details und Begründungen in [PRODUCT-AUDIT.md](PRODUCT-AUDIT.md).
 - **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
 - **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
@@ -95,7 +96,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - `?known=<revision>` liefert `unchanged`, wenn sich nichts geändert hat (plus Freunde).
 - `?share=`, `?duel=`, `?notice=` sind Vorschauen.
 - `?picture=<uuid>` liefert das Bild ohne Anmeldung (zufälliges Token, kann unbegrenzt zwischengespeichert werden).
-- `POST {action}`: Lernaktionen aus `lib/learning.ts` (`save`, `delete`, `star`, `addExample`, `addCard`, `start` mit optional `mixed`, `continueLearn`, `resumeSession`, `answer`, `rate`, `sortCard`, `undoSort`, `cardPass`, `setGoal`, `setDeckMeta`, `restore`), dazu `share`, `discard`, `revoke`, `profile` sowie die sozialen Aktionen aus `lib/social.ts`.
+- `POST {action}`: Lernaktionen aus `lib/learning.ts` (`save`, `delete`, `resetDeck` (Set neu starten), `star`, `addExample`, `addCard`, `start` mit optional `mixed`, `continueLearn`, `resumeSession`, `answer`, `rate`, `sortCard`, `undoSort`, `cardPass`, `setGoal`, `setDeckMeta`, `restore`), dazu `share`, `discard`, `revoke`, `profile` sowie die sozialen Aktionen aus `lib/social.ts`.
 - Antworten auf Lernaktionen enthalten keine Freunde (Absicht, siehe Leistung).
 - Schreibende Anfragen nur von der eigenen Seite (`Sec-Fetch-Site`, Z).
 
@@ -123,7 +124,9 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Sprache der UI Deutsch, Schweizer Rechtschreibung, wenige Wörter, keine Emojis | Wunsch von Tim | N |
 | Orange (`--again-ink`, `--mark`) für «Noch nicht», Fälligkeit und Dringlichkeit, Grün für «Kann ich», Rot nur für falsche Antworten | Orange war von Tim bewusst gewählt («sense of urgency») | N |
 | Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
-| Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026) | Wunsch von Tim | N |
+| Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); seit 22.12.2026 als helleres Steingrau `#242321` | Wunsch von Tim | N |
+| Zähler im Kartenmodus weiss, Farbe nur als kurzes Aufleuchten. Karte folgt dem Finger in jede Richtung | Wunsch von Tim (21.12.) | N |
+| Vorlesesprache in den Lernoptionen statt auf der Karte, jedes Set auf Home nur einmal | Von Tim bestätigt (21.12.) | N |
 | Animationen 20 % ruhiger, nichts soll gestresst wirken. Ansichten und Dialoge wachsen aus dem Druckpunkt | Wunsch von Tim | N (Werte F) |
 | Fortschrittslinie ohne Leuchten, Zahl mittig im Ring, kein blauer Fokusring nach Tippen | Rückmeldung von Tim vom iPhone | N |
 | Lernen: Multiple Choice zählt nicht als «sitzt», Schreiben schon. Max. 4 Runden | Lernwirksamkeit | F |
@@ -165,7 +168,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 103 grün (Stand dieses Dokuments). Browserprüfungen: 9 Szenarien in `tests/e2e/app.e2e.mjs`.
+- Unit-Tests: 126 grün (22.12.2026). Browserprüfungen: 22 Szenarien in `tests/e2e/app.e2e.mjs`.
 
 ## 11. Git, CI und Deploy
 

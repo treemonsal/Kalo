@@ -6,7 +6,7 @@
 .toolbar-title h1 { font-size: var(--fs-headline); font-weight: 600; letter-spacing: -.01em; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .counter { color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; }
 .study-progress > .meter { flex: 1; }
-/* One plain progress line in every mode, in the text colour: white on dark, near-black on light. */
+/* One plain progress line in every mode, in the text colour. */
 .progress-line { height: 6px; }
 .progress-line > i { background: var(--ink); }
 
@@ -34,7 +34,7 @@
 .flashcard {
   position: relative; z-index: 1; display: grid; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); text-align: left;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  transform: translate3d(var(--drag, 0px), 0, 0) rotate(var(--tilt, 0deg)); transform-origin: 50% 110%; will-change: transform;
+  transform: translate3d(var(--drag, 0px), var(--drag-y, 0px), 0) rotate(var(--tilt, 0deg)); transform-origin: 50% 110%; will-change: transform;
 }
 .card-stage[data-swapping] .flashcard { visibility: hidden; }
 .card-faces { display: grid; }
@@ -58,9 +58,11 @@
 .flashcard .card-copy { opacity: calc(1 - max(var(--known), var(--again)) * .82); }
 .card-copy[data-overflow="true"] { -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent); mask-image: linear-gradient(#000 calc(100% - 36px), transparent); padding-bottom: 28px; align-self: stretch; }
 .flashcard[data-scrollable="true"] { touch-action: pan-y pinch-zoom; }
+/* A word or a short phrase stands in the middle like on a paper card; sentences keep a straight left edge. */
+.card-flip:has(.card-copy:is([data-size="xl"], [data-size="l"])) { text-align: center; }
 .card-face:has(.card-copy[data-overflow="true"]) .card-hint::before { content: "Scrollen für mehr · "; }
 /* Long cards get smaller type, so they stay inside the card. */
-[data-size="xl"] { font-size: clamp(1.6rem, 1.2rem + 2vw, 2.25rem); line-height: 1.15; }
+[data-size="xl"] { font-size: clamp(1.6rem, 1.2rem + 2vw, 2.25rem); line-height: 1.2; }
 [data-size="l"] { font-size: clamp(1.3rem, 1.1rem + 1vw, 1.6rem); line-height: 1.25; }
 [data-size="m"] { font-size: 1.15rem; line-height: 1.4; letter-spacing: -.01em; }
 [data-size="s"] { font-size: .97rem; line-height: 1.5; letter-spacing: 0; font-weight: 500; }
@@ -73,17 +75,15 @@
 .swipe-stamp .icon-svg { width: 1em; height: 1em; }
 .swipe-stamp.known { color: var(--known-ink); opacity: var(--known); transform: translate(-50%, -50%) scale(calc(.78 + .22 * var(--known))) rotate(-4deg); }
 .swipe-stamp.again { color: var(--again-ink); opacity: var(--again); transform: translate(-50%, -50%) scale(calc(.78 + .22 * var(--again))) rotate(4deg); }
-.swipe-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; margin: var(--space-2) 0; font-weight: 600; }
+
 .rating-known { color: var(--known-ink); }
 .rating-again { color: var(--again-ink); }
 /* The two ratings are the main controls: large, centred and easy to reach with the thumb. */
-.swipe-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); justify-items: center; }
-.swipe-actions .button { width: 100%; max-width: 220px; min-height: 64px; font-size: 1.125rem; white-space: nowrap; }
-.swipe-actions .button .icon-svg { width: 22px; height: 22px; }
+
 .button.rate-known, .button.rate-again { border: 0; background: transparent; box-shadow: none; }
 .button.rate-known { color: var(--known-ink); }
 .button.rate-again { color: var(--again-ink); }
-.card-controls { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); }
+
 .finish, .milestone { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-6); }
 .finish .actions, .milestone .actions { margin-top: var(--space-2); }
 .finish-mark { display: grid; place-items: center; color: var(--known-ink); animation: pop calc(480ms * var(--motion-scale)) var(--ease-spring) both; }
@@ -107,9 +107,9 @@
 .focus-dialog .finish { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 @media (max-height: 600px) {
   .focus-dialog .card-toolbar, .focus-dialog .card-viewer > .study-progress { margin-bottom: var(--space-2); }
-  .focus-dialog .swipe-status { min-height: 32px; margin-block: var(--space-1); font-size: var(--fs-footnote); }
-  .focus-dialog .swipe-actions .button { min-height: 56px; padding: 8px 10px; }
-  .focus-dialog .card-controls { margin-top: var(--space-1); }
+  
+  
+  
   .focus-dialog .card-face { padding: var(--space-3) var(--space-4); gap: var(--space-2); }
 }
 
@@ -123,22 +123,12 @@
 .answer-zone { display: grid; align-content: start; gap: var(--space-3); min-height: 9.5rem; }
 .answer-field { display: block; min-width: 0; width: 100%; }
 .answer-field textarea { min-width: 0; max-width: 100%; width: 100%; font-size: max(16px, 1.0625rem); white-space: pre-wrap; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
-.answer-box {
-  display: grid; gap: 4px; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--soft);
-  animation: answer-in var(--t-base) var(--ease-settle) both;
-}
-.answer-box + .answer-box { animation-delay: calc(60ms * var(--motion-scale)); }
-.answer-box p { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
-.answer-box p[data-size="xl"], .answer-box p[data-size="l"] { font-size: 1.25rem; line-height: 1.3; font-weight: 600; }
-.answer-box.placeholder { min-height: 9.5rem; align-content: center; border-style: dashed; background: transparent; animation: none; }
-.answer-box.placeholder p { color: var(--muted); }
-.answer-label { display: flex; align-items: center; gap: 6px; font-size: var(--fs-caption); font-weight: 500; letter-spacing: .01em; color: var(--muted); }
-.answer-label .icon-svg { width: 16px; height: 16px; }
+
 .answer-note { font-size: var(--fs-footnote); color: var(--muted) !important; }
 [data-result="correct"] { border-color: var(--known-line); background: var(--known-bg); }
-[data-result="correct"] .answer-label, [data-result="correct"] .answer-mark { color: var(--known-ink); }
+[data-result="correct"] .answer-mark { color: var(--known-ink); }
 [data-result="incorrect"] { border-color: var(--wrong-line); background: var(--wrong-bg); }
-[data-result="incorrect"] .answer-label, [data-result="incorrect"] .answer-mark { color: var(--wrong-ink); }
+[data-result="incorrect"] .answer-mark { color: var(--wrong-ink); }
 @keyframes answer-in { from { opacity: 0; transform: translateY(4px); } }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .answer {
@@ -152,9 +142,7 @@
 .answer[data-result="correct"] { animation: pop calc(380ms * var(--motion-scale)) var(--ease-spring); }
 .answer-mark { display: grid; place-items: center; width: 20px; }
 @media (hover: hover) and (pointer: fine) { .answer:hover:not(:disabled) { border-color: var(--line-strong); background: var(--soft); } }
-.action-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 48px; }
-.action-bar > :last-child { margin-left: auto; }
-.action-hint { color: var(--muted); font-size: var(--fs-footnote); font-weight: 600; }
+
 .grades { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); width: 100%; }
 .grades .button { flex-direction: column; gap: 2px; width: 100%; min-height: 56px; }
 .grade-label { display: inline-flex; align-items: center; gap: var(--space-2); }
@@ -169,16 +157,7 @@
 .summary .open h3 { color: var(--muted); }
 .summary h3 span { margin-left: auto; font-variant-numeric: tabular-nums; }
 .summary li { padding: 3px 0; color: var(--ink); font-size: var(--fs-callout); overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.celebration { position: relative; display: grid; place-items: center; width: 72px; height: 64px; }
-.celebration > span { display: grid; place-items: center; color: var(--known-ink); animation: pop calc(520ms * var(--motion-scale)) var(--ease-spring) both; }
-.celebration > span .icon-svg { width: 40px; height: 40px; }
-.celebration i { position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; border-radius: 2px; background: var(--mark); opacity: 0; animation: spark calc(700ms * var(--motion-scale)) var(--ease-settle) calc(80ms * var(--motion-scale)) both; }
-.celebration i:nth-of-type(1) { --x: -38px; --y: -22px; }
-.celebration i:nth-of-type(2) { --x: -6px; --y: -36px; background: var(--known-ink); }
-.celebration i:nth-of-type(3) { --x: 32px; --y: -26px; }
-.celebration i:nth-of-type(4) { --x: -34px; --y: 20px; background: var(--known-ink); }
-.celebration i:nth-of-type(5) { --x: 14px; --y: 32px; }
-.celebration i:nth-of-type(6) { --x: 38px; --y: 12px; background: var(--known-ink); }
+
 @keyframes spark { 0% { transform: scale(.5); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) rotate(70deg); opacity: 0; } }
 
 /* Chat, drafts, settings */
@@ -249,7 +228,6 @@
 /* Study screens share one column, so header, progress and question line up on wide screens. */
 .shell[data-view="study"] .main > * { width: min(100%, 720px); margin-inline: auto; }
 
-
 /* Answer feedback (30.11.2026): readable at a glance, like Quizlet. Colour, edge, icon and a few words together. */
 .answer[data-result="correct"], .answer[data-result="missed"] { border-color: var(--known-ink); background: var(--known-bg); box-shadow: inset 0 0 0 1px var(--known-ink); }
 .answer[data-result="missed"] { border-style: dashed; box-shadow: none; background: transparent; animation: none; }
@@ -257,8 +235,7 @@
 .answer[data-result="missed"] .answer-mark { color: var(--known-ink); }
 .answer[data-result="faded"] { opacity: .38; }
 @keyframes nudge { 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
-.verdict { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; font-size: var(--fs-headline); animation: verdict-in var(--t-base) var(--ease-spring) both; }
-.verdict .icon-svg { width: 20px; height: 20px; }
+
 .rating-wrong { color: var(--wrong-ink); }
 @keyframes verdict-in { from { opacity: 0; transform: translateY(6px) scale(.96); } }
 /* «Weiter»: a real labelled button. After a correct answer it fills while the short pause runs. */
@@ -270,22 +247,25 @@
 @keyframes auto-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .next-button[data-auto]::after { animation: none; } }
 
-/* Card mode counters: orange left, green right, mirroring the swipe direction. */
-.sort-counts { display: flex; justify-content: space-between; align-items: center; margin: calc(-1 * var(--space-2)) 0 var(--space-3); font-size: var(--fs-footnote); font-weight: 600; }
-.sort-count { display: inline-flex; align-items: center; gap: var(--space-2); }
-.sort-count b { display: inline-grid; place-items: center; min-width: 34px; height: 26px; padding: 0 8px; border: 1.5px solid currentColor; border-radius: var(--radius-pill); font-variant-numeric: tabular-nums; }
-.sort-count.again { --c: var(--again-ink); color: var(--c); }
-.sort-count.known { --c: var(--known-ink); color: var(--c); }
-.sort-count[data-bump] b { animation: count-bump calc(420ms * var(--motion-scale)) var(--ease-spring); }
-@keyframes count-bump { 0% { transform: scale(1); } 35% { transform: scale(1.22); background: var(--c); color: var(--page); } 100% { transform: scale(1); } }
-@media (max-height: 600px) { .sort-counts { margin-bottom: var(--space-1); } }
-.speech-controls { position: relative; display: inline-flex; align-items: center; gap: 2px; color: var(--muted); }
-.speech-controls .speak-button { width: 40px; height: 40px; color: inherit; background: none; }
-.speech-controls select { width: auto; min-height: 40px; padding: 0 14px 0 2px; border: 0; border-radius: 0; background-color: transparent; color: inherit; font-size: .875rem; }
-.speech-notice { position: absolute; top: 100%; right: 0; z-index: 2; width: min(260px, 65vw); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--raised); color: var(--ink); font-size: .875rem; }
-.card-face-header .speech-controls { margin-left: auto; }
-.card-face-header .speech-controls + .examples-button { margin-left: 0; }
-.dont-know { color: var(--muted); font-size: var(--fs-callout); }
+/* Card mode counters: part of the progress row, in the text colour. A rating lights its number up once. */
+.sort-counts { display: flex; flex: none; align-items: center; gap: var(--space-4); color: var(--ink); font-size: var(--fs-callout); font-weight: 600; font-variant-numeric: tabular-nums; }
+.sort-count { display: inline-flex; align-items: center; gap: 6px; }
+.sort-count b { min-width: 1ch; font-weight: inherit; }
+.sort-count[data-flash="again"] { --c: var(--again-ink); }
+.sort-count[data-flash="known"] { --c: var(--known-ink); }
+.sort-count[data-flash] { animation: count-flash calc(900ms * var(--motion-scale)) ease-out; }
+.sort-count[data-flash] b { animation: count-bump calc(420ms * var(--motion-scale)) var(--ease-spring); }
+@keyframes count-flash { 0%, 45% { color: var(--c); } }
+@keyframes count-bump { 35% { transform: translateY(-2px) scale(1.18); } }
+.sort-count b { display: inline-block; }
+.card-meta { display: flex; gap: 6px; min-width: 0; white-space: nowrap; }
+.counter-set { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.card-position { flex: none; }
+.card-position::before { content: "· "; }
+.speak-button { width: 40px; height: 40px; color: var(--muted); background: none; }
+.card-face-header .speak-button { margin-left: auto; }
+.card-face-header .speak-button + .examples-button { margin-left: 0; }
+
 .milestone-score { color: var(--muted); font-variant-numeric: tabular-nums; }
 .milestone-score strong { color: var(--known-ink); font-size: var(--fs-title); }
 .round-cards { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 2px; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
@@ -300,7 +280,7 @@
 .next-step small { font-size: var(--fs-caption); font-weight: 500; opacity: .72; }
 .goal-line.done { flex-wrap: wrap; column-gap: var(--space-3); }
 .goal-streak { display: inline-flex; align-items: center; gap: 4px; color: var(--mark); font-weight: 600; }
-.dont-know { white-space: nowrap; }
+
 @media (pointer: coarse) { .key { display: none; } }
 
 /* Card mode result: one calm column on phones instead of buttons wrapping two by two. */
@@ -366,3 +346,8 @@
 .round-cards [data-level="1"] .icon-svg, .round-cards [data-level="2"] .icon-svg { color: var(--known-ink); opacity: .45; }
 .finish.stage { gap: var(--space-4); }
 .finish .result { margin-block: var(--space-2); }
+
+/* What is learned is set in the reading face, wherever it stands alone: card, preview, question, statement. */
+.card-copy, .preview-copy, .prompt, .exam-statement { font-family: var(--font-read); font-weight: 380; letter-spacing: -.012em; }
+:is(.card-copy, .preview-copy, .prompt, .exam-statement):is([data-size="m"], [data-size="s"]) { font-weight: 400; letter-spacing: 0; }
+.milestone-body > .kalo-mascot { justify-self: center; margin-bottom: var(--space-2); }

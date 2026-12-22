@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { dayOf, type Workspace } from "../../lib/learning";
-import { dayStats, goalOf, levels, streak, type Step } from "../../lib/progress";
+import { dayStats, goalOf, levels, streak, week, type Step } from "../../lib/progress";
 import type { PartnerSummary } from "../../lib/social";
 import { Icon } from "./icons";
 import { finePointer } from "./motion";
@@ -34,17 +34,21 @@ export function MasteryRing({ share }: { share: number }) {
   </span>;
 }
 
-/** Today's progress is a pair of compact icon metrics. */
+/** Today's progress: points, streak and the seven days of this week as dots, filled once the goal was reached. */
 export function DailyHero({ workspace, now, onGoal }: { workspace: Workspace; now: number; onGoal: () => void }) {
   const goal = goalOf(workspace);
   const today = dayStats(workspace, dayOf(now));
   const current = streak(workspace, now);
+  const days = week(workspace, now).days;
   return <section className="hero compact" aria-label="Heute">
     <button className="hero-goal" onClick={onGoal} aria-label={"Tagesziel ändern, " + today.points + " von " + goal + " Punkten"} title="Tagesziel" data-done={today.points >= goal}>
-      <Icon kind="target" />{today.points >= goal ? <strong>Tagesziel erreicht</strong> : <strong>{today.points}<span className="metric-goal">/{goal} Punkte</span></strong>}
+      <Icon kind="target" /><strong>{today.points}<span className="metric-goal">/{goal} Punkte</span></strong>
     </button>
     <div className="hero-streak" data-active={current.days > 0} aria-label={current.days + " Tage Serie"} title="Serie">
       <span className="flame"><Icon kind="flame" filled={current.days > 0} /></span><strong>{current.days}<span className="metric-goal"> {current.days === 1 ? "Tag" : "Tage"}</span></strong>
+    </div>
+    <div className="hero-week" role="img" aria-label={"Tagesziel erreicht an " + days.filter(day => day.reached).length + " von 7 Tagen dieser Woche"}>
+      {days.map(day => <i key={day.key} data-reached={day.reached || undefined} data-today={day.key === dayOf(now) || undefined} />)}
     </div>
   </section>;
 }
@@ -57,7 +61,6 @@ export function NextStepCard({ step, onStep }: { step: Step; onStep: (step: Step
   </button>;
 }
 
-/** Finish screens never end in a dead end: the next useful step, or a clear end once the goal is reached. */
 /** The next step in a few words: what and how much, so one more round feels small and concrete. */
 export function stepAction(step: Step) {
   if (step.kind === "learn") return step.count === 1 ? "Nächste Karte lernen" : "Nächste " + step.count + " Karten";
@@ -140,7 +143,7 @@ export async function shareLink(url: string, title: string): Promise<"shared" | 
   }
 }
 
-/** End of a card pass: share known (green), still learning (red) and skipped (grey), like a donut chart. */
+/** End of a card pass: share known (green), not yet (orange) and skipped (grey), like a donut chart. */
 export function ResultDonut({ known, later, total }: { known: number; later: number; total: number }) {
   const radius = 52;
   const length = 2 * Math.PI * radius;

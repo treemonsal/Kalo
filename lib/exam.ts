@@ -1,0 +1,48 @@
+/** «Probeprüfung»: which questions are asked and how they are graded, shared by the view and the tests. */
+import { accepts, choices, shuffle, type Card, type Deck, type Direction, type Shuffle } from "./learning.ts";
+
+export const EXAM_MIN_CARDS = 4;
+export const EXAM_SIZES = [10, 20, 40] as const;
+/** Longer answers are read, not typed or picked from a list. */
+const LONG = 110;
+
+export type ExamQuestion = { cardId: string; prompt: string; answer: string } & (
+  | { kind: "choice"; options: string[] }
+  | { kind: "write" }
+  /** «Stimmt das?»: the right answer or that of another card. */
+  | { kind: "truth"; statement: string; holds: boolean });
+
+const answerOf = (card: Card, direction: Direction) => card[direction === "front" ? "back" : "front"];
+
+/** Picks cards at random and mixes three kinds of questions, as far as the set allows each of them. */
+export function buildExam(deck: Deck, cards: Card[], direction: Direction, count: number, seed: string, order: Shuffle = shuffle): ExamQuestion[] {
+  const kinds = ["choice", "write", "truth"] as const;
+  return order(cards).slice(0, count).map((card, index) => {
+    const base = { cardId: card.id, prompt: card[direction], answer: answerOf(card, direction) };
+    const options = choices(deck, card, direction, seed + ":" + index);
+    const others = order(deck.cards.map(item => answerOf(item, direction)).filter(text => !accepts(deck.cards, card, direction, text)));
+    const wanted = kinds[index % kinds.length];
+    if (wanted === "choice" && options.length) return { ...base, kind: "choice", options };
+    if ((wanted === "truth" || base.answer.length > LONG) && others.length) {
+      const holds = order([true, false])[0];
+      return { ...base, kind: "truth", holds, statement: holds ? base.answer : options.find(option => option !== base.answer) ?? others[0] };
+    }
+    return { ...base, kind: "write" };
+  });
+}
+
+/** An empty answer counts as wrong, like on paper. */
+export function examCorrect(question: ExamQuestion, answer: string | undefined, deck: Deck, direction: Direction) {
+  if (!answer?.trim()) return false;
+  if (question.kind === "truth") return answer === String(question.holds);
+  if (question.kind === "choice") return answer === question.answer;
+  const card = deck.cards.find(item => item.id === question.cardId);
+  return Boolean(card && accepts(deck.cards, card, direction, answer));
+}
+
+/** The Swiss school grade from 1 to 6 in tenths. 60 percent is exactly a 4, the pass mark. */
+export function examGrade(correct: number, total: number) {
+  return Math.round((correct / Math.max(1, total) * 5 + 1) * 10) / 10;
+}
+
+export const gradeText = (grade: number) => grade.toFixed(1);

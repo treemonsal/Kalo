@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Card, Deck } from "../../lib/learning";
 import { PENALTY_MS, pickPairs, seconds, tileSize, tilesFor, type Tile } from "../../lib/match";
 import { Icon } from "./icons";
-import { haptic } from "./motion";
+import { haptic, motionDuration } from "./motion";
 import { play } from "./sound";
 import { bestTime, saveBestTime } from "./match-best";
 import { Dock } from "./progress-ui";
@@ -29,6 +29,7 @@ export default function MatchView({ deck, cards, onBack }: Props) {
   const [result, setResult] = useState<{ ms: number; best: number | null; record: boolean } | null>(null);
   const [best, setBest] = useState<number | null>(null);
   const missTimer = useRef(0);
+  const endTimer = useRef(0);
   useEffect(() => { queueMicrotask(() => setBest(bestTime(deck.id))); }, [deck.id]);
 
   useEffect(() => {
@@ -36,7 +37,7 @@ export default function MatchView({ deck, cards, onBack }: Props) {
     const timer = window.setInterval(() => setElapsed(clock() - started), 100);
     return () => window.clearInterval(timer);
   }, [phase, started]);
-  useEffect(() => () => window.clearTimeout(missTimer.current), []);
+  useEffect(() => () => { window.clearTimeout(missTimer.current); window.clearTimeout(endTimer.current); }, []);
 
   function begin() {
     setSelected(null); setMatched(new Set()); setHit([]); setMiss([]); setPenalty(0); setResult(null);
@@ -54,8 +55,9 @@ export default function MatchView({ deck, cards, onBack }: Props) {
     if (record) saveBestTime(deck.id, total);
     setBest(record ? total : previous);
     setResult({ ms: total, best: previous, record });
-    setPhase("done");
     play("goal");
+    // The last pair disappears like every other one before the result comes.
+    endTimer.current = window.setTimeout(() => setPhase("done"), motionDuration(480));
   }
 
   function tap(tile: Tile) {
@@ -80,7 +82,7 @@ export default function MatchView({ deck, cards, onBack }: Props) {
     }
   }
 
-  const time = phase === "done" && result ? result.ms : elapsed + penalty;
+  const time = result ? result.ms : elapsed + penalty;
   const pairs = tiles.length / 2;
 
   return <section className="match" data-phase={phase}>

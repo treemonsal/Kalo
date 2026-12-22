@@ -1,0 +1,33 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { advanceFocus, freshFocus, isFocus, type FocusState } from "../../lib/focus";
+import { parseStored, readStored, useStored, writeStored } from "./storage";
+
+const KEY = "kalo-focus";
+const read = (value: string | null) => parseStored(value, isFocus) ?? freshFocus();
+export const writeFocus = (state: FocusState) => writeStored(KEY, JSON.stringify(state));
+
+/** The timer and the current time. Only runs a clock while the timer runs. */
+export function useFocus() {
+  const state = read(useStored(KEY));
+  const [now, setNow] = useState(() => Date.now());
+  const running = state.end !== null;
+  useEffect(() => {
+    if (!running) return;
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 500);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [running]);
+  return { state, now, running };
+}
+
+/** Moves the stored timer on. Reads storage again, so two components or tabs never count a phase twice. */
+export function settleFocus(now: number) {
+  const before = read(readStored(KEY));
+  const after = advanceFocus(before, now);
+  if (after === before) return null;
+  writeFocus(after);
+  return { before, after };
+}

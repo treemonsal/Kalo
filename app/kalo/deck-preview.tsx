@@ -6,18 +6,18 @@ import { Icon } from "./icons";
 import { motionDuration, prefersReducedMotion, textSize } from "./motion";
 import SpeechButton from "./speech-button";
 
-type Props = { cards: Card[]; direction: Direction; onExpand: (cardId: string) => void };
+type Props = { deckId: string; cards: Card[]; direction: Direction; onExpand: (cardId: string) => void };
 
 /**
  * The set page starts with a card you can use right away, like Quizlet: tap to turn it, swipe or use the arrows to browse.
  * It only browses; rating happens in the card mode, which the expand button opens.
  */
-export default function DeckPreview({ cards, direction, onExpand }: Props) {
+export default function DeckPreview({ deckId, cards, direction, onExpand }: Props) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [touched, setTouched] = useState(false);
   const face = useRef<HTMLButtonElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number; dx: number; moved: boolean } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null);
   // Every gesture starts a new generation; older animations stop where they are, so no tap is ever swallowed.
   const generation = useRef(0);
   // Where browsing is heading; the shown card follows once the old one has left. Quick taps add up here.
@@ -63,17 +63,18 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
     await animate([{ transform: "perspective(900px) rotateX(-90deg)" }, { transform: "perspective(900px) rotateX(0deg)" }], 190, "cubic-bezier(.2,.8,.2,1)");
   }
 
-  async function go(step: -1 | 1, from = 0) {
+  async function go(step: -1 | 1, from = 0, fromY = 0) {
     const target = Math.min(heading.current, cards.length - 1) + step;
     if (target < 0 || target >= cards.length) {
       // An extra tap at the boundary must not cancel the valid move already in flight.
-      if (from && heading.current === position) void animate([{ transform: "translateX(" + from + "px)" }, { transform: "translateX(0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
+      if (from && heading.current === position) void animate([{ transform: "translate(" + from + "px, " + fromY + "px)" }, { transform: "translate(0, 0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
       return;
     }
     const id = interrupt();
     heading.current = target;
     if (prefersReducedMotion()) { setIndex(target); setFlipped(false); return; }
-    await animate([{ transform: "translateX(" + from + "px)", opacity: 1 }, { transform: "translateX(" + -step * 60 + "%)", opacity: 0 }], 150, "cubic-bezier(.4,0,1,1)");
+    // The card keeps going the way it was pushed, up or down included.
+    await animate([{ transform: "translate(" + from + "px, " + fromY + "px)", opacity: 1 }, { transform: "translate(" + -step * 60 + "%, " + fromY * 2 + "px)", opacity: 0 }], 150, "cubic-bezier(.4,0,1,1)");
     if (id !== generation.current) return;
     setIndex(target);
     setFlipped(false);
@@ -82,7 +83,9 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
 
   function down(event: PointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary) return;
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, moved: false };
+    // Phones send no click after a swipe, so the marker of the last swipe must not swallow this tap.
+    dragged.current = false;
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false };
   }
   function move(event: PointerEvent<HTMLButtonElement>) {
     const current = drag.current;
@@ -90,9 +93,14 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
     const dx = event.clientX - current.x, dy = event.clientY - current.y;
     // Vertical movement is page scrolling: let it go.
     if (!current.moved && Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 8) { drag.current = null; return; }
-    if (Math.abs(dx) > 8) current.moved = true;
+    if (Math.abs(dx) > 8 && !current.moved) {
+      current.moved = true;
+      // Keeps the card in hand when the mouse leaves it.
+      try { face.current.setPointerCapture(event.pointerId); } catch { /* The gesture still ends with pointerup on the card. */ }
+    }
     current.dx = dx;
-    if (current.moved) face.current.style.transform = "translateX(" + dx + "px) rotate(" + dx / 60 + "deg)";
+    current.dy = dy;
+    if (current.moved) face.current.style.transform = "translate(" + dx + "px, " + dy + "px) rotate(" + dx / 60 + "deg)";
   }
   function up(event: PointerEvent<HTMLButtonElement>) {
     const current = drag.current;
@@ -102,8 +110,8 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
     if (!current.moved) return;
     // A swipe ends with a click event; it must not also turn the card.
     dragged.current = true;
-    if (Math.abs(current.dx) > 56) void go(current.dx < 0 ? 1 : -1, current.dx);
-    else void animate([{ transform: "translateX(" + current.dx + "px)" }, { transform: "translateX(0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
+    if (Math.abs(current.dx) > 56) void go(current.dx < 0 ? 1 : -1, current.dx, current.dy);
+    else void animate([{ transform: "translate(" + current.dx + "px, " + current.dy + "px)" }, { transform: "translate(0, 0)" }], 220, "cubic-bezier(.2,.8,.2,1)");
   }
 
   return <section className="deck-preview" aria-label="Karten durchblättern">
@@ -119,7 +127,7 @@ export default function DeckPreview({ cards, direction, onExpand }: Props) {
         <span className="preview-copy" data-size={textSize(text)}>{text}</span>
         {!touched && position === 0 && <span className="preview-hint">Tippen zum Umdrehen</span>}
       </button>
-      <SpeechButton key={flipped ? other : direction} text={text} storageKey={"kalo-speech:" + (flipped ? other : direction)} className="preview-speak" />
+      <SpeechButton text={text} deckId={deckId} side={flipped ? other : direction} className="preview-speak" />
     </div>
     <div className="preview-controls">
       <button type="button" className="icon-button" aria-label="Vorherige Karte" disabled={position === 0} onClick={() => void go(-1)}><Icon kind="chevronLeft" /></button>

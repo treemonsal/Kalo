@@ -1,0 +1,81 @@
+/* Kalo, the mascot. Held frames (step-end) instead of gliding: calm, a little like a flip book. */
+.kalo-mascot { display: block; flex: none; overflow: visible; }
+.kalo-mascot :is(g, path, rect, circle) { transform-box: view-box; }
+.k-card { fill: var(--ink); }
+.k-legs, .k-chin { fill: #cfc8bb; }
+.k-smile { fill: none; stroke: var(--page); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.k-ear, .k-accent { fill: #d97757; }
+.k-dark { fill: var(--page); }
+.k-prop { fill: var(--muted); }
+.k-page { fill: #fffaf0; }
+.k-page-back { fill: #ded6c8; }
+.k-green { fill: var(--known-ink); }
+.k-fire { fill: var(--mark); }
+.k-lines { fill: none; stroke: #a69f95; stroke-width: 2; }
+.k-band { fill: none; stroke: #8f897e; stroke-width: 5; }
+.k-steam, .k-handle { fill: none; stroke: var(--muted); stroke-width: 3; }
+.k-handle { stroke: #d97757; }
+.k-stick { stroke: #d97757; stroke-width: 6; stroke-linecap: round; }
+.k-glass { fill: #fffaf0; stroke: #8f897e; stroke-width: 4; }
+.k-turn, .k-confetti { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .k-eyes { transform-origin: 0 49px; animation: k-blink 5.2s step-end infinite; }
+  .k-ear { transform-origin: 69px 35px; animation: k-ear 7.4s step-end infinite; }
+  .k-body { transform-origin: 48px 76px; animation: k-breathe 2.8s step-end infinite; }
+
+  [data-scene="wave"] .k-arm-right { transform-origin: 77px 47px; animation: k-wave .9s step-end infinite; }
+  [data-scene="read"] .k-eyes { animation: k-scan 3.2s step-end infinite; }
+  [data-scene="read"] .k-turn { transform-origin: 48px 0; animation: k-turn 6.4s step-end infinite; }
+  [data-scene="music"] .k-body { animation: k-nod 1.7s step-end infinite; }
+  [data-scene="music"] .k-eyes { animation: none; }
+  .k-float { animation: k-float 3.4s step-end infinite; }
+  .k-float.k-late { animation-delay: -1.7s; }
+  [data-scene="sleep"] .k-body { animation: k-snooze 3.6s step-end infinite; }
+  [data-scene="sleep"] :is(.k-eyes, .k-ear) { animation: none; }
+  .k-z { opacity: 0; animation: k-appear 3.6s step-end infinite; }
+  .k-z.k-late { animation-name: k-appear-late; }
+  [data-scene="cheer"] .k-jump { animation: k-jump 1.1s step-end infinite; }
+  [data-scene="cheer"] .k-eyes { animation: none; }
+  .k-confetti { animation: k-confetti 1.1s step-end infinite; }
+  .k-dot { opacity: 0; animation: k-appear 2.8s step-end infinite; }
+  .k-dot.k-mid { animation-name: k-appear-mid; }
+  .k-dot.k-late { animation-name: k-appear-late; }
+  [data-scene="coffee"] :is(.k-sip, .k-arm-right) { animation: k-sip 5s step-end infinite; }
+  .k-steam { animation: k-steam 1.2s step-end infinite; }
+  [data-scene="write"] :is(.k-pencil, .k-arm-right) { animation: k-pencil 1.6s step-end infinite; }
+  .k-write { stroke-dasharray: 1; animation: k-draw 6.4s steps(12, end) infinite; }
+  [data-scene="search"] :is(.k-look, .k-arm-right) { animation: k-look 4s step-end infinite; }
+  .k-flicker { transform-origin: 86px 47px; animation: k-flicker .8s step-end infinite; }
+  [data-scene="flame"] .k-eyes { animation: none; }
+  .k-toss { animation: k-toss 1.8s linear infinite; }
+  .k-toss.k-mid { animation-delay: -.6s; }
+  .k-toss.k-late { animation-delay: -1.2s; }
+  [data-scene="juggle"] .k-arm-left { animation: k-hand .6s step-end infinite; }
+  [data-scene="juggle"] .k-arm-right { animation: k-hand .6s step-end -.3s infinite; }
+}
+/* A still picture shows the scene at its clearest moment. */
+@media (prefers-reduced-motion: reduce) { .k-confetti { opacity: 1; } .k-toss.k-mid { transform: translate(-28px, 14px); } .k-toss.k-late { transform: translate(28px, 14px); } }
+
+@keyframes k-blink { 0%, 48%, 52%, 100% { transform: none; } 46%, 50% { transform: scaleY(.18); } }
+@keyframes k-ear { 0%, 74%, 82%, 100% { transform: none; } 70%, 78% { transform: rotate(-9deg) translate(1px, -2px); } }
+@keyframes k-breathe { 0%, 100% { transform: none; } 50% { transform: translateY(1.5px) scaleY(.982); } }
+@keyframes k-wave { 0%, 100% { transform: none; } 50% { transform: rotate(-28deg) translateY(-3px); } }
+@keyframes k-scan { 0%, 100% { transform: translateX(-3px); } 20% { transform: none; } 40% { transform: translateX(3px); } 60% { transform: translate(-3px, 2px); } 74% { transform: translate(0, 2px); } 88% { transform: translate(3px, 2px); } }
+@keyframes k-turn { 0%, 100% { opacity: 0; transform: none; } 88% { opacity: 1; transform: scaleX(.8); } 91% { opacity: 1; transform: scaleX(.3); } 94% { opacity: 1; transform: scaleX(-.4); } 97% { opacity: 1; transform: scaleX(-.9); } }
+@keyframes k-nod { 0%, 100% { transform: rotate(-3deg); } 25% { transform: rotate(-3deg) translateY(2px); } 50% { transform: rotate(3deg); } 75% { transform: rotate(3deg) translateY(2px); } }
+@keyframes k-float { 0% { opacity: 0; transform: translateY(8px); } 20% { opacity: 1; transform: translateY(4px); } 45% { opacity: 1; transform: translate(-2px, 0); } 70% { opacity: .6; transform: translateY(-5px); } 90%, 100% { opacity: 0; } }
+@keyframes k-snooze { 0%, 100% { transform: none; } 50% { transform: scaleY(.965); } }
+@keyframes k-appear { 0%, 100% { opacity: 0; } 20% { opacity: 1; } 90% { opacity: 0; } }
+@keyframes k-appear-mid { 0%, 100% { opacity: 0; } 38% { opacity: 1; } 90% { opacity: 0; } }
+@keyframes k-appear-late { 0%, 100% { opacity: 0; } 56% { opacity: 1; } 90% { opacity: 0; } }
+@keyframes k-jump { 0%, 60%, 100% { transform: none; } 12% { transform: translateY(-6px); } 24% { transform: translateY(-9px); } 44% { transform: translateY(-5px); } }
+@keyframes k-confetti { 0%, 100% { opacity: 0; transform: translateY(6px); } 14% { opacity: 1; transform: none; } 50% { opacity: 1; transform: translateY(5px); } 78% { opacity: 0; } }
+@keyframes k-sip { 0%, 72%, 100% { transform: none; } 48% { transform: translate(-7px, -4px); } 54% { transform: translate(-15px, -8px) rotate(-1deg); } }
+@keyframes k-steam { 0%, 100% { transform: none; } 50% { transform: translate(-2px, -2px); } }
+@keyframes k-pencil { 0%, 100% { transform: none; } 25% { transform: translate(-6px, 1px); } 50% { transform: translate(-14px, 0); } 75% { transform: translate(-8px, 2px); } }
+@keyframes k-draw { 0% { stroke-dashoffset: 1; } 75%, 100% { stroke-dashoffset: 0; } }
+@keyframes k-look { 0%, 100% { transform: none; } 30% { transform: translate(-9px, 3px); } 55% { transform: translate(-18px, 0); } 80% { transform: translate(-8px, -3px); } }
+@keyframes k-flicker { 0%, 100% { transform: none; } 33% { transform: scale(.94, 1.06); } 66% { transform: scale(1.05, .95); } }
+@keyframes k-toss { 0% { transform: translate(30px, 30px); } 15% { transform: translate(24px, 8px) rotate(0); } 40% { transform: translate(0, -2px); } 65% { transform: translate(-24px, 8px); } 80% { transform: translate(-30px, 30px); } 90% { transform: translate(0, 40px); } 100% { transform: translate(30px, 30px); } }
+@keyframes k-hand { 0%, 100% { transform: none; } 50% { transform: translateY(-4px); } }

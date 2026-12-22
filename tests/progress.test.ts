@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { apply as applyShuffled, dayOf, empty, question, type Action, type Workspace } from "../lib/learning.ts";
-import { examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week } from "../lib/progress.ts";
+import { badges, newBadge, records } from "../lib/badges.ts";
+import { dayGreeting, dayNote, examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week } from "../lib/progress.ts";
 
 const keep = <T,>(items: T[]) => items;
 const apply = (state: Workspace, action: Action, time: number) => applyShuffled(state, action, time, keep);
@@ -193,4 +194,24 @@ test("Tagespensum bis zur Prüfung verteilt offene Karten auf die verbleibenden 
   assert.deepEqual(examPace(s, s.decks[0], now), { days: 4, open: 10, perDay: 3 });
   s = apply(s, { type: "setDeckMeta", deckId: d.id, examDate: day(0) }, now);
   assert.equal(examPace(s, s.decks[0], now), null, "am Prüfungstag kein Pensum mehr");
+});
+
+test("Abzeichen folgen dem Lernstand und gehen nie verloren", () => {
+  const s = deck(empty(), "A", 12);
+  const learned: Workspace = { ...s, progress: Object.fromEntries(s.decks[0].cards.slice(0, 10).map(card => [card.id + ":front", { seen: true, streak: 2, missed: false }])) };
+  assert.equal(newBadge(s, learned, now)?.at, 10);
+  assert.equal(newBadge(learned, learned, now), undefined, "nur einmal melden");
+  const kept: Workspace = { ...s, records: records(learned, now) };
+  assert.deepEqual(badges(kept, now).filter(badge => badge.earned).map(badge => badge.at), [10], "bleibt nach dem Neustart eines Sets");
+});
+
+test("Begrüssung und Satz zum Tag", () => {
+  const at = (time: string) => dayGreeting(Date.parse("2026-11-04T" + time + ":00+01:00"));
+  assert.deepEqual([at("07:00"), at("12:00"), at("19:00"), at("00:30")], ["Guten Morgen", "Guten Tag", "Guten Abend", "Hallo"]);
+  const s = deck(empty(), "A", 30);
+  assert.equal(dayNote(s, now), "Was lernst du heute?");
+  const withDays = (days: Record<string, number>): Workspace => ({ ...s, stats: { days: Object.fromEntries(Object.entries(days).map(([key, points]) => [key, { cards: points, points, correct: 0, secured: 0, ms: 0 }])) } });
+  assert.equal(dayNote(withDays({ [day(0)]: 19 }), now), "Noch 1 Punkt bis zum Tagesziel.");
+  assert.equal(dayNote(withDays({ [day(-1)]: 20, [day(0)]: 5 }), now), "Noch 15 Punkte für Tag 2 deiner Serie.");
+  assert.equal(dayNote(withDays({ [day(-1)]: 20, [day(0)]: 20 }), now), "Tagesziel erreicht, 2 Tage in Folge.");
 });

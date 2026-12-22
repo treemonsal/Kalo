@@ -68,7 +68,7 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
     return () => window.removeEventListener("keydown", key);
   });
 
-  if (failed) return <EmptyState icon="swords" title="Duell nicht verfügbar" text={failed}><button className="button primary" onClick={onHome}>Zu Home</button></EmptyState>;
+  if (failed) return <EmptyState scene="search" title="Duell nicht verfügbar" text={failed}><button className="button primary" onClick={onHome}>Zu Home</button></EmptyState>;
   if (!duel) return <div className="skeleton block" aria-label="Duell wird geladen" />;
   const question = duel.questions[index];
   const correct = answers.filter((answer, i) => answer === duel.questions[i]?.answer).length;
