@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
-import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
+import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, learnable, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
+import { canon, closest, spelling } from "../../lib/spelling";
 import LearnScreen, { LearnPanel } from "./learn-screen";
 import { GoalBanner, nextDock } from "./progress-ui";
 import { play } from "./sound";
@@ -27,7 +28,9 @@ const modeTitle = { learn: "Lernen", cram: "Pauken", review: "Wiederholen" };
 const grades = ["Noch nicht", "Schwer", "Gut", "Einfach"] as const;
 /** Pause before a correct answer moves on by itself: long enough to see it, short enough to keep the flow. */
 export const AUTO_ADVANCE_MS = 1100;
-const normal = (text: string) => text.normalize("NFC").toLocaleLowerCase("de-CH").trim().replace(/\s+/g, " ");
+/** A forgiven slip needs a second look at the right spelling. */
+const SPELLING_MS = 2400;
+const slipped = (off: number) => off > 0 && off < Infinity;
 
 export function positionOf(session: Session | null | undefined) {
   return session ? [session.id, session.round, session.cursor].join(":") : "";
@@ -129,7 +132,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     if (!q || submitted.current === current) return false;
     submitted.current = current;
     const from = current;
-    const correct = self ?? (value !== "" && (q.kind === "choice" ? value === q.answer : accepts(q.deck.cards, q.card, session.direction, value)));
+    const correct = self ?? (value !== "" && (q.kind === "choice" ? value === q.answer : accepts(q.deck, q.card, session.direction, value)));
     // Sound and colour on the same frame, before the server answers.
     if (show) { setResult({ q, submitted: value, correct, from, to: null }); play(correct ? (q.gold ? "gold" : "correct") : "wrong"); }
     const wasSecure = secure(workspace, q.card.id, session.direction);
@@ -153,12 +156,13 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
 
   // A correct answer moves on by itself once it is saved; only mistakes wait for «Weiter», because that is where learning happens.
   const autoKey = shown?.correct && shown.to ? shown.from : "";
+  const pause = shown?.correct && shown.q.kind === "write" && slipped(closest(shown.submitted, shown.q.answer).off) ? SPELLING_MS : AUTO_ADVANCE_MS;
   useEffect(() => {
     if (!autoKey) return;
     // Someone who opened the examples is reading: then «Weiter» waits for them.
-    const timer = window.setTimeout(() => { if (!document.querySelector("dialog[open]")) advance(); }, AUTO_ADVANCE_MS);
+    const timer = window.setTimeout(() => { if (!document.querySelector("dialog[open]")) advance(); }, pause);
     return () => window.clearTimeout(timer);
-  }, [autoKey]);
+  }, [autoKey, pause]);
 
   const answering = useAnswer({ key: draftKey + ":" + current, q: shown ? null : q, busy, direction: session.direction, submit,
     rate: async grade => Boolean(await mutate({ type: "rate", sessionId: session.id, cursor: session.cursor, grade })) });
@@ -193,7 +197,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   if (!view) return <LearnScreen {...screen}>{null}</LearnScreen>;
   const asked = shown ? shown.from : current;
   // Before the answer the button is already there, only quiet: tapping an option changes colours, never the layout.
-  const next = shown ? <NextButton key={"next:" + shown.from} auto={shown.correct} disabled={shown.to === null} onClick={() => advance()} />
+  const next = shown ? <NextButton key={"next:" + shown.from} auto={shown.correct ? pause : undefined} disabled={shown.to === null} onClick={() => advance()} />
     : <button key="wait" className="button primary" disabled>Weiter</button>;
   const parts: Parts = view.kind === "choice" ? {
     zone: <Choices options={view.options} answer={view.answer} picked={shown ? shown.submitted : null} disabled={busy} onPick={option => void submit(option)} />,
@@ -269,21 +273,27 @@ function CardList({ items }: { items: { id: string; text: string; level: number 
 }
 
 /** «Weiter». After a correct answer it fills up while the pause runs, so moving on by itself is never a surprise. */
-function NextButton({ disabled, auto, onClick }: { disabled?: boolean; auto?: boolean; onClick: () => void }) {
+function NextButton({ disabled, auto, onClick }: { disabled?: boolean; auto?: number; onClick: () => void }) {
   return <button className="button primary next-button" data-auto={auto && !disabled ? true : undefined} disabled={disabled} autoFocus={finePointer()} onClick={onClick}
-    style={{ "--auto-ms": AUTO_ADVANCE_MS + "ms" } as CSSProperties}>Weiter</button>;
+    style={{ "--auto-ms": (auto ?? 0) + "ms" } as CSSProperties}>Weiter</button>;
 }
 
 /** A result as one line: the mark and the words, no box. Green check for right, red cross for a wrong answer. */
-function AnswerLine({ correct, text, label }: { correct: boolean; text: string; label: string }) {
+function AnswerLine({ correct, text, label, other }: { correct: boolean; text: string; label: string; other?: string }) {
+  // Close, but not right: the letters in which the two lines differ stand out, so nobody has to compare them.
+  const pieces = other ? spelling(other, text) : null;
   return <p className="answer-line" data-result={correct ? "correct" : "incorrect"}>
-    <Icon kind={correct ? "check" : "close"} /><span className="sr-only">{label}: </span><span {...fitText(text)}>{text}</span></p>;
+    <Icon kind={correct ? "check" : "close"} /><span className="sr-only">{label}: </span>
+    <span {...fitText(text)}>{pieces ? pieces.map((piece, i) => piece.missed ? <mark key={i}>{piece.text}</mark> : piece.text) : text}</span></p>;
 }
 
 function CorrectAnswer({ submitted, answer }: { submitted: string; answer: string }) {
+  const { text, off } = closest(submitted, answer);
+  // A slip is forgiven, but the line shows the right spelling with the corrected letters marked.
+  const line = slipped(off) ? text : submitted;
   return <>
-    <AnswerLine correct text={submitted} label="Richtig" />
-    {normal(submitted) !== normal(answer) && <p className="answer-note">Musterantwort: {answer}</p>}
+    {slipped(off) ? <AnswerLine correct text={text} other={submitted} label="Richtig, genau geschrieben" /> : <AnswerLine correct text={submitted} label="Richtig" />}
+    {canon(line) !== canon(answer) && <p className="answer-note">Musterantwort: {answer}</p>}
   </>;
 }
 
@@ -346,7 +356,8 @@ function useAnswer({ key, q, busy, direction, submit: saveAnswer, rate: saveRate
     if (!q) return { zone: null };
     function check(text: string) {
       if (!q || !text.trim() || busy) return;
-      if (accepts(q.deck.cards, q.card, direction, text)) submit(text);
+      // The verdict is sent along: the correction of the set may be changed on another device before this answer arrives.
+      if (accepts(q.deck, q.card, direction, text)) submit(text, true);
       else { update({ phase: "wrong" }); play("wrong"); }
     }
     if (q.kind === "write" && phase === "input") return {
@@ -356,8 +367,8 @@ function useAnswer({ key, q, busy, direction, submit: saveAnswer, rate: saveRate
     };
     if (q.kind === "write") return {
       zone: <>
-        {answer.trim() && <AnswerLine correct={false} text={answer} label="Deine Antwort" />}
-        <AnswerLine correct text={q.answer} label="Richtige Antwort" />
+        {answer.trim() && <AnswerLine correct={false} text={answer} other={q.answer} label="Deine Antwort" />}
+        <AnswerLine correct text={q.answer} other={answer} label="Richtige Antwort" />
         <ExampleHint examples={q.card.examples} answer={q.answer} />
       </>,
       main: <button key="wrong" className="button primary next-button" disabled={busy} autoFocus={finePointer()} onClick={() => submit(answer, false, false)}>Weiter</button>,
@@ -389,7 +400,7 @@ function Finish({ screen, session, workspace, busy, mastered, open, front, now, 
   const deck = workspace.decks.find(item => item.id === session.deckId);
   const recent = workspace.mistakes[session.deckId + ":" + session.direction] ?? [];
   const selection = deck?.cards.filter(card => session.filter === "all" || (session.filter === "starred" ? card.starred : recent.includes(card.id))) ?? [];
-  const otherOpen = selection.filter(card => !session.initial.includes(card.id) && (workspace.progress[card.id + ":" + session.direction]?.streak ?? 0) < 2).length;
+  const otherOpen = selection.filter(card => !session.initial.includes(card.id) && learnable(workspace, card.id, session.direction)).length;
   const stop = <button className="text-button" onClick={onHome}>Fertig für heute</button>;
   // After every kind of round the same pair: one more small step, or stop for today.
   const go = (label: ReactNode, onClick: () => void) => <button className="button primary next-step" autoFocus={finePointer()} disabled={busy} onClick={onClick}>{label}</button>;

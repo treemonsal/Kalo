@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { dayOf, type Deck, type Direction, type Workspace } from "../../lib/learning";
+import { dayOf, refreshing, type Deck, type Direction, type Workspace } from "../../lib/learning";
 import { dayGreeting, dayNote, dayStats, daysAway, examIn, examPace, goalOf, hourOf, openCards, recentDecks, streak, type Step } from "../../lib/progress";
 import { growthOf, homeScene, nextScene, SCENES, type Growth, type Scene } from "../../lib/mascot";
 import { DeckTile } from "./deck-tile";
@@ -40,7 +40,7 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
   const primary = step.kind === "resume"
     ? { deckId: step.deckId, label: "Weiterlernen", title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, progress: recent?.mode !== "Karten" ? recent?.progress : undefined, open: () => onStep(step) }
     : recent ? { deckId: recent.deckId, label: "Weiterlernen · " + recent.mode, title: recent.title, detail: recent.detail, progress: recent.progress, open: recent.onOpen }
-      : step.kind === "review" && dueSets[0] ? { deckId: dueSets[0].deck.id, label: "Jetzt wiederholen", title: dueSets[0].deck.title, detail: plural(dueCount, "fällige Karte", "fällige Karten"), open: () => onReview(dueSets[0]) }
+      : step.kind === "review" && dueSets[0] ? { deckId: dueSets[0].deck.id, label: refreshing(dueSets[0].deck, now) ? "Vor der Prüfung auffrischen" : "Jetzt wiederholen", title: dueSets[0].deck.title, detail: plural(dueCount, "fällige Karte", "fällige Karten"), open: () => onReview(dueSets[0]) }
         : step.kind !== "done" ? { deckId: step.deckId, label: stepAction(step), title: workspace.decks.find(deck => deck.id === step.deckId)?.title ?? step.label, detail: step.detail, open: () => onStep(step) } : null;
 
   const primaryDeck = primary && workspace.decks.find(deck => deck.id === primary.deckId);

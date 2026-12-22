@@ -1,4 +1,4 @@
-import { DEFAULT_GOAL, LEARN_UNIT, dayOf, dueCards, secure, type Day, type Deck, type Direction, type Workspace } from "./learning.ts";
+import { DEFAULT_GOAL, LEARN_UNIT, dayOf, dueCards, lapsed, secure, type Day, type Deck, type Direction, type Workspace } from "./learning.ts";
 import { MISSED_DAYS } from "./mascot.ts";
 
 const DAY = 86_400_000;
@@ -123,7 +123,7 @@ function securedIds({ reviews, progress }: Workspace) {
   const ids = new Set<string>();
   const add = (key: string) => ids.add(key.slice(0, key.lastIndexOf(":")));
   for (const key in reviews) if (reviews[key].state === 2) add(key);
-  for (const key in progress) if (progress[key].streak === 2) add(key);
+  for (const key in progress) if (progress[key].streak === 2 && !lapsed(reviews[key])) add(key);
   secured.set(reviews, { progress, ids });
   return ids;
 }
@@ -232,16 +232,16 @@ export function nextStep(state: Workspace, now: number, focusDeckId?: string, de
 
   const focus = decks.find(deck => deck.id === (focusDeckId ?? session?.deckId));
   const ordered = focus ? [focus, ...decks.filter(deck => deck !== focus)] : decks;
-  const learnable = ordered.map(deck => ({ deck, open: openCards(state, deck).filter(card => (state.progress[card.id + ":front"]?.streak ?? 0) < 2).length }))
+  const ahead = ordered.map(deck => ({ deck, open: openCards(state, deck).length }))
     .find(item => item.open > 0);
   if (focus) {
     const shaky = (state.mistakes[focus.id + ":front"] ?? []).length;
-    if (learnable?.deck === focus) return { kind: "learn", deckId: focus.id, count: Math.min(LEARN_UNIT, learnable.open),
-      label: "Nächste Einheit " + focus.title, detail: Math.min(LEARN_UNIT, learnable.open) + " neue Karten · etwa " + minutes(LEARN_UNIT * 3) + " Minuten" };
+    if (ahead?.deck === focus) return { kind: "learn", deckId: focus.id, count: Math.min(LEARN_UNIT, ahead.open),
+      label: "Nächste Einheit " + focus.title, detail: Math.min(LEARN_UNIT, ahead.open) + (ahead.open === 1 ? " Karte" : " Karten") + " · etwa " + minutes(LEARN_UNIT * 3) + " Minuten" };
     if (shaky) return { kind: "cram", deckId: focus.id, direction: "front", count: shaky, label: shaky + " wacklige Karten pauken", detail: focus.title };
   }
-  if (learnable) return { kind: "learn", deckId: learnable.deck.id, count: Math.min(LEARN_UNIT, learnable.open),
-    label: "Weiter mit " + learnable.deck.title, detail: learnable.open + " Karten noch nicht sicher" };
+  if (ahead) return { kind: "learn", deckId: ahead.deck.id, count: Math.min(LEARN_UNIT, ahead.open),
+    label: "Weiter mit " + ahead.deck.title, detail: ahead.open + " Karten noch nicht sicher" };
   return { kind: "done", label: "Alles erledigt", detail: "Alle Karten sitzen. Die nächsten kommen, wenn sie fällig sind." };
 }
 

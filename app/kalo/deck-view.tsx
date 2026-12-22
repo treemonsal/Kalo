@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dayOf, dueCards, reviewQueue, type Card, type Deck, type Direction, type Filter, type Workspace } from "../../lib/learning";
+import { dayOf, dueAt, dueCards, learnable, reviewQueue, type Card, type Deck, type Direction, type Filter, type Workspace } from "../../lib/learning";
 import { examIn, examPace, sitting } from "../../lib/progress";
 import { Icon, RowIcon, type IconKind } from "./icons";
 import ProgressLine from "./progress-beam";
@@ -22,7 +22,7 @@ type Props = {
   /** The view before this one. Coming out of a round that is not finished, Kalo is sad and shows how much is left. */
   from: View | null;
   direction: Direction; filter: Filter; writing: boolean;
-  onDirection: (value: Direction) => void; onFilter: (value: Filter) => void; onWriting: (value: boolean) => void;
+  onDirection: (value: Direction) => void; onFilter: (value: Filter) => void; onWriting: (value: boolean) => void; onStrict: (value: boolean) => Promise<boolean>;
   onEditCards: EditCards; onCards: () => void; onCardsAt: (cardId: string) => void; onStart: (mode: "learn" | "cram" | "review") => void;
   onResume?: () => void; onStar: (cardId: string, starred: boolean) => void;
   onMatch: () => void; onExam: () => void;
@@ -44,10 +44,10 @@ export default function DeckView(props: Props) {
   const done = sitting(workspace, deck);
   // When the next card of this side comes due, for «0 fällig · morgen».
   const next = visible.reduce((soonest, card) => {
-    const at = Date.parse(workspace.reviews[card.id + ":" + direction]?.due ?? "");
+    const at = dueAt(workspace, card.id + ":" + direction, time);
     return at > time && at < soonest ? at : soonest;
   }, Infinity);
-  const open = visible.filter(card => (workspace.progress[card.id + ":" + direction]?.streak ?? 0) < 2).length;
+  const open = visible.filter(card => learnable(workspace, card.id, direction)).length;
   const starred = deck.cards.filter(card => card.starred).length;
   const saved = workspace.passes?.[deck.id + ":" + direction];
   const resume = saved && !saved.done && saved.filter === filter && saved.index > 0 ? saved : null;
@@ -74,8 +74,8 @@ export default function DeckView(props: Props) {
     { mode: "match", icon: "match", title: "Zuordnen", text: visible.length < 2 ? "ab 2 Karten" : best ? seconds(best) : "auf Zeit" },
     { mode: "exam", icon: "exam", title: "Probeprüfung", text: visible.length < EXAM_MIN_CARDS ? "ab " + EXAM_MIN_CARDS + " Karten" : grade ? "Note " + gradeText(grade) : "mit Note" },
   ];
-  // Eine Hauptaktion: neue Karten lernen, sonst fällige wiederholen. Die übrigen Modi stehen kleiner darunter.
-  const lead = !open && (due || ready) ? "review" : "learn";
+  // Eine Hauptaktion: das, wovon mehr wartet. Vor einer Prüfung ist das die Wiederholung, auch wenn eine Karte noch offen ist.
+  const lead = due > open || !open && ready ? "review" : "learn";
   const modes = [...allModes.filter(m => m.mode === lead), ...allModes.filter(m => m.mode !== lead)];
 
   return <>
@@ -114,9 +114,9 @@ export default function DeckView(props: Props) {
 
     {/* The choice applies to every mode above, so it reads like a sentence and opens a sheet. */}
     <button className="chip options-pill" aria-haspopup="dialog" onClick={() => setOptions(true)}><Icon kind="sliders" size="s" /><span className="sr-only">Lernoptionen: </span>
-      <span>{[filter === "starred" ? "Markierte Karten" : filter === "mistakes" ? "Letzte Fehler" : "Alle Karten", direction === "back" ? "Rückseite zuerst" : "Vorderseite zuerst", ...(writing ? ["nur schreiben"] : [])].join(" · ")}</span></button>
-    {options && <OptionsSheet deckId={deck.id} direction={direction} filter={filter} writing={writing} starred={starred} mistakes={deck.cards.filter(card => workspace.mistakes[deck.id + ":" + direction]?.includes(card.id)).length}
-      onDirection={props.onDirection} onFilter={props.onFilter} onWriting={props.onWriting} onClose={() => setOptions(false)} />}
+      <span>{[filter === "starred" ? "Markierte Karten" : filter === "mistakes" ? "Letzte Fehler" : "Alle Karten", direction === "back" ? "Rückseite zuerst" : "Vorderseite zuerst", ...(writing ? ["nur schreiben"] : []), ...(deck.strict ? ["streng"] : [])].join(" · ")}</span></button>
+    {options && <OptionsSheet deckId={deck.id} strict={Boolean(deck.strict)} direction={direction} filter={filter} writing={writing} starred={starred} mistakes={deck.cards.filter(card => workspace.mistakes[deck.id + ":" + direction]?.includes(card.id)).length}
+      onDirection={props.onDirection} onFilter={props.onFilter} onWriting={props.onWriting} onStrict={props.onStrict} onClose={() => setOptions(false)} />}
     {!visible.length && <p className="quiet-line"><Icon kind="alert" /> In dieser Auswahl sind keine Karten. Tippe auf die Lernoptionen und wähle andere.</p>}
 
     <section className="set-list" aria-labelledby="cards-title">

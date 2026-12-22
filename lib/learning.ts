@@ -2,6 +2,7 @@ import { DefaultScheduler, type Grade } from "ts-fsrs";
 // DefaultScheduler loads its model on demand. Naming it here lets it arrive with the app instead of one round trip later.
 import "ts-fsrs/models/fsrs-7";
 import { z } from "zod";
+import { canon, forms, misses } from "./spelling.ts";
 
 const side = z.string().trim().min(1).max(1500);
 const key = z.string().uuid();
@@ -21,6 +22,8 @@ const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const deckShape = deckInput.extend({
   id: key, cards: z.array(cardShape).min(1).max(400),
   examDate: dateKey.nullable().optional(), subject: z.string().trim().max(40).nullable().optional(),
+  /** Typed answers have to be spelled exactly. Missing means the usual, relaxed way. */
+  strict: z.boolean().optional(),
 });
 const directionShape = z.enum(["front", "back"]);
 export const MAX_LEARN_ROUNDS = 4;
@@ -123,7 +126,7 @@ export const actionShape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cardPass"), deckId: key, direction: directionShape, filter: filterShape,
     order: z.array(key).max(400), index: z.number().int().min(0).max(400), known: z.array(key).max(400), later: z.array(key).max(400), done: z.boolean() }),
   z.object({ type: z.literal("setGoal"), goal: z.number().int().min(5).max(200) }),
-  z.object({ type: z.literal("setDeckMeta"), deckId: key, examDate: dateKey.nullable().optional(), subject: z.string().trim().max(40).nullable().optional() }),
+  z.object({ type: z.literal("setDeckMeta"), deckId: key, examDate: dateKey.nullable().optional(), subject: z.string().trim().max(40).nullable().optional(), strict: z.boolean().optional() }),
   z.object({ type: z.literal("restore"), data: workspaceShape }),
 ]);
 export type Action = z.input<typeof actionShape>;
@@ -207,7 +210,7 @@ export function roundDigest(state: Workspace, session: Pick<Session, "mode" | "d
   const cards = new Map(state.decks.flatMap(deck => deck.cards.filter(card => selected.has(card.id)).map(card => [card.id, card] as const)));
   return hash(JSON.stringify(session.queue.map(id => {
     const card = cards.get(id);
-    const tally = session.mode === "learn" ? state.progress[reviewKey(id, session.direction)] ?? blank() : null;
+    const tally = session.mode === "learn" ? stage(state, reviewKey(id, session.direction)) : null;
     return [card && cardLearningDigest(card), tally && [tally.seen, tally.streak, tally.missed]];
   }))).toString(36);
 }
@@ -224,11 +227,21 @@ export function empty(): Workspace {
   return { decks: [], session: null, reviews: {}, progress: {}, mistakes: {}, lastSort: null };
 }
 
-/** A card sits when it was learned in a learn session or has graduated in the review schedule. */
-export function secure(state: Workspace, cardId: string, direction: Direction) {
-  const key = reviewKey(cardId, direction);
-  return state.progress[key]?.streak === 2 || state.reviews[key]?.state === 2;
+/** A forgotten card: it had graduated and was answered wrongly since. */
+export const lapsed = (review: Review | undefined) => review?.state === 3;
+
+/** Where a card stands in «Lernen». A forgotten one needs to be written once more. */
+function stage(state: Workspace, key: string) {
+  const progress = state.progress[key] ?? blank();
+  return progress.streak === 2 && lapsed(state.reviews[key]) ? { seen: true, streak: 1, missed: true } : progress;
 }
+
+/** Whether «Lernen» still offers this side of a card. */
+export const learnable = (state: Workspace, cardId: string, direction: Direction) => stage(state, reviewKey(cardId, direction)).streak < 2;
+
+/** A card sits when it was learned in a learn session or has graduated in the review schedule, until it is forgotten again. */
+export const secure = (state: Workspace, cardId: string, direction: Direction) =>
+  state.reviews[reviewKey(cardId, direction)]?.state === 2 || !learnable(state, cardId, direction);
 
 export type ImportSeparator = "\t" | ";" | ",";
 
@@ -295,9 +308,13 @@ function normal(text: string) {
   return text.normalize("NFC").toLocaleLowerCase("de-CH").trim().replace(/\s+/g, " ");
 }
 
+/** Everything a card accepts as an answer, its variants included. */
+const answersOf = (card: Card, direction: Direction) => [card[reverse(direction)], ...(direction === "front" ? card.backAliases : card.frontAliases)];
+
+/** Whether an answer is spelled like the card. */
 export function matches(card: Card, direction: Direction, answer: string) {
-  const alternatives = direction === "front" ? card.backAliases : card.frontAliases;
-  return [card[reverse(direction)], ...alternatives].some(value => normal(value) === normal(answer));
+  const typed = canon(answer);
+  return answersOf(card, direction).some(value => forms(value).has(typed));
 }
 
 /** Other cards in the set with the same prompt: their answers are right too, the prompt cannot tell them apart. */
@@ -305,9 +322,17 @@ function twins(cards: Card[], card: Card, direction: Direction) {
   return cards.filter(item => item.id !== card.id && normal(item[direction]) === normal(card[direction]));
 }
 
-/** Like matches(), but also accepts the answer of another card that asks exactly the same thing. */
-export function accepts(cards: Card[], card: Card, direction: Direction, answer: string) {
-  return matches(card, direction, answer) || twins(cards, card, direction).some(item => matches(item, direction, answer));
+/**
+ * Whether a typed answer counts: spelled like the card or like another one that asks exactly the same thing. Unless the
+ * set is strict, missing accents and small slips count too, but never the answer of a different card.
+ */
+export function accepts(deck: Pick<Deck, "cards" | "strict">, card: Card, direction: Direction, answer: string) {
+  const same = [card, ...twins(deck.cards, card, direction)];
+  if (same.some(item => matches(item, direction, answer))) return true;
+  if (deck.strict) return false;
+  const off = (item: Card) => Math.min(...answersOf(item, direction).flatMap(value => [...forms(value)]).map(value => misses(answer, value)));
+  const own = Math.min(...same.map(off));
+  return own < Infinity && !deck.cards.some(item => !same.includes(item) && off(item) < own);
 }
 
 export function choices(deck: Deck, card: Card, direction: Direction, seed = "") {
@@ -315,11 +340,10 @@ export function choices(deck: Deck, card: Card, direction: Direction, seed = "")
   const other = new Map<string, { text: string; prompt: string }>();
   if (correct.length > 110) return [];
   // Build the accepted answers once, rather than finding the same twins for every distractor.
-  const accepted = new Set([card, ...twins(deck.cards, card, direction)].flatMap(item =>
-    [item[reverse(direction)], ...(direction === "front" ? item.backAliases : item.frontAliases)].map(normal)));
+  const accepted = new Set([card, ...twins(deck.cards, card, direction)].flatMap(item => answersOf(item, direction).flatMap(value => [...forms(value)])));
   for (const item of deck.cards) {
     const candidate = item[reverse(direction)];
-    if (candidate.length <= 110 && !accepted.has(normal(candidate))) other.set(normal(candidate), { text: candidate, prompt: item[direction] });
+    if (candidate.length <= 110 && !accepted.has(canon(candidate))) other.set(normal(candidate), { text: candidate, prompt: item[direction] });
   }
   if (other.size < 3) return [];
   // Distractors should look like plausible answers to this question, so the right one cannot be spotted by its form:
@@ -373,10 +397,61 @@ export function question(state: Workspace) {
   return { deck, card, kind, prompt: card[s.direction], answer, options, gold } as const;
 }
 
+/** The last look before an exam: how many cards an evening can take, and how many evenings at most. */
+const REFRESH_PER_DAY = 40;
+const REFRESH_DAYS = 4;
+/** Midnight in Zurich at the start of a day, in summer and winter time. */
+const midnight = (day: string) => {
+  const utc = Date.parse(day + "T00:00:00Z"), summer = utc - 2 * 3_600_000;
+  return dayOf(summer) === day ? summer : utc - 3_600_000;
+};
+const daysBefore = (day: string, count: number) => new Date(Date.parse(day + "T12:00:00Z") - count * 86_400_000).toISOString().slice(0, 10);
+
+type Refresh = { from: number; at: number };
+const plans = new WeakMap<Deck[], { from: number; to: number; cards: Map<string, Refresh> }>();
+/**
+ * The spacing alone knows no exam: a card learned three weeks ahead may come back only afterwards. So every card gets a
+ * day right before the exam, a large set spread over a few. Worked out from the date each time, never stored: moving the
+ * exam moves the refresh, and after it the normal spacing goes on.
+ */
+function refreshes(decks: Deck[], now: number) {
+  // Asked for once per card, so the calendar only comes in when the day has changed.
+  const known = plans.get(decks);
+  if (known && now >= known.from && now < known.to) return known.cards;
+  const today = dayOf(now);
+  const cards = new Map<string, Refresh>();
+  for (const deck of decks) {
+    const starts = refreshDays(deck, today);
+    for (const card of starts.length ? deck.cards : []) cards.set(card.id, { from: starts.at(-1)!, at: starts[hash(card.id) % starts.length] });
+  }
+  plans.set(decks, { from: midnight(today), to: midnight(daysBefore(today, -1)), cards });
+  return cards;
+}
+
+/** The evenings before the exam on which a set is refreshed, the last one first. None without an exam ahead. */
+function refreshDays(deck: Deck, today: string) {
+  if (!deck.examDate || deck.examDate <= today || Number.isNaN(Date.parse(deck.examDate))) return [];
+  return Array.from({ length: Math.min(REFRESH_DAYS, Math.ceil(deck.cards.length / REFRESH_PER_DAY)) }, (_, i) => midnight(daysBefore(deck.examDate!, i + 1)));
+}
+
+/** Whether a set is being refreshed for its exam today. */
+export const refreshing = (deck: Deck, now: number) => now >= (refreshDays(deck, dayOf(now)).at(-1) ?? Infinity);
+
+/** When a card comes back: by its spacing, or for the refresh before the exam if it was not seen in those days already. */
+function dueOf(review: Review, refresh: Refresh | undefined) {
+  const due = Date.parse(review.due);
+  return refresh && due > refresh.at && review.lastReview && Date.parse(review.lastReview) < refresh.from ? refresh.at : due;
+}
+
+/** When a side of a card is next asked for in a review (`key` as in `reviews`), Infinity if it never was. */
+export function dueAt(state: Workspace, key: string, now: number) {
+  const review = state.reviews[key];
+  return review ? dueOf(review, refreshes(state.decks, now).get(key.slice(0, key.lastIndexOf(":")))) : Infinity;
+}
+
 export function dueCards(state: Workspace, cards: Card[], direction: Direction, now: number) {
   return cards.flatMap(card => {
-    const review = state.reviews[reviewKey(card.id, direction)];
-    const due = review ? Date.parse(review.due) : Infinity;
+    const due = dueAt(state, reviewKey(card.id, direction), now);
     return due <= now ? [{ card, due }] : [];
   }).sort((a, b) => a.due - b.due);
 }
@@ -406,8 +481,8 @@ function schedule(existing: Review | undefined, id: string, grade: Grade, now: n
 
 /** How long until a review card comes back for each grade (1 to 4), in milliseconds. Changes nothing. */
 export function previewIntervals(state: Workspace, cardId: string, direction: Direction, now: number) {
-  const id = reviewKey(cardId, direction);
-  return ([1, 2, 3, 4] as Grade[]).map(grade => Date.parse(schedule(state.reviews[id], id, grade, now).due) - now);
+  const id = reviewKey(cardId, direction), refresh = refreshes(state.decks, now).get(cardId);
+  return ([1, 2, 3, 4] as Grade[]).map(grade => dueOf(schedule(state.reviews[id], id, grade, now), refresh) - now);
 }
 
 function clearCard(state: Workspace, id: string) {
@@ -535,6 +610,8 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
     if (action.examDate !== undefined) deck.examDate = action.examDate;
     if (action.subject !== undefined) deck.subject = action.subject || null;
+    if (action.strict) deck.strict = true;
+    else if (action.strict === false) delete deck.strict;
     return state;
   }
   if (action.type === "addExample") {
@@ -642,11 +719,11 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       // A saved session holds at most 400 cards. The remaining due cards stay available for the next round.
     } else if (action.type === "start" && action.mode === "review") cards = reviewQueue(state, cards, action.direction, now, action.dueOnly);
     else if (action.type === "start" && action.mode === "learn") {
-      cards = order(cards).filter(c => (state.progress[reviewKey(c.id, action.direction)]?.streak ?? 0) < 2).slice(0, LEARN_UNIT);
+      cards = order(cards).filter(c => learnable(state, c.id, action.direction)).slice(0, LEARN_UNIT);
     } else cards = order(cards);
     const initial = cards.map(c => c.id);
     const tally = Object.fromEntries(cards.map(c => [c.id, config.mode === "learn"
-      ? state.progress[reviewKey(c.id, config.direction)] ?? blank() : blank()]));
+      ? stage(state, reviewKey(c.id, config.direction)) : blank()]));
     const queue = config.mode === "learn" && !built ? initial.filter(id => tally[id].streak < 2) : initial;
     const mixedDecks = action.type === "start" ? mixed : finished?.mixed;
     activateSession(state, { id: built?.id ?? (action.type === "continueLearn" && action.nextSessionId || crypto.randomUUID()), deckId: deck.id, ...(mixedDecks?.length ? { mixed: mixedDecks } : {}), mode: config.mode,
@@ -671,12 +748,13 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     if (s.mode === "review" || action.round !== s.round) throw new Error("Diese Frage wurde bereits bearbeitet.");
     // An empty answer is «Weiss ich nicht»: allowed for every kind of question, and wrong.
     if (q.kind === "choice" && action.answer !== "" && !q.options.includes(action.answer)) throw new Error("Wähle eine angebotene Antwort.");
-    const correct = action.self ?? (action.answer !== "" && accepts(q.deck.cards, q.card, s.direction, action.answer));
+    const correct = action.self ?? (action.answer !== "" && (q.kind === "choice" ? matches(q.card, s.direction, action.answer) : accepts(q.deck, q.card, s.direction, action.answer)));
     if (correct) s.correct += 1;
     else if (!s.mistakes.includes(q.card.id)) s.mistakes.push(q.card.id);
     s.combo = correct ? (s.combo ?? 0) + 1 : 0;
     s.best = Math.max(s.best ?? 0, s.combo);
     let secured = false;
+    const id = reviewKey(q.card.id, s.direction);
     if (s.mode === "learn") {
       const tally = s.tally[q.card.id];
       tally.seen = true;
@@ -684,12 +762,15 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       const before = tally.streak;
       if (!correct) tally.streak = 0;
       else if (q.kind !== "choice") tally.streak = Math.min(2, tally.streak + 1);
-      const id = reviewKey(q.card.id, s.direction);
       state.progress[id] = tally;
-      // A card learned for the first time joins the spaced repetition schedule.
-      if (before < 2 && tally.streak === 2 && !state.reviews[id]) state.reviews[id] = schedule(undefined, id, 3, now);
       secured = before < 2 && tally.streak === 2;
+      // Two written answers bring a card into the spaced repetition schedule, also one that was swiped away or forgotten
+      // before.
+      if (secured) for (let i = 0; i < 2 && state.reviews[id]?.state !== 2; i++) state.reviews[id] = schedule(state.reviews[id], id, 3, now);
     }
+    // Forgotten is forgotten, wherever it shows: a miss brings the card back soon. A right answer while cramming moves
+    // nothing, because a card repeated within minutes would look safer than it is.
+    if (!correct && state.reviews[id]?.state === 2) state.reviews[id] = schedule(state.reviews[id], id, 1, now);
     track(state, now, { points: correct && q.gold ? 2 : 1, correct, secured });
     const mistakeKey = reviewKey(deckOfCard(state, q.card.id)?.id ?? s.deckId, s.direction);
     const recent = state.mistakes[mistakeKey] ?? [];

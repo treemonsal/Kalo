@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, empty, matches, mixRest, parseImport, question, reviewQueue, type Action, type Workspace } from "../lib/learning.ts";
+import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, dueAt, dueCards, empty, learnable, matches, mixRest, previewIntervals, parseImport, question, reviewQueue, secure, type Action, type Workspace } from "../lib/learning.ts";
 
 // Keeps the deck order so the scenarios below stay readable. Shuffling has its own test.
 const keep = <T,>(items: T[]) => items;
@@ -445,7 +445,7 @@ test("Zwei Karten mit gleicher Frage: die Antwort der anderen zählt auch und st
   while (question(started)!.prompt !== "Bank") started = submit(started, question(started)!.answer);
   const q = question(started)!;
   const other = q.answer === "Aktivkonto" ? "Geldinstitut" : "Aktivkonto";
-  assert.ok(accepts(deck.cards, q.card, "front", other));
+  assert.ok(accepts(deck, q.card, "front", other));
   assert.equal(submit(started, other).session!.correct, started.session!.correct + 1);
   assert.ok(!choices(deck, q.card, "front").includes(other));
 });
@@ -550,4 +550,108 @@ test("Mischen mitten im Durchgang behält alles Bewertete an seinem Platz und ze
   assert.deepEqual(mixRest(cards, 5), cards, "eine einzelne letzte Karte bleibt");
   for (let position = 0; position < cards.length; position++) assert.deepEqual([...mixRest(cards, position)].sort(), cards, "keine Karte geht verloren");
   assert.deepEqual(cards, ["a", "b", "c", "d", "e", "f"], "die alte Reihenfolge bleibt unberührt");
+});
+
+/** Writes every card of a set right until it sits, all at the same moment. */
+function learnAll(state: Workspace, deckId: string, at: number) {
+  const deck = state.decks.find(item => item.id === deckId)!;
+  let s = state;
+  for (let unit = 0; unit <= deck.cards.length / 7; unit++) {
+    s = apply(s, { type: "start", deckId, mode: "learn", direction: "front", filter: "all", writing: true }, at);
+    while (!s.session!.done) s = apply(s, { type: "answer", sessionId: s.session!.id, cursor: s.session!.cursor, round: s.session!.round, answer: question(s)!.answer }, at);
+  }
+  return s;
+}
+/** Goes through everything that is due and rates it «Gut». */
+function reviewAll(state: Workspace, deckId: string, at: number) {
+  let s = apply(state, { type: "start", deckId, mode: "review", direction: "front", filter: "all", dueOnly: true }, at);
+  while (!s.session!.done) s = apply(s, { type: "rate", sessionId: s.session!.id, cursor: s.session!.cursor, grade: 3 }, at);
+  return s;
+}
+const DAY = 86_400_000;
+
+test("Vor der Prüfung kommt jede Karte nochmals dran, auch wenn ihr Abstand darüber hinausreicht", () => {
+  const { state, deck } = setup(40);
+  const exam = "2026-11-24", key = (index: number) => deck.cards[index].id + ":front";
+  let s = learnAll(apply(state, { type: "setDeckMeta", deckId: deck.id, examDate: exam }, now), deck.id, now);
+  const due = (at: number) => dueCards(s, s.decks[0].cards, "front", at).length;
+  for (let day = 1; day <= 20; day++) {
+    const at = now + day * DAY;
+    if (day === 6) assert.ok(Date.parse(s.reviews[key(0)].due) > Date.parse(exam), "nach der zweiten Abfrage läge der nächste Termin nach der Prüfung");
+    if (day > 5 && day < 20) assert.equal(due(at), 0, "Tag " + day);
+    if (day === 20) {
+      assert.equal(dueAt(s, key(0), at), Date.parse("2026-11-23T00:00:00+01:00"), "der Vortag der Prüfung, ab Mitternacht in Zürich");
+      assert.equal(due(at), 40);
+    }
+    if (due(at)) s = reviewAll(s, deck.id, at);
+  }
+  const eve = now + 20 * DAY;
+  assert.equal(due(eve + 60_000), 0, "am gleichen Abend nicht ein zweites Mal");
+  assert.equal(due(Date.parse("2026-11-24T07:00:00+01:00")), 0, "am Prüfungstag gilt wieder nur der normale Abstand");
+  assert.equal(Object.values(s.reviews).length, 40, "gespeichert wird nichts Zusätzliches");
+});
+
+test("Das Auffrischen folgt dem Prüfungsdatum, verteilt grosse Sets und steht auch auf den Knöpfen", () => {
+  const { state, deck } = setup(200);
+  const seen = new Date(now).toISOString(), far = new Date(now + 90 * DAY).toISOString();
+  const reviews = Object.fromEntries(deck.cards.map(card => [card.id + ":front", { cardId: card.id + ":front", due: far, lastReview: seen, stability: 90, stabilityFast: 90, difficulty: 5,
+    scheduledDays: 90, scheduleStatus: "review", reps: 3, lapses: 0, state: 2, introduced: "2026-11-03" } as const]));
+  const plain: Workspace = { ...state, reviews };
+  const dated = (examDate: string | null) => apply(plain, { type: "setDeckMeta", deckId: deck.id, examDate }, now);
+  const count = (s: Workspace, day: string) => dueCards(s, s.decks[0].cards, "front", Date.parse(day + "T18:00:00+01:00")).length;
+  const s = dated("2026-12-01");
+  const days = ["2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"].map(day => count(s, day));
+  assert.equal(days[0], 0);
+  assert.equal(days[4], 200, "am letzten Abend war jede Karte an der Reihe");
+  for (let i = 1; i < days.length; i++) assert.ok(days[i] - days[i - 1] > 25 && days[i] - days[i - 1] < 80, "auf vier Abende verteilt: " + days);
+  assert.equal(count(dated("2026-12-20"), "2026-11-30"), 0, "eine verschobene Prüfung verschiebt auch das Auffrischen");
+  assert.equal(count(dated(null), "2026-11-30"), 0);
+  assert.equal(count(dated("2026-02-31"), "2026-11-30"), 0, "ein unmögliches Datum stört nicht");
+
+  const id = deck.cards[0].id, at = Date.parse("2026-11-20T18:00:00+01:00");
+  assert.ok(previewIntervals(plain, id, "front", at)[2] > 30 * DAY);
+  assert.ok(previewIntervals(s, id, "front", at)[2] < 11 * DAY, "der Knopf zeigt den Tag vor der Prüfung, nicht den in ein paar Monaten");
+});
+
+test("Vergessen heisst: Die Karte sitzt nicht mehr, bis sie wieder klappt", () => {
+  const { state, deck } = setup(4);
+  const card = deck.cards[0], id = card.id + ":front";
+  const learned = learnAll(state, deck.id, now);
+  assert.ok(secure(learned, card.id, "front") && !learnable(learned, card.id, "front"));
+
+  let s = apply(learned, { type: "start", deckId: deck.id, mode: "review", direction: "front", filter: "all", dueOnly: true }, now + 6 * DAY);
+  s = apply(s, { type: "rate", sessionId: s.session!.id, cursor: 0, grade: 1 }, now + 6 * DAY);
+  assert.equal(secure(s, card.id, "front"), false);
+  assert.equal(learnable(s, card.id, "front"), true, "«Lernen» bietet sie wieder an");
+  const again = reviewAll(s, deck.id, now + 7 * DAY);
+  assert.equal(secure(again, card.id, "front"), true, "ein «Gut» in der Wiederholung reicht");
+
+  // In «Lernen» needs one more written answer: it was learned before.
+  s = apply(s, { type: "start", deckId: deck.id, mode: "learn", direction: "front", filter: "all", writing: true }, now + 6 * DAY);
+  assert.deepEqual(s.session!.initial, [card.id]);
+  s = apply(s, { type: "answer", sessionId: s.session!.id, cursor: 0, round: 1, answer: card.back }, now + 6 * DAY + 60_000);
+  assert.equal(s.session!.done, true);
+  assert.equal(secure(s, card.id, "front"), true);
+  assert.equal(s.reviews[id].state, 2);
+});
+
+test("Ein Fehler beim Pauken holt die Karte zurück, eine richtige Antwort verschiebt nichts", () => {
+  const { state, deck } = setup(4);
+  const learned = learnAll(state, deck.id, now), later = now + DAY;
+  const cram = apply(learned, { type: "start", deckId: deck.id, mode: "cram", direction: "front", filter: "all" }, later);
+  const answer = (text: string) => apply(cram, { type: "answer", sessionId: cram.session!.id, cursor: 0, round: 1, answer: text }, later);
+  assert.deepEqual(answer("Antwort 0").reviews, learned.reviews);
+  const missed = answer("keine Ahnung");
+  assert.equal(secure(missed, deck.cards[0].id, "front"), false);
+  assert.equal(dueCards(missed, deck.cards, "front", later + 11 * 60_000).length, 1);
+  assert.equal(dueCards(learned, deck.cards, "front", later + 11 * 60_000).length, 0);
+});
+
+test("Wer eine Karte zweimal richtig schreibt, bekommt sie nicht nach zehn Minuten wieder, auch wenn er sie vorher weggewischt hat", () => {
+  const { state, deck } = setup(4);
+  let s = state;
+  for (const card of deck.cards) s = apply(s, { type: "sortCard", deckId: deck.id, cardId: card.id, direction: "front", known: false }, now);
+  s = learnAll(s, deck.id, now + 60_000);
+  assert.equal(dueCards(s, deck.cards, "front", now + 12 * 3_600_000).length, 0);
+  assert.equal(dueCards(s, deck.cards, "front", now + 2 * DAY).length, 4);
 });

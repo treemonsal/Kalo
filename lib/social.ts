@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apply, choices, dayOf, dueCards, MAX_DECKS, shuffle, type CardInput } from "./learning.ts";
-import { dayStats, goalOf, sharedStreak, streak } from "./progress.ts";
+import { dayStats, goalOf, homeDecks, sharedStreak, streak } from "./progress.ts";
 import { pictureUrl } from "./picture.ts";
 import type { Account, AccountStore, SocialAccount } from "./service.ts";
 
@@ -256,7 +256,8 @@ export async function friendSummaries(store: AccountStore, account: SocialAccoun
 
 export function dueTotal(account: Account, now: number) {
   const workspace = account.workspace;
-  return workspace.decks.reduce((total, deck) => total + dueCards(workspace, deck.cards, "front", now).length + dueCards(workspace, deck.cards, "back", now).length, 0);
+  // Like Home: a set whose exam is over reminds nobody any more.
+  return homeDecks(workspace, now).reduce((total, deck) => total + dueCards(workspace, deck.cards, "front", now).length + dueCards(workspace, deck.cards, "back", now).length, 0);
 }
 
 const hour = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" });
