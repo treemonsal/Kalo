@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { dayOf, type Deck, type Direction, type Workspace } from "../../lib/learning";
-import { dayGreeting, dayNote, dayStats, examIn, examPace, goalOf, hourOf, openCards, recentDecks, streak, type Step } from "../../lib/progress";
+import { dayGreeting, dayNote, dayStats, daysAway, examIn, examPace, goalOf, hourOf, openCards, recentDecks, streak, type Step } from "../../lib/progress";
 import { growthOf, homeScene, nextScene, SCENES, type Growth, type Scene } from "../../lib/mascot";
 import { DeckTile } from "./deck-tile";
 import { DailyHero, stepAction } from "./progress-ui";
 import { EmptyState } from "./feedback";
-import { Icon } from "./icons";
+import { Icon, IconPill } from "./icons";
 import { Mascot } from "./mascot";
 import { haptic } from "./motion";
 import { dateFormat, plural, type Draft } from "./types";
@@ -56,13 +56,13 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
 
   return <>
     <header className="page-head home-head"><div><h1>{dayGreeting(now)}{name ? ", " + name : ""}</h1><p>{dayNote(workspace, now)}</p></div>
-      <HomeKalo scene={homeScene({ hour: hourOf(now), sets: workspace.decks.length, reached: today.todayDone, atRisk: today.atRisk, due: dueCount })} growth={growthOf(dayStats(workspace, dayOf(now)).points, goalOf(workspace))} /></header>
+      <HomeKalo scene={homeScene({ hour: hourOf(now), sets: workspace.decks.length, reached: today.todayDone, atRisk: today.atRisk, due: dueCount, away: daysAway(workspace, now) })} growth={growthOf(dayStats(workspace, dayOf(now)).points, goalOf(workspace))} /></header>
 
     {/* Warns long before the account is full, so saving never fails out of the blue. */}
     {storageFull > 0.85 && <p className="storage-warning" role="status"><Icon kind="alert" size="s" /> Dein Speicher ist zu {Math.round(storageFull * 100)} % voll. Lösche alte Sets oder kürze lange Beispiele.</p>}
 
     {missingDates.length > 0 && <section className="panel exam-date-prompt" aria-labelledby="exam-date-prompt-title">
-      <span className="exam-date-mark" aria-hidden="true"><Icon kind="calendar" /></span>
+      <IconPill kind="calendar" />
       <h2 id="exam-date-prompt-title">{missingDates.length === 1 ? "Prüfungstermin fehlt" : missingDates.length + " Prüfungstermine fehlen"}</h2>
       <button className="button primary small" disabled={busy} onClick={() => onExamDate(missingDates[0])}>Datum eintragen</button>
     </section>}
@@ -72,9 +72,9 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       <h2 id="first-title">Dein erstes Set</h2>
       <p className="muted">Kalo fragt dich ab, bis die Karten sitzen, und holt sie vor der Prüfung rechtzeitig zurück.</p>
       <div className="first-ways">
-        <button className="first-way" onClick={onChat}><Icon kind="chat" /><span><strong>Aus Unterlagen mit ChatGPT</strong><small>Skript oder Fotos, ChatGPT schreibt die Karten</small></span></button>
-        <button className="first-way" onClick={onImport}><Icon kind="import" /><span><strong>Liste importieren</strong><small>Aus Quizlet, Excel oder CSV</small></span></button>
-        <button className="first-way" onClick={onCreate}><Icon kind="edit" /><span><strong>Selbst schreiben</strong><small>Frage und Antwort, Karte für Karte</small></span></button>
+        <button className="first-way" onClick={onChat}><IconPill kind="chat" /><span><strong>Aus Unterlagen mit ChatGPT</strong><small>Skript oder Fotos, ChatGPT schreibt die Karten</small></span></button>
+        <button className="first-way" onClick={onImport}><IconPill kind="import" /><span><strong>Liste importieren</strong><small>Aus Quizlet, Excel oder CSV</small></span></button>
+        <button className="first-way" onClick={onCreate}><IconPill kind="edit" /><span><strong>Selbst schreiben</strong><small>Frage und Antwort, Karte für Karte</small></span></button>
       </div>
       <button className="button primary" disabled={busy} onClick={onSample}><Icon kind="cards" /> Beispielset ausprobieren</button>
     </section> : <>
@@ -111,7 +111,7 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       </details>}
     </section>}
 
-    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><Icon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{inDays(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
+    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><IconPill kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{inDays(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
     {paces.length > 1 && <p className="exam-pace"><Icon kind="target" size="s" /> Für alle Prüfungen: {perDay} Karten pro Tag</p>}
 
     {others.length > 0 && <section aria-labelledby="recent" className="sets">

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { remaining } from "../../lib/focus";
 import type { Deck } from "../../lib/learning";
 import { setSoundscape, storedSoundscape } from "./focus-sound";
-import { Icon, type IconKind } from "./icons";
+import { Icon, IconPill, type IconKind } from "./icons";
 import { HOLD_MS, menuKeys, slideIntoMenu } from "./hold";
 import { haptic, prefersReducedMotion } from "./motion";
 import type { Tab } from "./navigation";
@@ -108,10 +108,10 @@ export default function TabBar({ tab, root, onTab, onCreate, onNotice, profile, 
 
   return <div className="bottom-dock" ref={dock}>
     {menu && <div className="dock-menu" data-kind={menu} role="menu" onKeyDown={menuKeys} aria-label={menu === "sets" ? "Zuletzt geöffnet" : "Neues Set"}>
-      {menu === "sets" ? recent().map(deck => <button key={deck.id} role="menuitem" onClick={pick(() => onOpenDeck(deck))}><Icon kind="cards" /><span>{deck.title}</span></button>)
-        : <><button role="menuitem" onClick={pick(onChat)}><Icon kind="chat" /><span>Mit ChatGPT</span></button>
-          <button role="menuitem" onClick={pick(onImport)}><Icon kind="import" /><span>Liste importieren</span></button></>}
-      <button role="menuitem" onClick={pick(onCreate)}><Icon kind="plus" /><span>{menu === "sets" ? "Neues Set" : "Selbst schreiben"}</span></button>
+      {menu === "sets" ? recent().map(deck => <button key={deck.id} role="menuitem" onClick={pick(() => onOpenDeck(deck))}><IconPill kind="cards" /><span>{deck.title}</span></button>)
+        : <><button role="menuitem" onClick={pick(onChat)}><IconPill kind="chat" /><span>Mit ChatGPT</span></button>
+          <button role="menuitem" onClick={pick(onImport)}><IconPill kind="import" /><span>Liste importieren</span></button></>}
+      <button role="menuitem" onClick={pick(onCreate)}><IconPill kind="plus" /><span>{menu === "sets" ? "Neues Set" : "Selbst schreiben"}</span></button>
     </div>}
     <nav ref={nav} aria-label="Hauptmenü" onPointerMove={move} onPointerUp={() => release()} onPointerCancel={() => release(true)}>
       <span className="dock-marker" aria-hidden="true" data-sliding={slide !== null || undefined} style={{ transform: `translateX(${index * 100}%)` }} />

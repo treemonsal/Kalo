@@ -7,18 +7,12 @@ import { row, type EditCard, type Editor } from "./types";
 type Props = {
   editor: Editor; busy: boolean; subjects: string[];
   onChange: (update: (editor: Editor) => Editor) => void;
-  onSave: (event: FormEvent) => void; onBack: () => void; onImport: () => void; onImportNew: () => void; onChat: () => void; onDiscard: () => void; onDelete: () => void;
+  onSave: (event: FormEvent) => void; onImport: () => void; onImportNew: () => void; onChat: () => void; onDiscard: () => void; onDelete: () => void;
 };
 
-export default function EditorView({ editor, busy, subjects, onChange, onSave, onBack, onImport, onImportNew, onChat, onDiscard, onDelete }: Props) {
+export default function EditorView({ editor, busy, subjects, onChange, onSave, onImport, onImportNew, onChat, onDiscard, onDelete }: Props) {
   const isNew = !editor.deckId && !editor.draftId;
-  const fresh = !editor.deckId && !editor.draftId && editor.cards.every(card => !card.front.trim() && !card.back.trim());
-  // Neues Set: beschriftet unter dem Titel. Bestehendes Set: kompakt als Symbole im Kopf.
-  const tool = isNew ? "text-button" : "icon-button";
-  const tools = <>
-    <button type="button" className={tool} title="Mit ChatGPT erstellen" aria-label="Mit ChatGPT erstellen" disabled={busy} onClick={onChat}><Icon kind="chat" />{isNew && " Mit ChatGPT"}</button>
-    <button type="button" className={tool} title="Karten importieren" aria-label="Karten importieren" disabled={busy} onClick={fresh ? onImportNew : onImport}><Icon kind="import" />{isNew && " Importieren"}</button>
-  </>;
+  const fresh = isNew && editor.cards.every(card => !card.front.trim() && !card.back.trim());
   const update = (rowId: string, value: Partial<EditCard>) =>
     onChange(current => ({ ...current, cards: current.cards.map(c => c.row === rowId ? { ...c, ...value } : c) }));
   const move = (index: number, offset: number) => onChange(current => {
@@ -29,11 +23,12 @@ export default function EditorView({ editor, busy, subjects, onChange, onSave, o
   const lines = (value: string) => value.split("\n").map(s => s.trim()).filter(Boolean);
 
   return <form onSubmit={onSave}>
-    <div className="view-bar"><button type="button" className="icon-button" aria-label="Zurück zum Set" onClick={onBack}><Icon kind="back" /></button></div>
-    <header className="page-head editor-heading"><h1>{editor.draftId ? "Entwurf prüfen" : editor.deckId ? "Set bearbeiten" : "Neues Set"}</h1>
-      {!isNew && <div className="editor-tools">{tools}</div>}
-    </header>
-    {isNew && <div className="actions social-actions">{tools}</div>}
+    <header className="page-head"><h1>{editor.draftId ? "Entwurf prüfen" : editor.deckId ? "Set bearbeiten" : "Neues Set"}</h1></header>
+    {/* The two other ways to a set. For a set that exists already they are the pills in the bar. */}
+    {isNew && <div className="actions editor-ways">
+      <button type="button" className="chip" aria-label="Mit ChatGPT erstellen" disabled={busy} onClick={onChat}><Icon kind="chat" size="s" /> Mit ChatGPT</button>
+      <button type="button" className="chip" aria-label="Karten importieren" disabled={busy} onClick={fresh ? onImportNew : onImport}><Icon kind="import" size="s" /> Importieren</button>
+    </div>}
     <div className="panel editor-title flow"><label>Setname<input required maxLength={120} placeholder="Zum Beispiel Englisch Wortschatz" value={editor.title} onChange={event => onChange(current => ({ ...current, title: event.target.value }))} /></label>
       <div className="meta-panel">
         <label><span className="label-icon"><Icon kind="calendar" size="s" /> Prüfung</span><input type="date" value={editor.examDate ?? ""} onChange={event => onChange(current => ({ ...current, examDate: event.target.value }))} /></label>

@@ -289,7 +289,7 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
     if (duelToken) {
       const duel = await store.getRecord<Duel>("duel:" + duelToken);
       if (!duel) return json({ error: "Dieses Duell gibt es nicht mehr." }, 404);
-      return json({ duel: { ...publicDuel(duel.data), played: duel.data.results.some(result => result.id === owner) } });
+      return json({ duel: publicDuel(duel.data, owner) });
     }
     if (params.get("notice")) return json(notice(await store.read(owner), now));
     // Polling sends the known revision. An unchanged library costs one small query instead of the whole payload.

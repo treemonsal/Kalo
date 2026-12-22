@@ -9,9 +9,9 @@ import { PictureCrop } from "./picture-crop";
 import { PictureMenu } from "./picture-menu";
 import type { Mutate } from "./types";
 
-export default function ProfileEditor({ profile, friends, busy, mutate, onInvite, onRemove, onBack, onError }: {
+export default function ProfileEditor({ profile, friends, busy, mutate, onInvite, onRemove, onError }: {
   profile: { name: string; picture: string | null; custom: boolean }; friends: FriendSummary[]; busy: boolean; mutate: Mutate;
-  onInvite: () => void; onRemove: (friend: FriendSummary) => void; onBack: () => void; onError: (message: string) => void;
+  onInvite: () => void; onRemove: (friend: FriendSummary) => void; onError: (message: string) => void;
 }) {
   const [name, setName] = useState(profile.name);
   const [saved, setSaved] = useState(false);
@@ -31,7 +31,6 @@ export default function ProfileEditor({ profile, friends, busy, mutate, onInvite
     if (await mutate({ type: "profile", name: name.trim() })) setSaved(true);
   }
   return <>
-    <div className="view-bar"><button className="icon-button" aria-label="Zurück zum Profil" onClick={onBack}><Icon kind="back" /></button></div>
     <header className="page-head"><h1>Profil bearbeiten</h1></header>
     <section className="panel flow profile-edit-panel">
       <button className="profile-picture" aria-label="Profilbild bearbeiten" disabled={busy} onClick={() => setPictureMenu(true)}><Avatar name={profile.name} picture={profile.picture} size={84} /><span className="picture-badge"><Icon kind="camera" size="s" /></span></button>

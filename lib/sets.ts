@@ -1,14 +1,20 @@
-import type { Deck, Workspace } from "./learning.ts";
+import type { Card, Deck, Workspace } from "./learning.ts";
 import { examIn, recentDecks, sitting } from "./progress.ts";
 
 export const SET_ORDERS = ["recent", "title", "exam", "open"] as const;
 export type SetOrder = typeof SET_ORDERS[number];
 
+const contains = (texts: (string | undefined | null)[], search: string) => {
+  const query = search.trim().toLocaleLowerCase("de-CH");
+  return !query || texts.some(text => text?.toLocaleLowerCase("de-CH").includes(query));
+};
+/** The search inside a set looks at everything that is written on the card. */
+export const matchesCard = (card: Card, search: string) => contains([card.front, card.back, card.examples], search);
+
 /** The sets of the Sets tab: search looks at titles, subjects and both sides of every card. */
 export function filterSets(state: Workspace, { search, subject, order }: { search: string; subject: string | null; order: SetOrder }, now: number): Deck[] {
-  const query = search.trim().toLocaleLowerCase("de-CH");
-  const found = state.decks.filter(deck => (!subject || deck.subject === subject) && (!query
-    || [deck.title, deck.subject ?? "", ...deck.cards.flatMap(card => [card.front, card.back])].some(value => value.toLocaleLowerCase("de-CH").includes(query))));
+  const found = state.decks.filter(deck => (!subject || deck.subject === subject)
+    && contains([deck.title, deck.subject, ...deck.cards.flatMap(card => [card.front, card.back])], search));
   if (order === "title") return found.sort((a, b) => a.title.localeCompare(b.title, "de-CH", { numeric: true }));
   const recent = recentDecks(state, found.length, found);
   // Sets without an upcoming exam come last; equal sets keep the order of use.

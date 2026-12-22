@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { clock, doneToday, FOCUS_LENGTHS, remaining, resetFocus } from "../../lib/focus";
 import { focusScene, growthOf } from "../../lib/mascot";
 import { useScreenAwake } from "./device";
@@ -18,12 +19,20 @@ export default function FocusView({ onLearn }: { onLearn?: () => void }) {
   const left = remaining(state, now);
   const untouched = !running && state.phase === "focus" && left === state.minutes * 60_000;
   const done = doneToday(state, now);
+  /** A focus phase that was just given up. Forgotten as soon as the next one starts or the page is left. */
+  const [quit, setQuit] = useState(false);
   useScreenAwake(running);
 
   function toggle() {
     haptic();
+    setQuit(false);
     toggleFocus();
     setSoundscape(running ? "off" : sound);
+  }
+  function stop() {
+    setQuit(state.phase === "focus");
+    setSoundscape("off");
+    writeFocus(resetFocus(state));
   }
   function choose(next: Soundscape) {
     writeStored(FOCUS_SOUND_KEY, next);
@@ -32,17 +41,17 @@ export default function FocusView({ onLearn }: { onLearn?: () => void }) {
 
   return <section className="focus-view" aria-labelledby="focus-title">
     <h1 id="focus-title" className="sr-only">Fokus</h1>
-    <div className="focus-kalo"><Mascot scene={focusScene(state, left, sound)} growth={state.phase === "break" ? 3 : growthOf(state.minutes * 60_000 - left, state.minutes * 60_000)} size={184} /></div>
+    <div className="focus-kalo"><Mascot scene={quit && untouched ? "sad" : focusScene(state, left, sound)} growth={state.phase === "break" ? 3 : growthOf(state.minutes * 60_000 - left, state.minutes * 60_000)} size={184} /></div>
     <p className="focus-clock" role="timer" aria-label={(state.phase === "break" ? "Pause, " : "Fokus, ") + clock(left) + " übrig"}>{clock(left)}</p>
-    <p className="focus-state">{state.phase === "break" ? "Pause" : running ? "Fokus" : untouched ? (done ? "Heute " + done + " Minuten" : "Kalo lernt mit") : "Angehalten"}</p>
+    <p className="focus-state">{state.phase === "break" ? "Pause" : running ? "Fokus" : untouched ? (quit ? "Beim nächsten Mal klappts" : done ? "Heute " + done + " Minuten" : "Kalo lernt mit") : "Kalo wartet auf dich"}</p>
     {/* Both rows keep their place, so the main button never moves under the thumb. */}
     <div className="focus-actions">
-      <button className={"button primary" + (running ? "" : " start")} onClick={toggle}>{running ? "Anhalten" : untouched ? "Starten" : "Weiter"}</button>
+      <button className="button primary" onClick={toggle}>{running ? "Anhalten" : untouched ? "Starten" : "Weiter"}</button>
       <div className="focus-second">{untouched
         ? <fieldset className="appearance"><legend className="sr-only">Dauer in Minuten</legend>{FOCUS_LENGTHS.map(value =>
           <label key={value}><input type="radio" name="focus-length" checked={state.minutes === value} onChange={() => writeFocus(resetFocus(state, value))} /><span>{value} min</span></label>)}</fieldset>
         : running && state.phase === "focus" && onLearn ? <button className="button" onClick={onLearn}>Jetzt lernen</button>
-          : <button className="button" onClick={() => { setSoundscape("off"); writeFocus(resetFocus(state)); }}>{state.phase === "break" ? "Pause beenden" : "Zurücksetzen"}</button>}</div>
+          : <button className="button" onClick={stop}>{state.phase === "break" ? "Pause beenden" : "Zurücksetzen"}</button>}</div>
     </div>
     <fieldset className="appearance focus-sound"><legend className="sr-only">Klang</legend>{sounds.map(([value, label]) =>
       <label key={value}><input type="radio" name="focus-sound" checked={sound === value} onChange={() => choose(value)} /><span>{label}</span></label>)}</fieldset>

@@ -27,7 +27,7 @@ export function Toast({ message }: { message: string }) {
   </div>;
 }
 
-type Ask = { title: string; message?: string; confirm: string; destructive?: boolean; resolve: (value: boolean) => void };
+type Ask = { title: string; message?: string; confirm: string; destructive?: boolean; scene?: Scene; resolve: (value: boolean) => void };
 export type Confirm = (options: Omit<Ask, "resolve">) => Promise<boolean>;
 
 /** In-app confirmation, used only for actions that discard work. */
@@ -59,6 +59,7 @@ function ConfirmDialog({ ask, onDone }: { ask: Ask; onDone: (value: boolean) => 
     onCancel={event => { event.preventDefault(); finish(false); }}
     onClick={event => { if (event.target === event.currentTarget) finish(false); }}>
     <div className="sheet-body">
+      {ask.scene && <Mascot scene={ask.scene} size={80} />}
       <h2 id="confirm-title">{ask.title}</h2>
       {ask.message && <p id="confirm-message">{ask.message}</p>}
       <div className="sheet-actions">
@@ -69,12 +70,13 @@ function ConfirmDialog({ ask, onDone }: { ask: Ask; onDone: (value: boolean) => 
   </dialog>;
 }
 
+/** The outline of Home, in its real places, so nothing jumps when the content arrives. */
 export function LibrarySkeleton() {
   return <div className="skeleton-page" aria-busy="true" aria-label="Lernstand wird geladen">
-    <div className="skeleton line short" />
-    <div className="skeleton line title" />
+    <div className="skeleton-head"><div><div className="skeleton line title" /><div className="skeleton line" /></div><div className="skeleton figure" /></div>
     <div className="skeleton block" />
-    <div className="skeleton-grid"><div className="skeleton tile" /><div className="skeleton tile" /><div className="skeleton tile" /></div>
+    <div className="skeleton line" />
+    <div className="skeleton-grid"><div className="skeleton tile" /><div className="skeleton tile" /></div>
   </div>;
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { advanceFocus, clock, doneToday, freshFocus, isFocus, pauseFocus, remaining, resetFocus, startFocus } from "../lib/focus.ts";
-import { focusScene, growthOf, homeScene, nextScene, SCENES } from "../lib/mascot.ts";
+import { focusScene, growthOf, homeScene, leftScene, MOODS, nextScene, SCENES, type Scene } from "../lib/mascot.ts";
 
 const MINUTE = 60_000;
 const noon = Date.parse("2026-12-22T11:00:00Z");
@@ -43,14 +43,27 @@ test("Kalo: Szene passt zum Tag, ein Tipp führt durch alle", () => {
   assert.deepEqual([homeScene(base), homeScene({ ...base, sets: 0 }), homeScene({ ...base, hour: 2 }), homeScene({ ...base, reached: true }), homeScene({ ...base, atRisk: true, hour: 20 }), homeScene({ ...base, hour: 7 }), homeScene({ ...base, due: 3 })],
     ["idle", "wave", "sleep", "music", "flame", "coffee", "read"]);
   const seen = new Set<string>();
-  let scene = SCENES[0] as typeof SCENES[number];
+  let scene: Scene = SCENES[0];
   for (let i = 0; i < SCENES.length; i += 1) { seen.add(scene); scene = nextScene(scene); }
   assert.equal(seen.size, SCENES.length);
+  assert.ok(MOODS.every(mood => !seen.has(mood)), "traurig nur mit Grund, nie beim Antippen");
+  assert.ok(MOODS.every(mood => nextScene(mood) === SCENES[0]), "ein Tipp heitert ihn auf");
   const running = startFocus(freshFocus(25), noon);
   const scenes = new Set(Array.from({ length: 25 }, (_, i) => focusScene(running, i * MINUTE, "music")));
   assert.ok(scenes.has("music") && scenes.size >= 3, "wechselt die Beschäftigung");
   assert.ok(Array.from({ length: 25 }, (_, i) => focusScene(running, i * MINUTE, "rain")).includes("rain"), "Regenklang: das Blatt wird zum Schirm");
   assert.ok(!Array.from({ length: 25 }, (_, i) => focusScene(running, i * MINUTE, "off")).some(item => item === "rain" || item === "music"), "ohne Klang kein Regen");
+});
+
+test("Kalo ist traurig, wenn etwas abgebrochen wird oder lange niemand da war", () => {
+  const base = { hour: 14, sets: 2, reached: false, atRisk: false, due: 3 };
+  assert.equal(homeScene({ ...base, away: 3 }), "sad");
+  assert.equal(homeScene({ ...base, away: 2 }), "read", "ein freier Tag ist kein Grund");
+  assert.equal(homeScene({ ...base, away: 9, hour: 2 }), "sleep");
+  assert.deepEqual([leftScene(12), leftScene(4), leftScene(3), leftScene(1)], ["sad", "sad", "plead", "plead"]);
+  const paused = { ...startFocus(freshFocus(25), noon), end: null, left: 10 * MINUTE };
+  assert.equal(focusScene(paused, 10 * MINUTE, "off"), "plead", "angehalten: er wartet");
+  assert.equal(focusScene(freshFocus(25), 25 * MINUTE, "off"), "idle");
 });
 
 test("Kalo wächst mit dem Tagesziel: Knospe, Blatt, zweites Blatt, Blüte", () => {

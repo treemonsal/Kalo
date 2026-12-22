@@ -107,7 +107,7 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
         <h2>Deine Prüfung wartet</h2>
         <p>{Object.values(draft.answers).filter(text => text.trim()).length} von {draft.questions.length} beantwortet</p>
       </div>
-      <Dock main={<button className="button primary start" autoFocus={finePointer()} onClick={() => resume(draft)}>Weitermachen</button>}
+      <Dock main={<button className="button primary" autoFocus={finePointer()} onClick={() => resume(draft)}>Weitermachen</button>}
         more={<button className="text-button" onClick={drop}>Neu beginnen</button>} />
     </section></>;
 
@@ -121,7 +121,7 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
           {sizes.map(value => <label key={value}><input type="radio" name="exam-size" checked={size === value} onChange={() => setSize(value)} /><span>{value}</span></label>)}
         </fieldset>}
       </div>
-      <Dock main={<button className={"button primary" + (enough ? " start" : "")} autoFocus={finePointer()} onClick={enough ? begin : () => onLeave()}>{enough ? "Prüfung starten" : "Zum Set"}</button>} />
+      <Dock main={<button className="button primary" autoFocus={finePointer()} onClick={enough ? begin : () => onLeave()}>{enough ? "Prüfung starten" : "Zum Set"}</button>} />
     </section></>;
 
   if (phase === "done") {
@@ -129,7 +129,7 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
     return <>{header}
       <section className="panel milestone stage exam-result">
         <div className="milestone-body">
-          <Mascot scene={grade >= 4 ? "cheer" : "read"} size={96} />
+          <Mascot scene={grade >= 4 ? "cheer" : "sad"} size={96} />
           <p className="exam-grade" data-passed={grade >= 4} role="status" aria-label={"Note " + gradeText(grade) + ", " + right + " von " + questions.length + " richtig"}><strong>{gradeText(grade)}</strong><span>{right} von {questions.length} richtig</span></p>
           {wrong.length > 0 && <section aria-labelledby="exam-wrong"><h2 id="exam-wrong">Das schaust du nochmals an</h2>
             <ul className="exam-wrong">{wrong.map(({ item, given }) => <li key={item.cardId}>

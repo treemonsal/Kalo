@@ -231,7 +231,7 @@ test("Rückgängig über die API und veraltete Rücknahmen", async () => {
 
 const post = (owner: string, action: unknown) => ({ owner, input: { action } });
 type Social = ApiReply & { error?: string; token?: string; deckId?: string; partner?: { name: string; shared: number } | null;
-  duel?: { results: { name: string; correct: number }[] }; share?: { title: string; imports: number; own: boolean } };
+  duel?: { place: number | null; results: { name: string; correct: number }[] }; share?: { title: string; imports: number; own: boolean } };
 
 test("Sets per Link teilen: Kopie für andere, Zähler für die Besitzerin", async () => {
   const { store, request, now } = setup();
@@ -274,6 +274,7 @@ test("Duell: gleiche Fragen, Ergebnis pro Person, nur ein Versuch", async () => 
   const answers = duel.questions.map((q, i) => i < 6 ? q.answer : "falsch");
   const result = await data<Social>(api(request("bob", { action: { type: "duelResult", token, answers, ms: 41_000 } }), store, now));
   assert.deepEqual(result.duel?.results.map(r => [r.name, r.correct]), [["bob", 6]]);
+  assert.deepEqual([result.duel?.place, Object.keys(result.duel!.results[0]).sort()], [0, ["correct", "ms", "name"]], "eigener Platz, aber keine Kontonummern der anderen");
   const again = await data<Social>(api(request("bob", { action: { type: "duelResult", token, answers: duel.questions.map(q => q.answer), ms: 1 } }), store, now));
   assert.equal(again.duel?.results[0].correct, 6, "der erste Versuch zählt");
   const small = (await data<Social>(api(request("alice", { action: { type: "save", title: "Klein", cards: cards.slice(0, 3) } }), store, now))).workspace.decks[0];

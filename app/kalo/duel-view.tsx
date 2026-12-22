@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "./feedback";
 import { Icon, Key } from "./icons";
+import { Mascot } from "./mascot";
 import { textSize } from "./motion";
+import ProgressLine from "./progress-beam";
 import { play } from "./sound";
 import type { DuelData, Mutate } from "./types";
 
@@ -54,7 +56,7 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
       setElapsed(ms);
       setPhase("done");
       const result = await mutate({ type: "duelResult", token, answers: next, ms });
-      if (result?.duel) { setDuel({ ...result.duel, played: true }); play("goal"); }
+      if (result?.duel) { setDuel(result.duel); play(result.duel.place === 0 ? "goal" : "correct"); }
     }, 450);
   }
 
@@ -74,9 +76,11 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
   const correct = answers.filter((answer, i) => answer === duel.questions[i]?.answer).length;
 
   return <section className="duel">
-    <div className="view-bar"><button className="text-button" aria-label="Zurück zu Home" onClick={onHome}><Icon kind="back" /> Home</button>
-      {phase === "play" && <span className="duel-clock" aria-live="off"><Icon kind="bolt" /> {seconds(elapsed)}</span>}</div>
-    <header className="page-head"><div><h1>{duel.title}</h1><p className="muted">Duell von {duel.ownerName}</p></div></header>
+    <header className="study-top">
+      <button className="icon-button" aria-label="Zurück zu Home" title="Zurück zu Home" onClick={onHome}><Icon kind="back" /></button>
+      <div className="toolbar-title"><h1>{duel.title}</h1><span className="counter">Duell von {duel.ownerName}</span></div>
+      {phase === "play" && <span className="match-time" aria-live="off">{seconds(elapsed)}</span>}
+    </header>
 
     {phase === "intro" && <section className="panel milestone">
       <span className="finish-mark open"><Icon kind="swords" size="l" /></span>
@@ -86,8 +90,7 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
     </section>}
 
     {phase === "play" && question && <section className="panel question">
-      <div className="study-progress"><div className="mastery" aria-hidden="true">{duel.questions.map((_, i) => <i key={i}
-        data-level={i < answers.length ? (answers[i] === duel.questions[i].answer ? 3 : 0) : i === index ? 1 : 0} />)}</div><span>{index + 1} von {duel.questions.length}</span></div>
+      <div className="study-progress"><ProgressLine progress={index / duel.questions.length} /><span>{index + 1} von {duel.questions.length}</span></div>
       <div className="question-content" key={index}><h2 className="prompt" data-size={textSize(question.prompt)}>{question.prompt}</h2></div>
       <div className="answers">{question.options.map((option, i) => {
         const state = picked === null ? undefined : option === question.answer ? "correct" : option === picked ? "incorrect" : "faded";
@@ -98,8 +101,9 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
     </section>}
 
     {phase === "done" && <section className="panel milestone">
+      {duel.place !== null && <Mascot scene={duel.place === 0 ? "cheer" : "sad"} size={96} />}
       {answers.length > 0 && <><h2>{correct} von {duel.questions.length} richtig</h2><p>in {seconds(elapsed)}</p></>}
-      <ol className="duel-results">{duel.results.map((result, i) => <li key={result.name + i} data-first={i === 0}>
+      <ol className="duel-results">{duel.results.map((result, i) => <li key={result.name + i} data-first={i === 0} data-own={i === duel.place || undefined}>
         <span className="duel-rank">{i + 1}</span><strong>{result.name}</strong><span>{result.correct}/{duel.questions.length} · {seconds(result.ms)}</span>
       </li>)}</ol>
       {!duel.results.length && <p className="muted">Ergebnis wird gespeichert …</p>}

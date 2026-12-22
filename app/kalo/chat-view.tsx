@@ -7,13 +7,13 @@ import type { Mutate } from "./types";
 
 type Props = {
   deck?: Deck; presetCard?: string; busy: boolean; chatUrl: string; mutate: Mutate;
-  copy: (text: string) => void; onBack: () => void; onImport: () => void;
+  copy: (text: string) => void; onImport: () => void;
 };
 
 const draftTask = "Erstelle aus meinen folgenden Unterlagen ein Kalo Set. Pro Karte eine klare Frage und eine kurze Antwort. Speichere vorhandene Beispiele im separaten Feld examples; Beispiele ersetzen keine Frage oder Antwort. Verwende nur den Lernstoff. Speichere das Set mit Kalo als Entwurf. Falls das Plugin fehlt, gib je eine Karte pro Zeile als Frage, Tabulator, Antwort aus.";
 const LIMIT = 80;
 
-export default function ChatView({ deck, presetCard, busy, chatUrl, mutate, copy, onBack, onImport }: Props) {
+export default function ChatView({ deck, presetCard, busy, chatUrl, mutate, copy, onImport }: Props) {
   const [selection, setSelection] = useState<string[]>(() => presetCard ? [presetCard] : deck?.cards.slice(0, LIMIT).map(c => c.id) ?? []);
   const [intent, setIntent] = useState<"study" | "explain">(presetCard ? "explain" : "study");
   const [shareCode, setShareCode] = useState("");
@@ -25,7 +25,6 @@ export default function ChatView({ deck, presetCard, busy, chatUrl, mutate, copy
   const shared = "Nutze das Kalo Plugin mit diesem Freigabecode " + shareCode + ". " + task;
 
   return <>
-    <div className="view-bar"><button className="text-button" aria-label={deck ? "Zurück zu " + deck.title : "Zurück"} onClick={onBack}><Icon kind="back" /></button></div>
     <header className="page-head"><h1>{deck ? "Mit ChatGPT lernen" : "Mit ChatGPT erstellen"}</h1>
       {deck && <a className="text-button" href={chatUrl} target="_blank" rel="noreferrer">ChatGPT öffnen <Icon kind="external" /></a>}</header>
     {deck && <section className="panel flow">

@@ -2,17 +2,15 @@
 
 import { useState } from "react";
 import { parseImport, type CardInput, type ImportSeparator } from "../../lib/learning";
-import { Icon } from "./icons";
 
-type Props = { room: number; onBack: () => void; onAccept: (cards: CardInput[]) => void; onError: (message: string) => void };
+type Props = { room: number; onAccept: (cards: CardInput[]) => void; onError: (message: string) => void };
 
-export default function ImportView({ room, onBack, onAccept, onError }: Props) {
+export default function ImportView({ room, onAccept, onError }: Props) {
   const [separator, setSeparator] = useState<ImportSeparator>("\t");
   const [paste, setPaste] = useState("");
   const [imported, setImported] = useState<ReturnType<typeof parseImport> | null>(null);
 
   return <>
-    <div className="view-bar"><button className="text-button" onClick={onBack}><Icon kind="back" /> Zurück</button></div>
     <header className="page-head"><div><h1>Text importieren</h1>
       <p className="lead">Füge eine Liste ein oder öffne eine Datei aus Quizlet, Excel oder einer Tabelle.</p></div></header>
     <section className="panel flow">

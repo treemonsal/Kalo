@@ -1,15 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { clearLegacyPreferences } from "../../lib/legacy-preferences";
 import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type Action, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
 import type { FriendSummary } from "../../lib/social";
-import { dayStats, goalOf, homeDecks, nextStep, recentDecks, streak, type Step } from "../../lib/progress";
+import { dayStats, goalOf, hasLearning, homeDecks, nextStep, recentDecks, streak, type Step } from "../../lib/progress";
 import DuelView from "./duel-view";
 import { shareLink } from "./progress-ui";
 import { play } from "./sound";
 import CardViewer, { type UndoResult } from "./card-viewer";
 import ChatView from "./chat-view";
+import { DeckMenu } from "./deck-menu";
 import DeckView from "./deck-view";
 import { useAppBadge } from "./device";
 import EditorView from "./editor-view";
@@ -29,6 +30,7 @@ import FocusView from "./focus-view";
 import { SetActionsContext, type SetActions } from "./set-menu";
 import SetsView from "./sets-view";
 import TabBar from "./tab-bar";
+import { SyncStatus, TopBar, type Back } from "./top-bar";
 import { growFromPress, motionDuration, trackInput } from "./motion";
 import { SAMPLE_SET } from "../../lib/sample";
 import StatsView from "./stats-view";
@@ -81,7 +83,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [deckId, setDeckId] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
-  const { view, setView, tab, navigate, goBack, restorable, takeScroll } = useNavigation({ deckId, setDeckId, onNavigate: () => setProblem(null) });
+  const { view, from, setView, tab, navigate, goBack, leave, restorable, takeScroll } = useNavigation({ deckId, setDeckId, onNavigate: () => setProblem(null) });
   const [editor, setEditor] = useState<Editor | null>(null);
   const [examDateDeckId, setExamDateDeckId] = useState<string | null>(null);
   const [importTarget, setImportTarget] = useState<"new" | "append">("new");
@@ -106,6 +108,8 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const lastRefresh = useRef(0);
   const refreshSequence = useRef(0);
   const keeping = useRef(0);
+  /** Writes the newest state to the device. Waits a moment while things change, but never past the app being put away. */
+  const keep = useRef<(() => void) | null>(null);
   const [offline, setOffline] = useState(false);
   const failedSorts = useRef(new Set<string>());
   const main = useRef<HTMLElement>(null);
@@ -128,7 +132,8 @@ export default function Kalo({ accountId }: { accountId: string }) {
     confirmedData.current = base;
     if (next !== previous) {
       window.clearTimeout(keeping.current);
-      keeping.current = window.setTimeout(() => void keepLibrary(accountId, base), 1_200);
+      keep.current = () => { window.clearTimeout(keeping.current); keep.current = null; void keepLibrary(accountId, base); };
+      keeping.current = window.setTimeout(() => keep.current?.(), 1_200);
     }
     const value = { ...base, workspace: projection.current.project(base.workspace, outbox.current?.pendingActions ?? [], base.confirmed) };
     // The queue reports every step; without anything new there is nothing to draw.
@@ -235,7 +240,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   useEffect(() => {
     // Deferred so the first load never updates state inside the effect itself.
     queueMicrotask(() => void refresh(true));
-    const handle = () => { if (!document.hidden) void refresh(); };
+    const handle = () => { if (document.hidden) keep.current?.(); else void refresh(); };
     window.addEventListener("focus", handle);
     const online = () => void refresh(true);
     window.addEventListener("online", online);
@@ -448,7 +453,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
   async function removeDeck() {
     if (!editor?.deckId || !await confirm({
-      title: "Set löschen?", message: "«" + editor.title + "» und sein Lernstand werden endgültig entfernt.", confirm: "Löschen", destructive: true,
+      title: "Set löschen?", message: "«" + editor.title + "» und sein Lernstand werden endgültig entfernt.", confirm: "Löschen", destructive: true, scene: "plead",
     })) return;
     if (await mutate({ type: "delete", deckId: editor.deckId })) {
       writeStored(editorKey, null);
@@ -714,6 +719,33 @@ export default function Kalo({ accountId }: { accountId: string }) {
   };
   const writingBusy = busy || sync.phase === "blocked";
 
+  /** What the bar at the top shows. Rounds, games and the card mode bring their own row and only leave room for the status. */
+  function pageBar(): { title: string; back?: Back; actions?: ReactNode } {
+    const toTab = { label: "Zurück zu " + tabName[tab], run: () => goBack(tab) };
+    const toProfile = { label: "Zurück zu Profil", run: () => goBack("profile") };
+    if (!data) return { title: "" };
+    if (view === "home" || view === "sets") return { title: tabName[view] };
+    if (view === "profile") return { title: data.profile?.name ?? "Profil", actions: <>
+      <button className="icon-button" aria-label="Profil bearbeiten" title="Profil bearbeiten" onClick={() => navigate("profile-edit")}><Icon kind="edit" /></button>
+      <button className="icon-button" aria-label="Statistik" title="Statistik" onClick={() => navigate("stats")}><Icon kind="pie" /></button>
+      <button className="icon-button" aria-label="Einstellungen" title="Einstellungen" onClick={() => navigate("settings")}><Icon kind="settings" /></button></> };
+    if (view === "deck") return { title: deck?.title ?? "", back: toTab, actions: deck && <>
+      <button className="icon-button" onClick={() => edit(deck)} aria-label="Set bearbeiten" title="Set bearbeiten"><Icon kind="edit" /></button>
+      <DeckMenu key={deck.id} shareToken={data.published?.[deck.id]} canReset={hasLearning(data.workspace, deck)}
+        onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onChat={() => openChat(deck)} onReset={() => void resetDeck(deck)} /></> };
+    if (view === "stats") return { title: "Statistik", back: toProfile };
+    if (view === "profile-edit") return { title: "Profil bearbeiten", back: toProfile };
+    if (view === "settings") return { title: "Einstellungen", back: toTab };
+    if (view === "editor" && editor) return { title: editor.title.trim() || "Neues Set", back: editor.deckId ? { label: "Zurück zum Set", run: returnToDeck } : { label: "Zurück", run: leave },
+      actions: (editor.deckId || editor.draftId) && <>
+        <button className="icon-button" aria-label="Mit ChatGPT erstellen" title="Mit ChatGPT erstellen" disabled={writingBusy} onClick={() => openChat()}><Icon kind="chat" /></button>
+        <button className="icon-button" aria-label="Karten importieren" title="Karten importieren" disabled={writingBusy} onClick={() => importText("append")}><Icon kind="import" /></button></> };
+    if (view === "import") return { title: "Text importieren", back: { label: "Zurück", run: leave } };
+    if (view === "chat") return { title: deck ? "Mit ChatGPT lernen" : "Mit ChatGPT erstellen", back: { label: deck ? "Zurück zu " + deck.title : "Zurück", run: leave } };
+    return { title: "" };
+  }
+  const page = pageBar();
+
   async function discardPending() {
     if (!await confirm({ title: "Lokale Änderungen verwerfen?", message: (sync.error ?? "Diese Änderungen konnten nicht abgeglichen werden.") + " " + sync.pending + " noch nicht bestätigte Aktionen werden von diesem Gerät entfernt. Bereits auf dem Server gespeicherte Bewertungen bleiben erhalten.", confirm: "Verwerfen", destructive: true })) return;
     try { await outbox.current?.discard(); navigate("home"); window.setTimeout(() => void refresh(true), 0); }
@@ -721,25 +753,11 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   return (
-    <SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view}>
+    <SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view} data-bar={page.back || page.actions ? "page" : undefined}>
       <a className="skip-link" href="#inhalt">Zum Inhalt</a>
-      <header className="topbar">
-        {/* While learning, the wordmark stays as a quiet mark in the round's own row and does not lead out of the round. */}
-        <button className="brand" onClick={() => navigate("home")} aria-label="Kalo, zu Home" tabIndex={view === "study" ? -1 : undefined} aria-hidden={view === "study" || undefined}>Kalo</button>
-        <div className="topbar-right">
-          {data && (sync.pending > 0 || busy || offline) && <span className="sync-status" role="status" aria-live="polite" data-state={sync.phase === "idle" && offline ? "offline" : sync.phase}>
-            <button className="text-button" onClick={() => { void outbox.current?.retry(true); void refresh(true); }} title={sync.error ?? (sync.pending ? "Auf diesem Gerät gesichert. Wird automatisch übertragen, sobald die Verbindung steht." : offline ? "Keine Verbindung. Lernen geht weiter, neue Sets brauchen das Internet." : "Wird auf dem Server gespeichert.")}>
-              <Icon kind={sync.phase === "waiting" || sync.phase === "blocked" || offline ? "cloudOff" : "repeat"} size="s" /><span>{sync.phase === "waiting" || sync.phase === "blocked" ? "Lokal gesichert" : offline ? "Offline" : "Wird gespeichert"}</span>{sync.pending > 0 && <span className="sr-only">{sync.pending} Aktionen ausstehend</span>}
-            </button>
-          </span>}
-        {/* Statistics and settings belong to the profile, like in MyStyle. */}
-        {view === "profile" && <div className="topbar-actions">
-          <button className="icon-button" aria-label="Profil bearbeiten" title="Profil bearbeiten" onClick={() => navigate("profile-edit")}><Icon kind="edit" /></button>
-          <button className="icon-button" aria-label="Statistik" title="Statistik" onClick={() => navigate("stats")}><Icon kind="pie" /></button>
-          <button className="icon-button" aria-label="Einstellungen" title="Einstellungen" onClick={() => navigate("settings")}><Icon kind="settings" /></button>
-        </div>}
-        </div>
-      </header>
+      <TopBar key={view + deckId + Boolean(data)} title={page.title} back={page.back} status={data && (sync.pending > 0 || busy || offline) && <SyncStatus sync={sync} offline={offline} onRetry={() => { void outbox.current?.retry(true); void refresh(true); }} />}>
+        {page.actions}
+      </TopBar>
       <main ref={main} className="main" id="inhalt" tabIndex={-1} aria-busy={writingBusy}>
         {data && problem && <ErrorBanner problem={problem} onDismiss={() => setProblem(null)} />}
         {sync.phase === "blocked" && <div className="banner" role="alert"><p>{sync.error ?? "Deine Anmeldung ist abgelaufen. Die Bewertungen bleiben auf diesem Gerät gesichert."}</p><div className="banner-actions">
@@ -747,7 +765,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
         </div></div>}
         <Toast message={notice} />
         {!data && (problem
-          ? <EmptyState scene="sleep" title="Keine Verbindung" text={problem.message}>
+          ? <EmptyState scene="gloom" title="Keine Verbindung" text={problem.message}>
               {problem.action && <button className="button primary" onClick={problem.action.run}><Icon kind="repeat" /> {problem.action.label}</button>}
               {problem.link && <a className="button primary" href={problem.link.href} target="_top">{problem.link.label}</a>}
             </EmptyState>
@@ -775,19 +793,18 @@ export default function Kalo({ accountId }: { accountId: string }) {
         {data && view === "focus" && <FocusView onLearn={learnNext} />}
 
         {data?.profile && view === "profile-edit" && <ProfileEditor profile={data.profile} friends={data.friends ?? []} busy={writingBusy} mutate={mutate}
-          onBack={() => goBack("profile")} onInvite={() => void inviteFriend()} onRemove={friend => void removeFriend(friend)} onError={message => setProblem({ message })} />}
+          onInvite={() => void inviteFriend()} onRemove={friend => void removeFriend(friend)} onError={message => setProblem({ message })} />}
 
-        {workspace && view === "stats" && <StatsView workspace={workspace} now={time} onBack={() => goBack("profile")} />}
+        {workspace && view === "stats" && <StatsView workspace={workspace} now={time} />}
 
-        {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy}
+        {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy} from={from}
           direction={direction} filter={filter} writing={writing} onDirection={setDirection} onFilter={setFilter} onWriting={setWriting}
-          onHome={() => goBack(tab)} backLabel={tabName[tab]} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
-          onChat={() => openChat(deck)} onResume={session?.deckId === deck.id && !session.done ? resume
+          mutate={mutate} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
+          onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
           onResumeSession={saved => void resumeSaved(saved)}
           onStar={(cardId, starred) => void mutate({ type: "star", deckId: deck.id, cardId, starred }, { queue: true })}
-          shareToken={data?.published?.[deck.id]}
-          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onMatch={() => navigate("match")} onExam={() => navigate("exam")} onReset={() => void resetDeck(deck)} />}
+          onMatch={() => navigate("match")} onExam={() => navigate("exam")} />}
 
         {data && view === "exam" && deck && <ExamView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} direction={direction}
           onSort={(cardId, correct) => mutate({ type: "sortCard", deckId: deck.id, cardId, direction, known: correct }, { queue: true }).then(Boolean)}
@@ -796,10 +813,10 @@ export default function Kalo({ accountId }: { accountId: string }) {
         {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} onBack={returnToDeck} />}
 
         {data && view === "editor" && editor && <EditorView editor={editor} busy={writingBusy} subjects={[...new Set(workspace?.decks.map(item => item.subject).filter((item): item is string => Boolean(item)))]} onChange={changeEditor} onSave={save} onImportNew={() => importText("new")} onChat={() => openChat()} onDiscard={() => void discardDraft()}
-          onBack={returnToDeck} onImport={() => importText("append")} onDelete={() => void removeDeck()} />}
+          onImport={() => importText("append")} onDelete={() => void removeDeck()} />}
 
         {data && view === "import" && <ImportView room={importTarget === "append" && editor ? MAX_CARDS - editor.cards.filter(c => c.front.trim() || c.back.trim()).length : MAX_CARDS}
-          onBack={() => navigate(importTarget === "append" && editor ? "editor" : "home")} onAccept={acceptImport}
+          onAccept={acceptImport}
           onError={message => setProblem(message ? { message } : null)} />}
 
         {data && view === "cards" && deck && cardsStart && <HelpContext value={{ chatUrl: safeChatUrl(chatLink), mutate, deckId: deck.id }}><CardViewer key={cardsStart.key} confirm={confirm} deck={deck} start={cardsStart} direction={direction}
@@ -818,12 +835,11 @@ export default function Kalo({ accountId }: { accountId: string }) {
           onShare={(token, title) => void share(location.origin + "/?duel=" + token, "Duell: " + title)} />}
 
         {data && view === "chat" && <ChatView key={deckId + ":" + chatCard} deck={deck} presetCard={chatCard} busy={writingBusy}
-          chatUrl={safeChatUrl(chatLink)} mutate={mutate} copy={text => void copy(text)} onBack={deck ? returnToDeck : () => history.back()}
-          onImport={() => importText("new")} />}
+          chatUrl={safeChatUrl(chatLink)} mutate={mutate} copy={text => void copy(text)} onImport={() => importText("new")} />}
 
         {workspace && view === "settings" && <SettingsView workspace={workspace} busy={writingBusy} chatLink={chatLink}
           mutate={mutate} onError={message => setProblem(message ? { message } : null)} onNotice={setNotice}
-          pushKey={data?.pushKey} push={data?.push} storage={data?.storage} backLabel={tabName[tab]} onBack={() => goBack(tab)}
+          pushKey={data?.pushKey} push={data?.push} storage={data?.storage}
           onChatLink={value => {
             const url = safeChatUrl(value);
             if (url !== value.trim() && value.trim() !== "https://chatgpt.com") return false;

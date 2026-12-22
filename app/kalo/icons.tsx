@@ -47,6 +47,7 @@ const paths = {
   home: "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1v-8.5Z",
   headphones: "M4.5 14.5V12a7.5 7.5 0 0 1 15 0v2.5M4.5 14h2.3a1 1 0 0 1 1 1v3.8a1 1 0 0 1-1 1H6a1.5 1.5 0 0 1-1.5-1.5V14Zm15 0h-2.3a1 1 0 0 0-1 1v3.8a1 1 0 0 0 1 1h.8a1.5 1.5 0 0 0 1.5-1.5V14Z",
   sort: "M7.5 5v14m-3.5-3.5L7.5 19l3.5-3.5M13.5 7H20m-6.5 5h5m-5 5h3",
+  sliders: "M4.5 8h8.2m4.6 0h2.2M4.5 16h2.2m4.6 0h8.2M15 10.3a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6Zm-6 8a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6Z",
   pie: "M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12V3.5Zm3 0v5.5h5.5A8.5 8.5 0 0 0 15 3.5Z",
   menu: "M4.5 7h15m-15 5h15m-15 5h15",
   camera: "M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.5-2h5.4l1.5 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-9ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
@@ -62,6 +63,11 @@ export function Icon({ kind, filled, size }: { kind: IconKind; filled?: boolean;
     stroke="currentColor" strokeWidth={filled && kind === "person" ? 0 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     <path d={paths[kind]} />
   </svg>;
+}
+
+/** The symbol of a choice in its own round pill, as in rows, tiles and menus. */
+export function IconPill({ kind }: { kind: IconKind }) {
+  return <span className="icon-pill"><Icon kind={kind} /></span>;
 }
 
 /** Keyboard hint, hidden on touch screens where it means nothing. */

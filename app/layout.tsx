@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { GRAPHITE } from "./kalo/theme";
+import { SCREENS, startImage } from "./kalo/start-images";
 import "./globals.css";
 import "./styles/learning.css";
 import "./styles/screens.css";
@@ -11,7 +12,9 @@ export const metadata: Metadata = {
   description: "Deine Karteikarten, Lernrunden und fälligen Wiederholungen.",
   applicationName: "Kalo",
   manifest: "/kalo-brown.webmanifest",
-  appleWebApp: { capable: true, title: "Kalo" },
+  appleWebApp: { capable: true, title: "Kalo", startupImage: SCREENS.map(startImage) },
+  // Next only writes the newer name of this mark; iOS shows the start pictures with the old one.
+  other: { "apple-mobile-web-app-capable": "yes" },
   icons: { icon: "/kalo-brown-48.png", apple: { url: "/kalo-brown-180.png", sizes: "180x180" } },
 };
 
