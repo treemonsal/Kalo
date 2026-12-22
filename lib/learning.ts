@@ -596,6 +596,8 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   if (action.type === "cardPass") {
     const deck = state.decks.find(item => item.id === action.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
+    // A newer place of the same pass is on its way, see withoutOldPasses() in learning-sync.ts. Until then the last one stays.
+    if (!action.order.length) return state;
     const ids = new Set(deck.cards.map(card => card.id));
     const keepKnown = (list: string[]) => list.filter(id => ids.has(id));
     const passes = state.passes ??= {};

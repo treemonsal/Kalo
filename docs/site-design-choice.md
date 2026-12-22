@@ -185,3 +185,4 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 
 - Französische Umkehrfragen («Quel âge a-t-il ?») sind keine Formeln: Akzente und kleine Tippfehler zählen dort wie überall nicht. Bei Buchstabenpaaren wie «A/B» oder «x - y» bleibt nur das Zeichen dazwischen fest, die Wörter daneben werden locker korrigiert.
 - Eine Notiz hinter einer Zahl muss niemand mitschreiben: Bei «1848 (Bundesverfassung)» genügt «1848». Eine Einheit gehört zur Antwort, ihre Klammern nicht: Bei «4 (kg)» zählt «4 kg», «4» allein nicht.
+- Ohne Netz bleibt vom Kartendurchgang nur die neuste Stelle ganz im lokalen Journal. Vorher legte jeder Wisch die Reihenfolge aller Karten noch einmal ab: Bei einem Set mit 300 Karten war der Browserspeicher nach rund 290 Wischen voll, und Kalo nahm keine Bewertung mehr an. Die Bewertungen selbst und ihre Reihenfolge bleiben unverändert.

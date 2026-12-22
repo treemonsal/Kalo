@@ -3,7 +3,7 @@ import { slicesOf } from "../lib/account-pages.ts";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { cardLearningDigest, continuationDigest, deckDigest, question, type Action, type Workspace } from "../lib/learning.ts";
-import { fullWorkspace, isDurableAction, startHere, WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
+import { DurableQueue, fullWorkspace, isDurableAction, startHere, WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
 import { ACCOUNT_LIMIT, AccountStore, LEARNING_LIMIT, api, explainApi, mcp } from "../lib/service.ts";
 import type { PairExplanation } from "../lib/explanations.ts";
 import { reminderFor, runReminders, vapidAuthorization } from "../lib/push.ts";
@@ -659,4 +659,48 @@ test("Verlorene Bestätigung nach dem Speichern löscht keine bereits verknüpft
   assert.equal(saved.revision, 1);
   assert.deepEqual(saved.workspace.decks, [deck]);
   assert.ok(await store.write("alice", saved));
+});
+
+test("Ein grosses Set lässt sich ohne Netz durchwischen, ohne den Browserspeicher zu füllen, und kommt danach gleich an", async () => {
+  const { store, request, now } = setup();
+  const base = await data<ApiReply>(api(request("alice", { action: { ...save, cards: Array.from({ length: 400 }, (_, i) => ({ front: "Frage " + i, back: "Antwort " + i })) } }), store, now));
+  const deck = base.workspace.decks[0], order = deck.cards.map(card => card.id);
+  let journal = "", allowed = 1, at = now;
+  const statuses: number[] = [];
+  const queue = new DurableQueue<ApiReply & { error?: string }>({ owner: "alice", storage: { getItem: key => key.startsWith("kalo-outbox-v3:") && journal || null, setItem: (_, value) => { journal = value; } },
+    send: async item => {
+      if (allowed-- <= 0) throw new Error("offline");
+      const response = await api(request("alice", { ...item, requestId: item.id }), store, now + 3_600_000);
+      statuses.push(response.status);
+      return { status: response.status, result: await data<ApiReply>(response) };
+    }, accept() {}, changed() {} });
+  const place = (index: number, direction: "front" | "back" = "front") => ({ type: "cardPass" as const, deckId: deck.id, direction, filter: "all" as const, order, index,
+    known: order.slice(0, index).filter((_, k) => k % 3 > 0), later: order.slice(0, index).filter((_, k) => k % 3 === 0), done: false });
+  await queue.enqueue(place(0), at);
+  await queue.retry();
+  const online = (await store.read("alice")).workspace;
+  let previous: string | undefined;
+  for (let i = 0; i < 60; i++) {
+    const sortId = crypto.randomUUID();
+    await queue.enqueue({ type: "sortCard", deckId: deck.id, cardId: order[i], direction: "front", known: i % 3 > 0, sortId, previousSortId: previous }, at += 1000);
+    previous = sortId;
+    await queue.enqueue(place(i + 1), at);
+  }
+  await queue.enqueue(place(7, "back"), at);
+  await queue.retry();
+  // Every swipe used to keep the order of all cards once more: about 17 KB each, and a browser gives an app 5 MB.
+  assert.ok(journal.length < 120_000, "Das Journal braucht nach 60 Karten " + Math.round(journal.length / 1000) + " KB");
+  const items = queue.pendingActions;
+  assert.deepEqual(items.map(item => item.sequence), Array.from({ length: 121 }, (_, i) => i + 2), "Keine Anfrage fehlt, die Reihenfolge bleibt");
+  const shown = new WorkspaceProjection().project(online, items);
+  assert.deepEqual([shown.passes![deck.id + ":front"].index, shown.passes![deck.id + ":front"].order], [60, order]);
+  // The connection breaks again halfway: another device still sees the last whole place, never an empty pass.
+  allowed = 50;
+  await queue.retry();
+  assert.deepEqual((await store.read("alice")).workspace.passes, online.passes);
+  allowed = 1000;
+  await queue.retry();
+  assert.deepEqual([statuses.length, ...new Set(statuses)], [122, 200]);
+  assert.equal(queue.state.pending, 0);
+  assert.deepEqual((await store.read("alice")).workspace, shown, "Auf dem Server steht derselbe Durchgang mit allen Bewertungen");
 });
