@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { parseImport, type CardInput, type ImportSeparator } from "../../lib/learning";
+import { plural } from "./types";
 
 type Props = { room: number; onAccept: (cards: CardInput[]) => void; onError: (message: string) => void };
 
@@ -32,8 +33,8 @@ export default function ImportView({ room, onAccept, onError }: Props) {
         } catch { onError("Diese Datei konnte nicht gelesen werden."); }
       }} /></label><button className="button primary" disabled={!paste.trim()} onClick={() => setImported(parseImport(paste, separator))}>Vorschau</button></div>
     </section>
-    {imported && <section className="panel flow"><h2>{imported.cards.length} Karten gefunden</h2>
-      {imported.errors.length > 0 && <p role="alert" className="muted">Prüfe Zeilen {imported.errors.slice(0, 20).join(", ")}{imported.errors.length > 20 ? " und weitere" : ""}. Prüfe das Trennzeichen und ob beide Spalten gefüllt sind. Diese Zeilen werden übersprungen.</p>}
+    {imported && <section className="panel flow"><h2>{plural(imported.cards.length, "Karte", "Karten")} gefunden</h2>
+      {imported.errors.length > 0 && <p role="alert" className="muted">{imported.errors.length === 1 ? "Zeile " + imported.errors[0] + " wird" : "Zeilen " + imported.errors.slice(0, 20).join(", ") + (imported.errors.length > 20 ? " und weitere" : "") + " werden"} übersprungen. Stimmt das Trennzeichen, und sind beide Spalten gefüllt?</p>}
       {imported.cards.length > room && <p role="alert" className="muted">Ein Set fasst höchstens 400 Karten. Hier ist noch Platz für {room}.</p>}
       <div className="preview-list">{imported.cards.slice(0, 12).map((item, idx) => <div key={idx}><span>{item.front}</span><span>{item.back}</span></div>)}</div>
       <button className="button primary" disabled={!imported.cards.length || imported.cards.length > room} onClick={() => onAccept(imported.cards)}>Karten in den Editor übernehmen</button>

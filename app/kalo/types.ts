@@ -1,4 +1,4 @@
-import type { Action, CardInput, Direction, Filter, Workspace } from "../../lib/learning";
+import type { Action, CardInput, Deck, Direction, Filter, Workspace } from "../../lib/learning";
 import type { FriendSummary, SocialAction } from "../../lib/social";
 
 export type Draft = { id: string; title: string; cards: CardInput[]; created: number };
@@ -30,6 +30,8 @@ export type MutateOptions = {
   onDone?: (ok: boolean, status: number) => void;
 };
 export type Mutate = (action: Action | Extra, options?: MutateOptions) => Promise<MutateResult | null>;
+/** `change` gets the newest set and returns its new cards, or null when they no longer fit together. */
+export type EditCards = (deckId: string, change: (deck: Deck) => (CardInput & { id?: string })[] | null) => Promise<"saved" | "changed" | "failed">;
 export type CardsStart = { key: string; order: string[]; index: number; flipped: boolean; filter: Filter; pass: Record<string, boolean> };
 export type PassSnapshot = { order: string[]; index: number; pass: Record<string, boolean>; done: boolean };
 export type LastActivity =

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { seconds } from "../../lib/match";
 import { EmptyState } from "./feedback";
 import { Icon, Key } from "./icons";
 import { Mascot } from "./mascot";
@@ -11,7 +12,6 @@ import type { DuelData, Mutate } from "./types";
 
 type Props = { token: string; mutate: Mutate; onHome: () => void; onShare: (token: string, title: string) => void };
 
-const seconds = (ms: number) => (ms / 1000).toFixed(1).replace(".", ",") + " s";
 
 /** Ten quick choice questions against the clock. Everyone answers the same questions; the first attempt counts. */
 export default function DuelView({ token, mutate, onHome, onShare }: Props) {
@@ -104,7 +104,7 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
       {duel.place !== null && <Mascot scene={duel.place === 0 ? "cheer" : "sad"} size={96} />}
       {answers.length > 0 && <><h2>{correct} von {duel.questions.length} richtig</h2><p>in {seconds(elapsed)}</p></>}
       <ol className="duel-results">{duel.results.map((result, i) => <li key={result.name + i} data-first={i === 0} data-own={i === duel.place || undefined}>
-        <span className="duel-rank">{i + 1}</span><strong>{result.name}</strong><span>{result.correct}/{duel.questions.length} · {seconds(result.ms)}</span>
+        <span className="duel-rank">{i + 1}</span><strong>{i === duel.place ? "Du" : result.name}</strong><span>{result.correct}/{duel.questions.length} · {seconds(result.ms)}</span>
       </li>)}</ol>
       {!duel.results.length && <p className="muted">Ergebnis wird gespeichert …</p>}
       <div className="actions">

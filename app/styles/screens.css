@@ -87,6 +87,7 @@
 .duel-results li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--soft); }
 .duel-results li span:last-child { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .duel-results li[data-first="true"] { background: var(--known-bg); }
+.duel-results li[data-own] { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .duel-rank { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--paper); font-weight: 600; }
 
 @media (max-width: 540px) {
@@ -110,10 +111,6 @@
 .mastery-ring[data-full="true"] > span { color: var(--known-ink); }
 .subject-badge { font-weight: 600; }
 
-.icon-button.go { color: var(--accent); }
-/* On touch screens swiping moves through the cards; the arrows only help with a mouse. Examples sit on the card itself. */
-
-.mode-count { font-size: var(--fs-callout) !important; font-weight: 600; font-variant-numeric: tabular-nums; }
 .label-icon { display: inline-flex; align-items: center; gap: 6px; }
 
 input[type=date] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; display: block; text-align: left; }
@@ -152,14 +149,14 @@ input[type=date]::-webkit-date-and-time-value { text-align: left; }
 .shell[data-view="settings"] .main { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
 
 /* Disclosure rows show that they open */
-details.advanced > summary { list-style: none; cursor: pointer; }
-details.advanced > summary::-webkit-details-marker { display: none; }
-details.advanced > summary::after {
+details:not(.more-menu) > summary { list-style: none; cursor: pointer; }
+details:not(.more-menu) > summary::-webkit-details-marker { display: none; }
+details:not(.more-menu) > summary::after {
   content: ""; width: 8px; height: 8px; margin-left: auto; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
   transform: rotate(45deg); transition: transform var(--t-base) var(--ease-settle);
 }
-details.advanced[open] > summary::after { transform: rotate(-135deg); }
-details.advanced > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; }
+details:not(.more-menu)[open] > summary::after { transform: rotate(-135deg); }
+details:not(.more-menu) > summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; }
 
 /* Compact set tiles */
 .decks { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--space-2); }
@@ -182,8 +179,6 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .error-text { color: var(--danger); font-size: var(--fs-footnote); }
 
 /* Optional examples belong to a separate reading card in either learning direction. */
-.card-examples-field { margin-top: var(--space-4); }
-.card-examples-field textarea { min-height: 96px; }
 .card-stage, .question { position: relative; }
 /* The same quiet text button on the card and in every learning mode. */
 .examples-button { position: absolute; z-index: 3; top: 12px; right: 12px; min-height: 44px; gap: 6px; padding: 8px 10px; border-radius: var(--radius-control); color: var(--accent); background: none; font-size: .875rem; touch-action: manipulation; }
@@ -414,13 +409,6 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .preview-count { min-width: 64px; color: var(--muted); font-size: var(--fs-footnote); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .preview-expand { position: absolute; right: 0; }
 
-/* Modes: the lead on top, the rest as an even 2 by 2 grid on phones and one row on wide screens. */
-.study-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 721px) { .study-modes { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .mode:not(.lead) { min-height: 76px; } }
-/* Below 360 px the rows from globals.css win again: «Wiederholen» must not be cut off. */
-@media (max-width: 359px) { .study-modes { grid-template-columns: 1fr; } .study-modes .mode:not(.lead) { min-height: 52px; } }
-
 /* Card list grouped by stage, with a coloured dot as the only decoration. */
 
 /* Zuordnen: a full screen game without the dock, tiles fill the space between header and bottom edge. */
@@ -430,13 +418,8 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .match-time { min-width: 72px; padding: 6px 12px; border-radius: var(--radius-pill); background: var(--soft); font-weight: 650; font-variant-numeric: tabular-nums; text-align: center; }
 .match-time[data-penalty] { animation: penalty calc(480ms * var(--motion-scale)) var(--ease-settle); }
 @keyframes penalty { 25% { color: var(--again-ink); transform: scale(1.12); } }
-.match-intro, .match-done { flex: 1; display: grid; align-content: center; justify-items: center; gap: var(--space-3); padding: var(--space-6) var(--space-4); text-align: center; }
-.match-intro p, .match-done p { max-width: 34ch; }
-
-.match-best { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 600; }
-.match-start { width: min(100%, 320px); min-height: 56px; margin-top: var(--space-3); }
-.match-score { font-size: clamp(2.6rem, 2rem + 4vw, 3.6rem); font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; animation: verdict-in var(--t-view) var(--ease-spring) both; }
-.match-done .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); width: min(100%, 360px); margin-top: var(--space-3); }
+.match-best { color: var(--muted); font-weight: 600; }
+.match-score { color: var(--ink); font-size: clamp(2.6rem, 2rem + 4vw, 3.6rem); font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; animation: verdict-in var(--t-view) var(--ease-spring) both; }
 .match-grid { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(84px, 1fr); gap: var(--space-2); }
 @media (min-width: 721px) { .match-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(120px, 1fr); } }
 .match-tile {
@@ -468,10 +451,8 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .paused-rounds summary { font-size: var(--fs-footnote); color: var(--muted); }
 
 /* Zuordnen start and result use the study frame: text in the middle of the card, the dock at its bottom. */
-.match > .stage { flex: 1; margin-top: var(--space-4); }
-.match-intro, .match-done { display: flex; align-content: initial; justify-items: initial; text-align: left; padding: var(--space-5) var(--space-5) var(--space-3); }
-.match-intro p, .match-done p { max-width: none; }
-.match-done .match-score { justify-self: start; }
+.match > .stage { flex: 1; }
+.match-intro .milestone-body, .match-done .milestone-body { justify-items: center; text-align: center; }
 /* Same bottom edge as the card mode, so the main button sits at the same height in every mode. */
 .shell:is([data-view="study"], [data-view="match"]) .main { padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
 .shell[data-view="match"] .main { display: flex; flex-direction: column; min-height: 100dvh; }
@@ -504,7 +485,7 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 @media (max-width: 374px) { .hero-week { display: none; } }
 
 /* The end of a pass, a game or an exam is a moment of its own: centred, with the ring drawing itself. */
-.finish, .match-done .milestone-body { text-align: center; }
+.finish { text-align: center; }
 .finish { justify-items: center; }
 .finish > h2, .finish > .goal-line, .finish > p { align-self: center; justify-content: center; }
 .finish .result { justify-content: center; }
@@ -513,9 +494,6 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 @keyframes donut-draw { from { stroke-dasharray: 0 327; } }
 
 /* Probeprüfung */
-.study-modes .mode[data-mode="exam"] { grid-column: span 2; }
-@media (max-width: 720px) { .study-modes .mode[data-mode="exam"] { grid-template-columns: auto 1fr auto; align-content: center; min-height: 60px; } .study-modes .mode[data-mode="exam"] small { grid-column: auto; } }
-@media (max-width: 359px) { .study-modes .mode[data-mode="exam"] { grid-column: auto; } }
 .exam-intro .milestone-body { justify-items: center; gap: var(--space-4); text-align: center; }
 .exam-sizes { width: 100%; margin: 0; border: 0; }
 .exam-sizes span { min-width: 0; }

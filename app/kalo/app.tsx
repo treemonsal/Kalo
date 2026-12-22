@@ -43,7 +43,7 @@ import { syncThemeColor } from "./theme";
 import { takeFirstLoad } from "./first-load";
 import { keepApp, keepLibrary, savedLibrary } from "./offline";
 import { DurableQueue, WorkspaceProjection, fullWorkspace, isDurableAction, startHere, type SyncState } from "../../lib/learning-sync";
-import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
+import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type EditCards, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
 
 const DEFAULT_CHAT = "https://chatgpt.com/";
 const MAX_CARDS = 400;
@@ -417,8 +417,12 @@ export default function Kalo({ accountId }: { accountId: string }) {
     event.preventDefault();
     if (!editor) return;
     const complete = editor.cards.filter(item => item.front.trim() || item.back.trim());
-    if (!complete.length || complete.some(item => !item.front.trim() || !item.back.trim())) {
-      setProblem({ message: "Fülle bei jeder Karte beide Seiten aus. Leere Karten werden beim Speichern weggelassen." });
+    // Cards without any text are left out. A half card is named, with the cursor in the empty side.
+    const half = complete.length ? editor.cards.findIndex(item => Boolean(item.front.trim()) !== Boolean(item.back.trim())) : 0;
+    if (half >= 0) {
+      const side = editor.cards[half]?.front.trim() ? 1 : 0;
+      setProblem({ message: complete.length ? "Bei Karte " + (half + 1) + " fehlt die " + (side ? "Rückseite" : "Vorderseite") + "." : "Schreibe mindestens eine Karte mit Vorderseite und Rückseite." });
+      main.current?.querySelectorAll(".edit-card")[half]?.querySelectorAll("textarea")[side]?.focus();
       return;
     }
     const result = await mutate({
@@ -545,6 +549,21 @@ export default function Kalo({ accountId }: { accountId: string }) {
     }
     navigate("cards");
   }
+
+  /** Changes single cards on the newest known set. If another device was faster, it builds on that set instead of giving up. */
+  const editCards: EditCards = async (id, change) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const target = dataRef.current?.workspace.decks.find(item => item.id === id);
+      const cards = target && change(target);
+      if (!cards) return "changed";
+      let code = 0;
+      const result = await mutate({ type: "save", deckId: id, title: target.title, base: deckDigest(target), cards },
+        { silent: true, queue: true, onDone: (_, status) => { code = status; } });
+      if (result) return "saved";
+      if (code !== 409) return "failed";
+    }
+    return "failed";
+  };
 
   /** Every card of the set counts as new again. Returns whether it happened. */
   async function resetDeck(target: Deck) {
@@ -799,7 +818,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
         {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy} from={from}
           direction={direction} filter={filter} writing={writing} onDirection={setDirection} onFilter={setFilter} onWriting={setWriting}
-          mutate={mutate} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
+          onEditCards={editCards} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
           onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
           onResumeSession={saved => void resumeSaved(saved)}

@@ -585,7 +585,7 @@ await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, asyn
   await page.getByRole("heading", { name: "Erste Bestzeit" }).waitFor();
   assert.ok(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("kalo-match-best:"))), "Bestzeit gespeichert");
   await page.getByRole("button", { name: "Zum Set", exact: true }).click();
-  await page.waitForSelector(".mode >> text=Bestzeit");
+  await page.locator(".mode[data-mode=match]", { hasText: /\d\.\d s/ }).waitFor();
 });
 
 // Kalo has one look, Graphit dark: an old saved Indigo design, a Hell/System choice and a light system setting
@@ -732,7 +732,7 @@ await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben",
   await page.getByRole("button", { name: "Fehler üben" }).click();
   await page.getByText("0 von 1 beantwortet").waitFor();
   await page.getByRole("button", { name: "Lernen unterbrechen" }).click();
-  await page.locator(".mode", { hasText: "Letzte Note 5.0" }).waitFor();
+  await page.locator(".mode", { hasText: "Note 5.0" }).waitFor();
 });
 
 await scenario("Leiste: vier Tabs, Finger gleiten, Halten zeigt die letzten Sets", phone, async page => {
@@ -916,6 +916,85 @@ await scenario("Set-Seite: Titel in der Leiste, Karte ändern, hinzufügen, such
   await page.getByRole("button", { name: "Karte löschen" }).click();
   await page.getByRole("heading", { name: "13 Karten" }).waitFor();
   assert.equal(await page.locator(".card-rows li").count(), 1);
+});
+
+await scenario("Editor: neue Karte mit Cursor, halbe Karte wird benannt, Varianten zugeklappt", phone, async page => {
+  await page.getByRole("button", { name: "Neues Set erstellen" }).click();
+  await page.getByLabel("Setname").fill("Von Hand");
+  const cards = page.locator(".edit-card");
+  const cursor = () => page.evaluate(() => { const field = document.activeElement; const card = field.closest(".edit-card"); return [[...document.querySelectorAll(".edit-card")].indexOf(card), card ? [...card.querySelectorAll("textarea")].indexOf(field) : -1]; });
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByText("Schreibe mindestens eine Karte").waitFor();
+  assert.deepEqual(await cursor(), [0, 0]);
+  await cards.nth(0).locator("textarea").nth(0).fill("Soll");
+  await cards.nth(0).locator("textarea").nth(1).fill("links");
+  await cards.nth(1).locator("textarea").nth(0).fill("Haben");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByText("Bei Karte 2 fehlt die Rückseite.").waitFor();
+  assert.deepEqual(await cursor(), [1, 1], "der Cursor steht dort, wo etwas fehlt");
+  await page.keyboard.type("rechts");
+  await page.getByRole("button", { name: "Karte", exact: true }).click();
+  assert.deepEqual(await cursor(), [2, 0], "die neue Karte ist bereit zum Schreiben");
+  await page.getByText("Beispiele und Varianten").first().click();
+  await page.getByLabel("Varianten zur Rückseite").first().fill("Links \nlinke Seite");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.locator(".study-modes").waitFor();
+  const deck = async () => (await page.evaluate(async () => (await fetch("/api/workspace")).json())).workspace.decks[0];
+  assert.deepEqual([(await deck()).cards.length, (await deck()).cards[0].backAliases], [2, ["Links", "linke Seite"]], "die leere Karte fällt weg");
+  await page.getByRole("button", { name: "Set bearbeiten" }).click();
+  assert.deepEqual(await page.locator(".edit-card details").evaluateAll(all => all.map(item => item.open)), [true, false], "offen nur, wo etwas drinsteht");
+});
+
+await scenario("Computer: Leertaste dreht, 1 und 2 bewerten, Z nimmt zurück", { width: 1280, height: 800 }, async page => {
+  await save(page, "Tasten", vocabulary);
+  await openDeck(page, "Tasten");
+  await page.locator(".mode[data-mode=cards]").click();
+  const counts = () => page.locator(".sort-count").allInnerTexts();
+  await page.locator(".flashcard").waitFor();
+  await page.waitForTimeout(400);
+  await page.keyboard.press("Space");
+  await page.locator('.card-faces[data-flipped="true"]').first().waitFor();
+  await page.keyboard.press("2");
+  await page.waitForFunction(() => document.querySelectorAll(".sort-count")[1].textContent.trim() === "1");
+  await page.keyboard.press("1");
+  await page.waitForFunction(() => document.querySelectorAll(".sort-count")[0].textContent.trim() === "1");
+  await page.keyboard.press("z");
+  await page.waitForFunction(() => document.querySelectorAll(".sort-count")[0].textContent.trim() === "0");
+  assert.equal((await counts())[1].trim(), "1");
+});
+
+await scenario("Zwei Geräte: eine einzelne Karte ändern, während das Set anderswo geändert wurde", phone, async page => {
+  const cards = async () => (await page.evaluate(async () => (await fetch("/api/workspace")).json())).workspace.decks[0].cards;
+  /** Another device writes straight to the account, this page does not know yet. */
+  const elsewhere = change => page.evaluate(async ([index, back]) => {
+    const { workspace } = await (await fetch("/api/workspace")).json();
+    const deck = workspace.decks[0];
+    const list = back === null ? deck.cards.filter((_, i) => i !== index) : deck.cards.map((card, i) => i === index ? { ...card, back } : card);
+    await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: { type: "save", deckId: deck.id, title: deck.title, cards: list } }) });
+  }, change);
+  await save(page, "Gemeinsam", vocabulary);
+  await openDeck(page, "Gemeinsam");
+  const sheet = page.locator("dialog[open]");
+  await page.getByRole("button", { name: "Karte bearbeiten: " + vocabulary[0].front, exact: true }).click();
+  await elsewhere([4, "von dort"]);
+  await page.getByLabel("Rückseite").fill("von hier");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await sheet.waitFor({ state: "detached" });
+  assert.deepEqual((await cards()).map(card => card.back).filter(back => back.startsWith("von")), ["von hier", "von dort"], "beide Änderungen bleiben, ohne Rückfrage");
+  await page.getByRole("button", { name: "Karte bearbeiten: " + vocabulary[1].front, exact: true }).click();
+  await elsewhere([1, "von dort"]);
+  await page.getByLabel("Rückseite").fill("von mir");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByText("Diese Karte wurde inzwischen auf einem anderen Gerät geändert.").waitFor();
+  assert.equal((await cards())[1].back, "von dort", "dieselbe Karte wird nicht still überschrieben");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await sheet.waitFor({ state: "detached" });
+  assert.equal((await cards())[1].back, "von mir");
+  await page.getByRole("button", { name: "Karte bearbeiten: " + vocabulary[2].front, exact: true }).click();
+  await elsewhere([2, null]);
+  await page.getByRole("button", { name: "Karte löschen" }).click();
+  await sheet.waitFor({ state: "detached" });
+  assert.equal((await cards()).length, vocabulary.length - 1, "auf beiden Geräten gelöscht zählt einmal");
 });
 
 await scenario("Kalo ist traurig: angefangene Runde verlassen, Fokus aufgeben, und ein Tipp führt zurück", phone, async page => {

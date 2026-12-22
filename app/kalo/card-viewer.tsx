@@ -63,6 +63,8 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     const unlock = lockViewport();
     // The card mode grows out of the tile or button that opened it; it fills the screen, so nothing is dimmed.
     const close = openDialog(element, { dim: false });
+    // Without this the browser focuses «back», and the space bar leaves instead of turning the card.
+    element?.focus({ preventScroll: true });
     return () => { close(); unlock(); };
   }, []);
 
@@ -238,6 +240,6 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     </>}
   </section>;
 
-  return <dialog className="focus-dialog" ref={dialog} aria-label={deck.title + " im Vollbild"} onClose={leave}
+  return <dialog className="focus-dialog" ref={dialog} tabIndex={-1} aria-label={deck.title + " im Vollbild"} onClose={leave}
     onCancel={event => { event.preventDefault(); leave(); }}>{content}</dialog>;
 }

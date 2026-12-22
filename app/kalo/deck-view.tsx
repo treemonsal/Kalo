@@ -15,7 +15,7 @@ import { lastGrade } from "./exam-grade";
 import { matchesCard } from "../../lib/sets";
 import { leftScene } from "../../lib/mascot";
 import { Mascot } from "./mascot";
-import type { Mutate, View } from "./types";
+import type { EditCards, View } from "./types";
 
 type Props = {
   workspace: Workspace; deck: Deck; time: number; busy: boolean;
@@ -23,7 +23,7 @@ type Props = {
   from: View | null;
   direction: Direction; filter: Filter; writing: boolean;
   onDirection: (value: Direction) => void; onFilter: (value: Filter) => void; onWriting: (value: boolean) => void;
-  mutate: Mutate; onCards: () => void; onCardsAt: (cardId: string) => void; onStart: (mode: "learn" | "cram" | "review") => void;
+  onEditCards: EditCards; onCards: () => void; onCardsAt: (cardId: string) => void; onStart: (mode: "learn" | "cram" | "review") => void;
   onResume?: () => void; onStar: (cardId: string, starred: boolean) => void;
   onResumeSession: (session: Session) => void;
   onMatch: () => void; onExam: () => void;
@@ -72,10 +72,10 @@ export default function DeckView(props: Props) {
   const allModes: { mode: "cards" | "learn" | "cram" | "review" | "match" | "exam"; icon: IconKind; title: string; text: string }[] = [
     { mode: "learn", icon: "target", title: "Lernen", text: open + " offen" },
     { mode: "review", icon: "repeat", title: "Wiederholen", text: due ? due + " fällig" : Number.isFinite(next) ? whenDue(next, time) : "0 fällig" },
-    { mode: "cards", icon: "cards", title: "Karten", text: resume ? "weiter bei " + (resume.index + 1) + " von " + visible.length : String(visible.length) },
+    { mode: "cards", icon: "cards", title: "Karten", text: resume ? (resume.index + 1) + " von " + visible.length : String(visible.length) },
     { mode: "cram", icon: "bolt", title: "Pauken", text: String(visible.length) },
-    { mode: "match", icon: "match", title: "Zuordnen", text: visible.length < 2 ? "ab 2 Karten" : best ? "Bestzeit " + seconds(best) : "auf Zeit" },
-    { mode: "exam", icon: "exam", title: "Probeprüfung", text: visible.length < EXAM_MIN_CARDS ? "ab " + EXAM_MIN_CARDS + " Karten" : grade ? "Letzte Note " + gradeText(grade) : "mit Note" },
+    { mode: "match", icon: "match", title: "Zuordnen", text: visible.length < 2 ? "ab 2 Karten" : best ? seconds(best) : "auf Zeit" },
+    { mode: "exam", icon: "exam", title: "Probeprüfung", text: visible.length < EXAM_MIN_CARDS ? "ab " + EXAM_MIN_CARDS + " Karten" : grade ? "Note " + gradeText(grade) : "mit Note" },
   ];
   // Eine Hauptaktion: neue Karten lernen, sonst fällige wiederholen. Die übrigen Modi stehen kleiner darunter.
   const lead = !open && (due || ready) ? "review" : "learn";
@@ -106,7 +106,7 @@ export default function DeckView(props: Props) {
       <span className="continue-go" aria-hidden="true"><Icon kind="forward" /></span>
     </button>}
 
-    {paused.length > 0 && <details className="advanced paused-rounds">
+    {paused.length > 0 && <details className="paused-rounds">
       <summary><Icon kind="clock" size="s" /> {paused.length === 1 ? "Noch eine offene Runde" : "Noch " + paused.length + " offene Runden"}</summary>
       <ul>{paused.map(s => <li key={s.id}>
         <button onClick={() => props.onResumeSession(s)} disabled={busy}>
@@ -120,7 +120,7 @@ export default function DeckView(props: Props) {
     <div className="study-modes">
       {modes.map(item => <button key={item.mode} className={item.mode === lead ? "mode lead" : "mode"} data-mode={item.mode} data-quiet={item.mode === lead && goOn ? true : undefined} disabled={item.mode === "match" ? visible.length < 2 : item.mode === "exam" ? visible.length < EXAM_MIN_CARDS : !visible.length || (busy && item.mode !== "cards")}
         onClick={() => item.mode === "cards" ? props.onCards() : item.mode === "match" ? props.onMatch() : item.mode === "exam" ? props.onExam() : props.onStart(item.mode)}>
-        <IconPill kind={item.icon} /><strong>{item.title}</strong><small className="mode-count">{item.text}</small>
+        <IconPill kind={item.icon} /><strong>{item.title}</strong><small>{item.text}</small>
       </button>)}
     </div>
 
@@ -146,6 +146,6 @@ export default function DeckView(props: Props) {
           title={item.starred ? "Markierung entfernen" : "Markieren"} onClick={() => props.onStar(item.id, !item.starred)}><Icon kind="star" filled={item.starred} /></button>
       </li>)}</ul> : <p className="muted">Keine Karte mit diesem Text.</p>}
     </section>
-    {editing && <CardSheet deck={deck} card={editing === "new" ? null : editing} busy={busy} mutate={props.mutate} onClose={() => setEditing(null)} />}
+    {editing && <CardSheet deck={deck} card={editing === "new" ? null : editing} busy={busy} onEdit={props.onEditCards} onClose={() => setEditing(null)} />}
   </>;
 }
