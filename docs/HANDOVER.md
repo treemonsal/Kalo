@@ -23,14 +23,15 @@ Nutzer und Auftraggeber: Tim, KV-Lernender. Er schreibt Deutsch mit Schweizer Re
 | Datenbank | Cloudflare D1 (SQLite), Binding `DB`, Schema mit Drizzle (`db/schema.ts`, Migration `drizzle/0000_optimal_red_shift.sql`) | Z |
 | Validierung | zod 3 an jeder Schnittstelle | Z |
 | Lernplanung | `ts-fsrs` 6 (FSRS-7, Retention 0.9, Lernschritte 1m/10m) | Z: Bibliothek. F: Parameter |
-| Styles | Eigenes CSS mit Tokens (nur dunkel), kein Tailwind im UI-Code trotz Abhängigkeit | F |
+| Styles | Eigenes CSS mit Tokens (nur dunkel), kein Tailwind | F |
 | Identität | Header `oai-authenticated-user-id/-email/-full-name`, von Sites gesetzt (`app/chatgpt-auth.ts`, `lib/service.ts` `ownerOf`, `nameOf`) | Z |
 | Push | Web Push mit VAPID (`lib/push.ts`), Cron-Handler `scheduled` in `worker/index.ts` | Z: Technik. Live nicht eingerichtet |
 | Wörterbuch | Wiktionary REST (`lib/explanations.ts`), nur kurze Begriffe | Z: Datenschutzregel |
 
 Architekturprinzipien:
 - **Aktionen sind Befehle (Z).** Der Client schickt Aktionen (`{ action: { type, … } }`), und der Server wendet sie auf den neuesten Stand an (`lib/learning.ts` `apply`, rein und deterministisch). Mehrere Geräte können gleichzeitig lernen. Optimistisches Schreiben läuft über `revision` (Compare-and-swap, drei Versuche).
-- **Lokal zuerst (Z).** Lernaktionen (`answer`, `rate`, `sortCard`, `undoSort`, `star`, `cardPass` sowie `continueLearn` mit expliziter `nextSessionId` und `base`-Fingerabdruck) landen zuerst in einem dauerhaften Journal im `localStorage` (`lib/learning-sync.ts` `DurableQueue`, Schlüssel `kalo-outbox-v2:<accountId>`). Noch offene Einträge aus `kalo-outbox:<accountId>` werden mit unveränderten Anfrage-IDs übernommen; das alte Journal bleibt für alte Tabs erhalten, Übernahme-Wasserstände verhindern erneutes Importieren bestätigter Einträge. Sie werden mit `requestId`, `clientId` und `sequence` übertragen, der Server bestätigt sie über `syncClients`. `actionShuffle(requestId)` sorgt für dieselbe Rundenreihenfolge auf Gerät und Server. Kompatibilität mit offenen Tabs beachten.
+- **Lokal zuerst (Z).** Lernaktionen (`answer`, `rate`, `sortCard`, `undoSort`, `star`, `cardPass`, `resumeSession`, `start` mit fertig gemischter `round` sowie `continueLearn` mit expliziter `nextSessionId` und `base`-Fingerabdruck) landen zuerst in einem dauerhaften Journal im `localStorage` (`lib/learning-sync.ts` `DurableQueue`, Schlüssel `kalo-outbox-v3:<accountId>`). Noch offene Einträge aus den älteren Journalen (`kalo-outbox:` und `kalo-outbox-v2:`) werden mit unveränderten Anfrage-IDs übernommen; das alte Journal bleibt für alte Tabs erhalten, Übernahme-Wasserstände verhindern erneutes Importieren bestätigter Einträge. Sie werden mit `requestId`, `clientId` und `sequence` übertragen, der Server bestätigt sie über `syncClients`. `actionShuffle(requestId)` sorgt für dieselbe Rundenreihenfolge auf Gerät und Server. Kompatibilität mit offenen Tabs beachten.
+- **Kopie auf dem Gerät.** `app/kalo/offline.ts` legt den bestätigten Stand im Cache ab, `kalo-library` im `localStorage` merkt sich Konto und Revision. Der Service Worker `public/kalo-notifications.js` hält Seite und Dateien für den Start ohne Netz bereit und zeigt Mitteilungen. Der Name bleibt, weil installierte Apps ihn registriert haben.
 - **Zürcher Kalendertag (Z)** für Tagesziel, Serie, Fälligkeit und Prüfung (`dayOf` in `lib/learning.ts`).
 
 ## 4. Projektstruktur
@@ -38,7 +39,7 @@ Architekturprinzipien:
 ```
 app/
   layout.tsx, page.tsx      Einstieg, lädt Design/Theme aus Cookies
-  globals.css               Tokens, Basis, Shell, Controls, Library, Formulare, Deck, Editor
+  globals.css               Tokens, Basis, Shell, Leiste, Controls, Formulare, Deck, Editor
   styles/learning.css       Kartenmodus, Lernrunden, Chat, Einstellungen, schmale Screens, Barrierefreiheit
   styles/mascot.css         Bewegungen von Kalo
   styles/screens.css        Tagesschleife, Profil, Statistik, Duell, Beispiele, spätere Ergänzungen
@@ -46,13 +47,17 @@ app/
   api/explain/route.ts      Wörterbuch für eine Karte → explainApi()
   mcp/route.ts              ChatGPT-Plugin (JSON-RPC MCP) → mcp()
   kalo/                     UI, eine Datei pro Ansicht
-    app.tsx                 Wurzelkomponente: Daten, Sync, Ansichten, Dock (~760 Zeilen)
+    app.tsx                 Wurzelkomponente: Daten, Sync, Ansichten, Dock (~900 Zeilen)
     navigation.ts           Verlauf/Tabs (Home|Sets|Fokus|Profil), navigate, goBack
     motion.ts               Federn, Haptik, growFromPress, openDialog, trackInput, trackPress, pullToClose
     tab-bar.tsx, hold.ts, set-menu.tsx   Leiste, Halten und Gleiten, Schnellmenü
     focus-view.tsx, use-focus.ts, focus-sound.ts   Fokus-Timer und erzeugte Klänge
     exam-view.tsx, sets-view.tsx, mascot.tsx   Probeprüfung, Sets-Tab, Kalo
     device.ts               Zahl am App-Icon, Bildschirm wach halten
+    top-bar.tsx, sheet.tsx  Leiste oben mit Pillen, Fenster unten beim Daumen
+    options-sheet, card-sheet, deck-menu   Lernoptionen, einzelne Karte, Menü «⋯»
+    offline.ts, first-load.ts   Kopie auf dem Gerät, früher Abruf
+    start-images.ts         Startbilder der installierten App
     theme.ts                Graphit-Farbe der Statusleiste inkl. Abdunkeln
     home-, deck-, card-viewer, flashcard, card-face, study-, editor-, import-, chat-,
     profile-, profile-editor, stats-, settings-, duel-view …
@@ -89,6 +94,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, Lernkalender, Abzeichen, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
 - **Steingrau-Runde (22.12.):** hellere Palette, freies Wischen, Zähler in der Fortschrittszeile, Set neu starten, Probeprüfung (`lib/exam.ts`), Abzeichen (`lib/badges.ts`, Feld `records` im Lernstand). Gerät und Server wenden Aktionen über `applyTracked` an, damit beide dieselben Bestwerte haben. Details in [site-design-choice.md](site-design-choice.md).
 - **Zweite Runde (22.12.):** Sets-Tab mit Suche und Reihenfolge, Fokus-Timer mit Klang, Kalo als wachsender Taro-Keimling, Lernkalender, Schnellmenü beim Halten eines Sets, Zahl am App-Icon. Details in [site-design-choice.md](site-design-choice.md).
+- **Dritte Runde (22.12.):** Start und Lernrunden ohne Netz, Leiste mit Pillen, Fenster unten, einzelne Karten direkt im Set ändern und suchen, trauriger Kalo, Gelb nur für Kalo und den Lern-Knopf. Details in [site-design-choice.md](site-design-choice.md).
 - **Quizlet-Runde (30.11.):** Vorschaukarte auf der Set-Seite, Liste nach Stand, Zuordnen-Spiel, Vorlesen, automatisches Weiter nach richtigen Antworten. Details und Begründungen in [PRODUCT-AUDIT.md](PRODUCT-AUDIT.md).
 - **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
 - **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
@@ -98,7 +104,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 **D1, eine Tabelle (Z):** `accounts(owner TEXT PK, revision INTEGER, payload TEXT)`.
 - `owner` = Konto-ID. Der ganze Arbeitsstand liegt als JSON in `payload` (Typ `Account` in `lib/service.ts`): `workspace` (Sets, Reviews, Fortschritt, Sitzungen, Statistik), `drafts`, `selections`, `friends` (Altfeld `partner`), `published`, `push`, `profile`, `syncClients`.
 - Geteilte Dinge liegen in derselben Tabelle unter Präfix-Schlüsseln: `share:<token>`, `partner:<token>` (Einladung), `duel:<token>`, `picture:<token>` (Profilbild als JPEG-Daten-URL). Echte Konto-IDs enthalten nie einen Doppelpunkt.
-- Grenze: 1 450 000 Bytes pro Zeile (`ACCOUNT_LIMIT`).
+- Grenzen: neue Inhalte bis 1 450 000 Bytes (`ACCOUNT_LIMIT`), Lernaktionen bis 1 900 000 (`LEARNING_LIMIT`, D1 erlaubt 2 MB pro Zeile).
 
 **`/api/workspace`**
 - `GET` ohne Parameter liefert den vollen Stand, Freunde, `pushKey` und `storage`.
@@ -106,7 +112,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - `?share=`, `?duel=`, `?notice=` sind Vorschauen.
 - `?picture=<uuid>` liefert das Bild ohne Anmeldung (zufälliges Token, kann unbegrenzt zwischengespeichert werden).
 - `POST {action}`: Lernaktionen aus `lib/learning.ts` (`save`, `delete`, `resetDeck` (Set neu starten), `star`, `addExample`, `addCard`, `start` mit optional `mixed`, `continueLearn`, `resumeSession`, `answer`, `rate`, `sortCard`, `undoSort`, `cardPass`, `setGoal`, `setDeckMeta`, `restore`), dazu `share`, `discard`, `revoke`, `profile` sowie die sozialen Aktionen aus `lib/social.ts`.
-- Antworten auf Lernaktionen enthalten keine Freunde (Absicht, siehe Leistung).
+- Antworten auf Lernaktionen enthalten keine Freunde (Absicht, siehe Leistung). Schickt das Gerät `known` mit, kommt nur zurück, was sich geändert hat (`slimWorkspace`, `fullWorkspace`).
 - Schreibende Anfragen nur von der eigenen Seite (`Sec-Fetch-Site`, Z).
 
 **`/api/explain` POST `{deckId, cardId}`:** Wörterbuch für eine eigene Karte.
@@ -137,6 +143,9 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Vier Tabs Home, Sets, Fokus, Profil mit Plus daneben | Wunsch von Tim (22.12.2026) | N |
 | Kalo als gelber Taro-Keimling mit vielen Tätigkeiten, dieselbe Figur und Farbe im Icon (`--brand #ffc94d`) | Von Tim aus vier Entwürfen gewählt; frühere Figuren (Karte, Lesezeichen) hat er verworfen, weil sie zu sehr an Claude erinnerten | N |
 | Blätter wachsen mit dem Tagesziel, Szenenwahl, Orange `#ff8f2e` | Umsetzung durch Claude | F |
+| Gelb nur für Kalo, Icon und den einen Lern-Knopf | Wunsch von Tim (22.12.2026), Vorbild Pinterest und Claude | N |
+| Kalo ist auch traurig: Runde abbrechen, aufhören zu lernen | Wunsch von Tim (22.12.2026). Anlässe und Schwellen sind Umsetzung (F) | N |
+| Symbole in Pillen, Aufbau nah an der Claude-App, trotzdem eigenes Aussehen | Wunsch von Tim (22.12.2026) | N |
 | Tippgefühl: Druck sofort sichtbar, Halten, Gleiten, Fenster wegziehen | Wunsch von Tim, Vorbild Claude-App | N |
 | Zähler im Kartenmodus weiss, Farbe nur als kurzes Aufleuchten. Karte folgt dem Finger in jede Richtung | Wunsch von Tim (21.12.) | N |
 | Vorlesesprache in den Lernoptionen statt auf der Karte, jedes Set auf Home nur einmal | Von Tim bestätigt (21.12.) | N |
@@ -164,7 +173,7 @@ Node ≥ 22.13, CI nutzt Node 24.
    - Feld `partner` (Alt) neben `friends`.
    - `undefined/`-Ordner (Testartefakt, ignoriert).
 8. **Wörterbuch:** nur englisches Wiktionary, Sprache per Heuristik, Bedeutungswahl heuristisch.
-9. **Grosse Dateien:** `app/kalo/app.tsx` mit rund 760 Zeilen. CSS auf drei Dateien verteilt, Reihenfolge wichtig.
+9. **Grosse Dateien:** `app/kalo/app.tsx` mit rund 900 Zeilen. CSS auf vier Dateien verteilt, Reihenfolge wichtig.
 10. **E2E** braucht den Dev-Server mit Mock-Anmeldung und setzt das Testkonto per `restore` zurück.
 11. Eine vollständige ChatGPT-Plugin-Sitzung ist nie Ende-zu-Ende geprüft.
 
@@ -181,7 +190,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 136 grün (22.12.2026). Browserprüfungen: 25 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
+- Unit-Tests: 146 grün (22.12.2026). Browserprüfungen: 32 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
 
 ## 11. Git, CI und Deploy
 

@@ -156,7 +156,7 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
 .topbar .icon-button { background: var(--raised); box-shadow: 0 0 0 1px var(--glass-edge), 0 4px 14px #00000040; }
 .topbar-right { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-left: auto; }
 .topbar-title {
-  position: absolute; left: 50%; max-width: calc(100% - 232px); min-height: 44px; display: flex; align-items: center; overflow: hidden; color: var(--ink); font-weight: 600; white-space: nowrap;
+  position: absolute; left: 50%; max-width: calc(100% - 232px); overflow: hidden; color: var(--ink); font-weight: 600; line-height: 44px; text-overflow: ellipsis; white-space: nowrap;
   opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--t-quick) ease, transform var(--t-base) var(--ease-settle);
 }
 .topbar[data-past] .topbar-title { opacity: 1; transform: translate(-50%, 0); }

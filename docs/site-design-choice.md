@@ -7,10 +7,9 @@ Eigene Ergänzungen, die beim nächsten Quellenabgleich erhalten bleiben sollen:
 Diese zuvor nur im Sites-Quellrepo gespeicherten Ergänzungen werden mit der [Übergabe vom 18.11.2026](2026-11-18-sites-handoff.md) in das gemeinsame GitLab-Repo zurückgeführt.
 
 - Seit 04.12.2026 hat Kalo genau ein Aussehen: Graphit dunkel. Die frühere Wahl «Neu»/«Bisherig» (Indigo, Version 23) und das Farbschema Hell/Dunkel/System sind entfernt, siehe Abschnitt «Nur Graphit dunkel» unten.
-- Ein erneuter Aufruf der bereits geöffneten Seite scrollt sanft nach oben; reduzierte Bewegung wird berücksichtigt. Die Kopfzeile bleibt am Dokumentanfang.
+- Ein erneuter Aufruf der bereits geöffneten Seite scrollt sanft nach oben; reduzierte Bewegung wird berücksichtigt. (Die Kopfzeile bleibt seit der dritten Runde vom 22.12.2026 oben stehen, siehe unten.)
 - Der Kartenmodus öffnet direkt als Vollbilddialog. Die Seite dahinter bleibt gegen Scrollen gesperrt; beim Verlassen werden Stil und Position wiederhergestellt. Lange Kartentexte und das Ergebnis behalten ihre eigenen Lesebereiche.
 - Seit 22.12.2026 zeigt das Logo den gelben Taro-Keimling (`public/favicon.svg`, `public/kalo-brown-*.png`), einschliesslich Favicon, Home-Bildschirm-Icon, Mitteilungen und Manifest. Die Dateinamen `kalo-brown-*` bleiben, weil installierte Apps darauf verweisen.
-- Die obere Leiste zeigt nur den Schriftzug «Kalo». Sie hat zusätzlich 8 CSS-Pixel Abstand zum oberen sicheren Bildschirmrand.
 - Die beiden Wischbewertungen sind farbige Texte mit grossen Tippflächen, ohne Hintergrund oder Rahmen. Wischgesten erkennen kurze diagonale Bewegungen, nutzen die tatsächliche Loslassposition und funktionieren auch bei reduzierter Bewegung. Abgebrochene Gesten setzen die Karte zurück; lange Kartentexte bleiben lesbar.
 - Antworten, Bewertungen, Rücknahmen, Markierungen und Kartenpositionen werden zuerst im lokalen Journal gesichert. Die Oberfläche wartet beim Weiterlernen nicht auf die Serverantwort. Bestätigte Serverstände werden mit offenen lokalen Aktionen zusammengeführt; Anfrage-IDs und Sequenzen verhindern doppelte Bewertungen. Derselbe Zufallsstartwert hält die Rundenreihenfolge auf Gerät und Server gleich. Änderungen an Sets und neue Sitzungen warten weiterhin auf den Abgleich.
 - Eingaben und aufgedeckte Antworten bleiben beim Unterbrechen einer Frage auf diesem Gerät erhalten. «Weiter» unterstützt zusätzlich Eingabe, Leertaste und Pfeil rechts.
@@ -47,12 +46,33 @@ Aufträge von Tim vom selben Tag.
 - **Sets-Tab:** alle Sets mit Suche (Titel, Fach, Karten), Fachfilter und Reihenfolge (zuletzt gelernt, Name, Prüfung, am wenigsten sitzt; `kalo-sets-order` auf dem Gerät). Viele Fächer scrollen in ihrer Zeile, die Seite bleibt so breit wie das Handy.
 - **Fokus:** Timer mit 15, 25 oder 45 Minuten und 5 Minuten Pause, dazu Stille, Regen oder Musik (im Gerät erzeugt, keine Dateien). Läuft in allen Ansichten weiter, der Tab zeigt die Restzeit. Auf der Fokus-Seite bleibt der Bildschirm an, solange der Timer läuft (Wake Lock, wo vorhanden). Alles nur auf dem Gerät (`kalo-focus`, `kalo-focus-sound`), kein Teil des Journals.
 - **Maskottchen:** Kalo ist ein Taro-Keimling (kalo heisst Taro auf Hawaiisch), gezeichnet in `app/kalo/mascot.tsx`, bewegt in `app/styles/mascot.css`, Regeln in `lib/mascot.ts`. 13 Szenen passen zu Tageszeit, Tagesziel, Serie, Klang und Bildschirm. Die Blätter zeigen das Tagesziel: Knospe, Blatt ab dem ersten Punkt, zweites Blatt ab der Hälfte, Blüte am Ziel. Im Fokus wächst er mit der Zeit. Auf Home wechselt ein Tipp die Szene. Bei reduzierter Bewegung steht er still.
-- **Markenfarbe:** Sonnengelb `--brand #ffc94d`, dieselbe Farbe für Kalo, Icon, Plus, aktiven Tab und den einen Startknopf pro Seite. Gelb startet etwas, es bewertet nie. Damit «Noch nicht» klar daneben steht, ist dessen Orange röter: `#ff8f2e` statt `#ff9f0a`.
+- **Markenfarbe:** Sonnengelb `--brand #ffc94d`, dieselbe Farbe für Kalo, Icon und den einen Startknopf pro Seite (Plus und aktiver Tab seit der dritten Runde nicht mehr). Gelb startet etwas, es bewertet nie. Damit «Noch nicht» klar daneben steht, ist dessen Orange röter: `#ff8f2e` statt `#ff9f0a`.
 - **Schrift:** Hanken Grotesk für die Oberfläche, Source Serif für Kartentexte und die Begrüssung. Beide lokal eingebunden.
 - **Tippgefühl:** Jeder Druck ist sofort sichtbar (`[data-pressed]`, zentral in `trackPress`), auch nach einem sehr kurzen Tipp; Scrollen löst ihn nicht aus. Auswahlfelder, Chips und Sterne ticken. Halten oder Rechtsklick auf einem Set öffnet Lernen, Karten, Probeprüfung und Bearbeiten; der Finger kann ohne Absetzen auf einen Eintrag gleiten. Fenster lassen sich nach unten wegziehen, kurz gezogen federn sie zurück.
 - **App-Icon:** Die installierte App zeigt die offenen Wiederholungen als Zahl am Icon (Badging API). Das iPhone verlangt dafür erlaubte Mitteilungen.
 - **Lernkalender** im Profil: fünf Wochen ab Montag, jeder Tag füllt sich mit dem Anteil am Tagesziel.
 - **Widgets** für den Home-Bildschirm der Claude-App: Quellen unter `widgets/`, eigenständig mit eigenen Karten, kein Abgleich mit Kalo.
+
+## 22.12.2026, dritte Runde: ruhiger, verständlicher, ohne Netz
+
+Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbole und Pillen wie in der Claude-App, minimalistisch trotz vieler Funktionen, jede Funktion geprüft, näher an einer nativen iOS-App.
+
+- **Gelb** steht nur noch für Kalo selbst, das App-Icon und den einen Knopf, der das Lernen startet (Hauptkarte auf Home, «Weitermachen» und der erste Lernmodus auf der Set-Seite). Andere Hauptknöpfe sind warmweiss, erreichte Tage grün. Vorbild ist das Rot bei Pinterest.
+- **Kalo ist traurig** (`MOODS` in `lib/mascot.ts`: `sad`, `plead`, `gloom`), aber nur mit Anlass und nie als Fenster im Weg: angefangene Runde verlassen (in der Weitermachen-Karte, bei höchstens 3 Restkarten bittend), Fokus angehalten oder aufgegeben, Note unter 4, Duell verloren, Set löschen, drei Tage ohne Lernen, keine Verbindung ohne Gerätekopie. Nur hineinschauen macht ihn nicht traurig, und ein Tipp auf Kalo zeigt nie eine traurige Szene.
+- **Leiste oben** (`top-bar.tsx`): «Zurück» links, Aktionen rechts, jede in einer eigenen runden Pille, die beim Scrollen stehen bleibt. Der Titel erscheint in der Mitte, sobald die Überschrift weggescrollt ist. Lernscreens haben ihre eigene Zeile; «Zurück» sitzt überall an derselben Stelle.
+- **Symbole** stehen in einer runden Pille (`IconPill`), Knöpfe sind Kapseln.
+- **Fenster** (`sheet.tsx`) kommen unten beim Daumen: Lernoptionen, Prüfungsdatum, Profilbild, einzelne Karte, Wiederherstellen, Chat-Link. Sie lassen sich am Griff wegziehen; mit getipptem Text verwirft weder Ziehen noch ein Tipp daneben etwas.
+- **Set-Seite:** Die Lernoptionen sind eine Pille, die die Auswahl als Satz zeigt. Lernmodi sind Kacheln mit Symbol und Zahl oben und dem Namen darunter, am Computer drei mal zwei. Die Kartenliste hat Suche (ab 9 Karten) und «+». Ein Tipp auf eine Zeile öffnet genau diese Karte.
+- **Einzelne Karte speichern** baut immer auf dem neusten Stand des Sets auf. Hat ein anderes Gerät das Set geändert, versucht Kalo es selbst nochmals. Nur wenn genau diese Karte geändert wurde, sagt es das und überschreibt erst beim zweiten Tipp.
+- **Editor:** Pro Karte zwei Felder, «Beispiele und Varianten» zugeklappt (offen, wo etwas drinsteht). «+ Karte» setzt den Cursor in die neue Karte. Fehlt eine Seite, nennt Kalo die Karte und springt dorthin. Leere Karten fallen weg.
+- **Mit ChatGPT lernen:** freigeben, dann «Kopieren und ChatGPT öffnen». Zwei Tipps, weil ein Handy eine andere App nur direkt aus einem Tipp öffnet.
+- **Einstellungen:** Gruppen Lernen, Erinnerungen, Daten; Schalter statt Häkchen, Zeilen mit Symbol.
+- **Computer:** Im Kartenmodus dreht die Leertaste, 1 und 2 bewerten, Z nimmt zurück, Pfeile blättern. Vorher sass der Fokus auf «Zurück», und die Leertaste schloss den Modus.
+- **Duell:** Die eigene Zeile heisst «Du». Der Server gibt Platz und Namen heraus, aber keine Kontonummern der anderen.
+- **Ohne Netz:** Kalo öffnet sofort mit der Kopie vom Gerät (`offline.ts`, Cache und `kalo-library`) und fragt den Server nur nach Neuerungen. Neue Lernrunden starten auf dem Gerät (`start` mit `round`) und gleichen sich später ab. Neue Sets, Teilen und Duelle brauchen weiterhin das Internet. Das geht erst nach einem Besuch mit Netz.
+- **Tempo:** Der Server schickt nach einer Lernaktion nur, was sich geändert hat (Feld `known`), die Seite fragt den Lernstand schon beim Laden an (`first-load.ts`), weit entfernte Zeilen der Kartenliste werden erst beim Scrollen gezeichnet.
+- **Startbilder** (`public/start/`, `start-images.ts`, erzeugt mit `scripts/start-images.mjs`): Die installierte App zeigt auf iPhone und iPad beim Öffnen sofort ein Bild statt einer leeren Fläche. Der Ladezustand hat die Umrisse von Home.
+- **Grenze:** Ein Konto nimmt Lernaktionen bis 1,9 MB an (`LEARNING_LIMIT`), neue Inhalte bis 1,45 MB (`ACCOUNT_LIMIT`). So blockiert ein volles Konto nie das Lernen.
 
 ## 02.12.2026: Ein Gerüst für alle Lernscreens
 
