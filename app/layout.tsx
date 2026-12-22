@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Kalo", startupImage: SCREENS.map(startImage) },
   // Next only writes the newer name of this mark; iOS shows the start pictures with the old one.
   other: { "apple-mobile-web-app-capable": "yes" },
-  icons: { icon: "/kalo-brown-48.png", apple: { url: "/kalo-brown-180.png", sizes: "180x180" } },
+  icons: { icon: "/kalo-gesicht-48.png", apple: { url: "/kalo-gesicht-180.png", sizes: "180x180" } },
 };
 
 export const viewport: Viewport = {

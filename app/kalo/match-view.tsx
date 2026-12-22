@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { Card, Deck } from "../../lib/learning";
 import { PENALTY_MS, pickPairs, seconds, tileSize, tilesFor, type Tile } from "../../lib/match";
-import { Icon } from "./icons";
-import { haptic, motionDuration } from "./motion";
+import LearnScreen, { LearnPanel } from "./learn-screen";
+import { finePointer, fitText, haptic, motionDuration } from "./motion";
+import { Mascot } from "./mascot";
 import { play } from "./sound";
 import { bestTime, saveBestTime } from "./match-best";
-import { Dock } from "./progress-ui";
 
-type Phase = "ready" | "play" | "done";
+type Phase = "ready" | "count" | "play" | "done";
+/** «3, 2, 1» as short as at the start of a race: enough to look up, too short to wait. */
+const COUNT_MS = 380;
 const clock = () => Date.now();
 
 type Props = { deck: Deck; cards: Card[]; onBack: () => void };
@@ -28,6 +30,7 @@ export default function MatchView({ deck, cards, onBack }: Props) {
   const [elapsed, setElapsed] = useState(0);
   const [result, setResult] = useState<{ ms: number; best: number | null; record: boolean } | null>(null);
   const [best, setBest] = useState<number | null>(null);
+  const [count, setCount] = useState(3);
   const missTimer = useRef(0);
   const endTimer = useRef(0);
   useEffect(() => { queueMicrotask(() => setBest(bestTime(deck.id))); }, [deck.id]);
@@ -39,9 +42,19 @@ export default function MatchView({ deck, cards, onBack }: Props) {
   }, [phase, started]);
   useEffect(() => () => { window.clearTimeout(missTimer.current); window.clearTimeout(endTimer.current); }, []);
 
+  // The clock starts with the words, not with the button.
+  useEffect(() => {
+    if (phase !== "count") return;
+    const timer = window.setTimeout(() => {
+      if (count > 1) { setCount(count - 1); play("tick"); return; }
+      setStarted(clock()); setElapsed(0); setPhase("play"); play("go");
+    }, COUNT_MS);
+    return () => window.clearTimeout(timer);
+  }, [phase, count]);
+
   function begin() {
     setSelected(null); setMatched(new Set()); setHit([]); setMiss([]); setPenalty(0); setResult(null);
-    setStarted(clock()); setElapsed(0); setPhase("play");
+    setElapsed(0); setCount(3); setPhase("count"); play("tick");
   }
 
   function again() {
@@ -85,43 +98,43 @@ export default function MatchView({ deck, cards, onBack }: Props) {
   const time = result ? result.ms : elapsed + penalty;
   const pairs = tiles.length / 2;
 
-  return <section className="match" data-phase={phase}>
-    <header className="study-top">
-      <button className="icon-button" aria-label="Zurück zum Set" title="Zurück zum Set" onClick={onBack}><Icon kind="back" /></button>
-      <div className="toolbar-title"><h1>Zuordnen</h1><span className="counter">{deck.title}</span></div>
-      {phase === "play" && <span className="match-time" data-penalty={penalty > 0 || undefined} key={penalty} aria-label={"Zeit " + seconds(time)}>{seconds(time)}</span>}
-    </header>
+  const screen = { mode: "match", title: "Zuordnen", detail: deck.title, onBack };
 
-    {phase === "ready" && <section className="panel stage match-intro">
-      <div className="milestone-body">
-        <h2>{pairs < 2 ? "Keine eindeutigen Paare" : "Finde die Paare"}</h2>
-        <p>{pairs < 2 ? "Für dieses Spiel brauchst du mindestens zwei Paare mit unterschiedlichen Texten."
-          : <>Tippe auf einen Begriff und dann auf seine Antwort. {pairs} Paare, ein Fehler kostet eine Sekunde.</>}</p>
-        {best !== null && <p className="match-best">Bestzeit {seconds(best)}</p>}
-      </div>
-      <Dock main={<button className="button primary" autoFocus onClick={pairs < 2 ? onBack : begin}>{pairs < 2 ? "Zum Set" : "Spiel starten"}</button>} />
-    </section>}
+  if (phase === "ready") return <LearnScreen {...screen}
+    main={<button className="button primary" autoFocus={finePointer()} onClick={pairs < 2 ? onBack : begin}>{pairs < 2 ? "Zum Set" : "Spiel starten"}</button>}>
+    <LearnPanel className="milestone" steady="ready">
+      <Mascot scene={pairs < 2 ? "think" : "juggle"} size={96} />
+      <h2>{pairs < 2 ? "Keine eindeutigen Paare" : "Finde die Paare"}</h2>
+      <p>{pairs < 2 ? "Für dieses Spiel brauchst du mindestens zwei Paare mit unterschiedlichen Texten."
+        : <>Tippe auf einen Begriff und dann auf seine Antwort. {pairs}{"\u00a0"}Paare, ein Fehler kostet eine Sekunde.</>}</p>
+      {best !== null && <p className="match-best">Bestzeit {seconds(best)}</p>}
+    </LearnPanel></LearnScreen>;
 
-    {phase === "play" && <div className="match-grid" role="group" aria-label="Kacheln" data-count={tiles.length}>
+  if (phase === "done" && result) return <LearnScreen {...screen}
+    main={<button className="button primary" autoFocus={finePointer()} onClick={again}>Nochmals</button>}
+    more={<button className="text-button" onClick={onBack}>Zum Set</button>}>
+    <LearnPanel className="milestone" steady="done" role="status">
+      <Mascot scene={result.record ? "cheer" : "coffee"} size={96} />
+      <h2>{result.record ? (result.best === null ? "Erste Bestzeit" : "Neue Bestzeit") : "Geschafft"}</h2>
+      <p className="match-score">{seconds(result.ms)}</p>
+      <p>{result.record && result.best !== null ? seconds(result.best - result.ms) + " schneller als bisher."
+        : result.best !== null ? "Bestzeit " + seconds(result.best) + ". " + (penalty ? "Ohne Fehler wärst du bei " + seconds(result.ms - penalty) + "." : "")
+        : penalty ? "Davon " + seconds(penalty) + " Strafzeit für " + (penalty === PENALTY_MS ? "einen Fehler." : penalty / PENALTY_MS + " Fehler.") : "Ohne einen Fehler."}</p>
+    </LearnPanel></LearnScreen>;
+
+  const counting = phase === "count";
+  const long = tiles.some(tile => tile.text.split(/\s+/).some(word => word.length > 11));
+  return <LearnScreen {...screen} dock={null}
+    actions={<span className="learn-time" data-penalty={penalty > 0 || undefined} key={penalty} aria-label={"Zeit " + seconds(time)}>{seconds(time)}</span>}>
+    <div className="match-grid" role="group" aria-label="Kacheln" data-count={tiles.length} data-long={long || undefined}>
       {tiles.map(tile => {
         const state = matched.has(tile.key) ? (hit.includes(tile.key) ? "hit" : "gone") : miss.includes(tile.key) ? "miss" : selected === tile.key ? "selected" : undefined;
-        return <button key={tile.key} lang="de" className="match-tile" data-state={state} data-size={tileSize(tile.text)}
-          disabled={state === "gone" || state === "hit"} aria-pressed={state === "selected"} onClick={() => tap(tile)}>
-          <span>{tile.text}</span>
+        return <button key={tile.key} className="match-tile" data-state={state}
+          disabled={counting || state === "gone" || state === "hit"} aria-pressed={state === "selected"} onClick={() => tap(tile)}>
+          {/* The words come with the clock. Until then the tiles only show where they will be. */}
+          <span {...fitText(tile.text)} data-size={tileSize(tile.text)}>{counting ? "" : tile.text}</span>
         </button>;
       })}
-    </div>}
-
-    {phase === "done" && result && <section className="panel stage match-done">
-      <div className="milestone-body" role="status">
-        <h2>{result.record ? (result.best === null ? "Erste Bestzeit" : "Neue Bestzeit") : "Geschafft"}</h2>
-        <p className="match-score">{seconds(result.ms)}</p>
-        <p>{result.record && result.best !== null ? seconds(result.best - result.ms) + " schneller als bisher."
-          : result.best !== null ? "Bestzeit " + seconds(result.best) + ". " + (penalty ? "Ohne Fehler wärst du bei " + seconds(result.ms - penalty) + "." : "")
-          : penalty ? "Davon " + seconds(penalty) + " Strafzeit für " + (penalty === PENALTY_MS ? "einen Fehler." : penalty / PENALTY_MS + " Fehler.") : "Ohne einen Fehler."}</p>
-      </div>
-      <Dock main={<button className="button primary" autoFocus onClick={again}>Nochmals</button>}
-        more={<button className="text-button" onClick={onBack}>Zum Set</button>} />
-    </section>}
-  </section>;
+      {counting && <strong className="match-count" key={count} role="status">{count}</strong>}
+    </div></LearnScreen>;
 }

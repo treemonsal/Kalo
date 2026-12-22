@@ -42,6 +42,15 @@ export function fitsExam(value: unknown, deck: Deck, direction: Direction): valu
     && draft.questions.every(item => deck.cards.some(card => card.id === item?.cardId && card[direction] === item.prompt && answerOf(card, direction) === item.answer)));
 }
 
+/** A handed-in exam, kept on the device so every question can be looked at again later. Marks are stored: cards may change afterwards. */
+export type ExamResult = { questions: ExamQuestion[]; answers: Record<number, string>; marks: boolean[] };
+export function isExamResult(value: unknown): value is ExamResult {
+  const result = value as Partial<ExamResult> | null;
+  return Boolean(result && Array.isArray(result.questions) && result.questions.length && result.answers && typeof result.answers === "object"
+    && Array.isArray(result.marks) && result.marks.length === result.questions.length
+    && result.questions.every(item => typeof item?.prompt === "string" && typeof item.answer === "string" && ["choice", "write", "truth"].includes(item.kind)));
+}
+
 /** An empty answer counts as wrong, like on paper. */
 export function examCorrect(question: ExamQuestion, answer: string | undefined, deck: Deck, direction: Direction) {
   if (!answer?.trim()) return false;

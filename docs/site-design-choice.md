@@ -9,8 +9,8 @@ Diese zuvor nur im Sites-Quellrepo gespeicherten Ergänzungen werden mit der [Ü
 - Seit 04.12.2026 hat Kalo genau ein Aussehen: Graphit dunkel. Die frühere Wahl «Neu»/«Bisherig» (Indigo, Version 23) und das Farbschema Hell/Dunkel/System sind entfernt, siehe Abschnitt «Nur Graphit dunkel» unten.
 - Ein erneuter Aufruf der bereits geöffneten Seite scrollt sanft nach oben; reduzierte Bewegung wird berücksichtigt. (Die Kopfzeile bleibt seit der dritten Runde vom 22.12.2026 oben stehen, siehe unten.)
 - Der Kartenmodus öffnet direkt als Vollbilddialog. Die Seite dahinter bleibt gegen Scrollen gesperrt; beim Verlassen werden Stil und Position wiederhergestellt. Lange Kartentexte und das Ergebnis behalten ihre eigenen Lesebereiche.
-- Seit 22.12.2026 zeigt das Logo den gelben Taro-Keimling (`public/favicon.svg`, `public/kalo-brown-*.png`), einschliesslich Favicon, Home-Bildschirm-Icon, Mitteilungen und Manifest. Die Dateinamen `kalo-brown-*` bleiben, weil installierte Apps darauf verweisen.
-- Die beiden Wischbewertungen sind farbige Texte mit grossen Tippflächen, ohne Hintergrund oder Rahmen. Wischgesten erkennen kurze diagonale Bewegungen, nutzen die tatsächliche Loslassposition und funktionieren auch bei reduzierter Bewegung. Abgebrochene Gesten setzen die Karte zurück; lange Kartentexte bleiben lesbar.
+- Das App-Symbol zeigt seit der vierten Runde vom 22.12.2026 Kalos Gesicht als Nahaufnahme in Schwarzweiss (`public/favicon.svg`, `public/kalo-gesicht-*.png`, erzeugt mit `scripts/icons.mjs`), einschliesslich Favicon, Home-Bildschirm, Mitteilungen und Manifest. Die Adressen der beiden Manifeste bleiben, weil installierte Apps darauf verweisen.
+- (Die sichtbaren Knöpfe «Noch nicht» und «Kann ich» gibt es seit der vierten Runde vom 22.12.2026 nicht mehr.) Wischgesten erkennen kurze diagonale Bewegungen, nutzen die tatsächliche Loslassposition und funktionieren auch bei reduzierter Bewegung. Abgebrochene Gesten setzen die Karte zurück; lange Kartentexte bleiben lesbar.
 - Antworten, Bewertungen, Rücknahmen, Markierungen und Kartenpositionen werden zuerst im lokalen Journal gesichert. Die Oberfläche wartet beim Weiterlernen nicht auf die Serverantwort. Bestätigte Serverstände werden mit offenen lokalen Aktionen zusammengeführt; Anfrage-IDs und Sequenzen verhindern doppelte Bewertungen. Derselbe Zufallsstartwert hält die Rundenreihenfolge auf Gerät und Server gleich. Änderungen an Sets und neue Sitzungen warten weiterhin auf den Abgleich.
 - Eingaben und aufgedeckte Antworten bleiben beim Unterbrechen einer Frage auf diesem Gerät erhalten. «Weiter» unterstützt zusätzlich Eingabe, Leertaste und Pfeil rechts.
 - Seit 23.11.2026 zeigt Home nur Prüfungstermine nach dem heutigen Zürcher Kalendertag sowie Themen ohne Datum. Das gilt für Fälligkeiten, Erinnerungen, Fortsetzen, Empfehlungen, die nächste Wiederholung und «Zuletzt». Ab dem Prüfungstag bleibt ein Thema nur im Profil bzw. bei manueller Auswahl zugänglich. Ohne Datum bleibt es aktiv und erhält oben einen dauerhaften Hinweis mit direkter Datumseingabe. Der Hinweis enthält ausschliesslich Titel, orangefarbenes Kalendersymbol und Eingabeknopf; Fläche, Rahmen, Text und primäre Aktion nutzen die regulären App-Farben. Das Datum wird als Metadatum gespeichert; Karten und Lernfortschritt bleiben erhalten.
@@ -60,7 +60,7 @@ Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbol
 - **Gelb** steht nur noch für Kalo selbst, das App-Icon und den einen Knopf, der das Lernen startet (Hauptkarte auf Home, «Weitermachen» und der erste Lernmodus auf der Set-Seite). Andere Hauptknöpfe sind warmweiss, erreichte Tage grün. Vorbild ist das Rot bei Pinterest.
 - **Kalo ist traurig** (`MOODS` in `lib/mascot.ts`: `sad`, `plead`, `gloom`), aber nur mit Anlass und nie als Fenster im Weg: angefangene Runde verlassen (in der Weitermachen-Karte, bei höchstens 3 Restkarten bittend), Fokus angehalten oder aufgegeben, Note unter 4, Duell verloren, Set löschen, drei Tage ohne Lernen, keine Verbindung ohne Gerätekopie. Nur hineinschauen macht ihn nicht traurig, und ein Tipp auf Kalo zeigt nie eine traurige Szene.
 - **Leiste oben** (`top-bar.tsx`): «Zurück» links, Aktionen rechts, jede in einer eigenen runden Pille, die beim Scrollen stehen bleibt. Der Titel erscheint in der Mitte, sobald die Überschrift weggescrollt ist. Lernscreens haben ihre eigene Zeile; «Zurück» sitzt überall an derselben Stelle.
-- **Symbole** stehen in einer runden Pille (`IconPill`), Knöpfe sind Kapseln.
+- **Symbole:** Knöpfe sind Kapseln. Symbole neben reinem Text stehen seit der vierten Runde ohne Pille (`RowIcon`).
 - **Fenster** (`sheet.tsx`) kommen unten beim Daumen: Lernoptionen, Prüfungsdatum, Profilbild, einzelne Karte, Wiederherstellen, Chat-Link. Sie lassen sich am Griff wegziehen; mit getipptem Text verwirft weder Ziehen noch ein Tipp daneben etwas.
 - **Set-Seite:** Die Lernoptionen sind eine Pille, die die Auswahl als Satz zeigt. Lernmodi sind Kacheln mit Symbol und Zahl oben und dem Namen darunter, am Computer drei mal zwei. Die Kartenliste hat Suche (ab 9 Karten) und «+». Ein Tipp auf eine Zeile öffnet genau diese Karte.
 - **Einzelne Karte speichern** baut immer auf dem neusten Stand des Sets auf. Hat ein anderes Gerät das Set geändert, versucht Kalo es selbst nochmals. Nur wenn genau diese Karte geändert wurde, sagt es das und überschreibt erst beim zweiten Tipp.
@@ -75,7 +75,7 @@ Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbol
 - **Vorlesen:** «Sprache erkennen» schaut auf die ganze Kartenseite und zur Not auf den Titel, nicht nur auf das eine Wort. «house» im Set «Englisch» klingt darum englisch (`cardLanguage` in `lib/speech.ts`).
 - **Wörterbuch:** Füllwörter zählen bei der Wahl der passenden Bedeutung nicht mehr mit. Ohne klaren Treffer bleibt die häufigste Bedeutung vorne.
 - **Widgets:** Kalo ist nach drei Tagen Pause traurig, im Quiz auch, wenn eine Serie ab drei Treffern reisst. Balken sind warmweiss, erreichte Tage grün, Gelb bleibt Kalo.
-- **Grenze:** Ein Konto nimmt Lernaktionen bis 1,9 MB an (`LEARNING_LIMIT`), neue Inhalte bis 1,45 MB (`ACCOUNT_LIMIT`). So blockiert ein volles Konto nie das Lernen.
+- **Grenze:** Lernaktionen haben mehr Platz als neue Inhalte (`LEARNING_LIMIT` über `ACCOUNT_LIMIT`). So blockiert ein volles Konto nie das Lernen. Aktuelle Werte stehen in der vierten Runde.
 
 ### Nachkontrolle am 22.12.2026
 
@@ -88,6 +88,26 @@ Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbol
 - **Ein Tipp dreht beim Loslassen.** Karte und Vorschau warten auf dem Handy nicht mehr auf den Klick, den ein beschäftigter Browser manchmal nicht schickt. Wer mit dem Finger nur das Scrollen anhält, dreht nichts.
 - **Fingerprüfungen** schicken echte Berührungen. Die Maus kann diese Fehler nicht zeigen, weil der Browser ihr keine Geste wegnimmt.
 - **Browserprüfungen** scheitern auch an Fehlern, die nur in der Konsole oder am Fenster ankommen, und zeigen, was im Weg stand.
+
+## 22.12.2026, vierte Runde: feste Lernscreens, Streak, Speicher
+
+Auftrag von Tim nach dem Test auf dem iPhone (14 Screenshots).
+
+- **Feste Lernscreens:** Karten, Lernen, Pauken, Wiederholen, Zuordnen, Probeprüfung und Duell teilen sich einen Rahmen (`learn-screen.tsx`), der genau so gross ist wie der Bildschirm und sich nicht verschieben lässt. Er ist deckend, damit iOS den oberen Rand nicht weichzeichnet. Zu lange Inhalte werden zuerst kleiner (`fitText`), erst dann scrollt nur die Karte selbst.
+- **Nichts springt:** Knöpfe und Antworten behalten ihren Platz, bevor und nachdem man antwortet. «Weiter» liegt in jedem Modus an derselben Stelle. (Ersetzt das Rutschen der Antworten vom 01.12. und 30.11.)
+- **Kartenmodus:** Unten steht links «Rückgängig» und rechts der Stern, dazwischen nichts. Bewertet wird durch Wischen; Tastatur und Sprachausgabe haben die beiden Knöpfe weiterhin. Oben rechts sind noch zwei Knöpfe. «Mischen» mischt nur, was noch kommt (`mixRest`), und behält alle Bewertungen.
+- **Probeprüfung:** Nach der Abgabe steht jede Aufgabe mit richtig oder falsch, eigener Antwort und Lösung in einer Liste zum Scrollen. Das Ergebnis bleibt auf dem Gerät (`ExamResult`) und lässt sich später wieder öffnen.
+- **Zuordnen** beginnt mit einem Countdown 3, 2, 1 zu je 0,38 Sekunden.
+- **Streak:** Beim Erreichen des Tagesziels erscheint die Zahl der Tage mit einer gezeichneten, bewegten Flamme (`flame.tsx`, `streak-celebration.tsx`). Ein Tipp oder drei Sekunden schliessen sie, einmal pro Tag.
+- **Fokus:** In den ersten zehn Sekunden lässt sich der Timer frei abbrechen, danach kommt eine Hürde (`focus-gate.tsx`): einmal durchatmen, dann fünf Sekunden halten oder eine Karte lösen. Vorbild sind One Sec und Focus Flight.
+- **Leiste unten:** nur Symbole, die Pille liegt nur hinter dem aktiven Tab, das Plus hat dieselbe Fläche. Auf den Erstellseiten wird das Plus an Ort zum Minus und schliesst sie.
+- **Weniger Pillen:** Eine Pille bedeutet, dass man tippen kann. Reiner Text und Symbole in Zeilen stehen frei.
+- **Home** zeigt Kalo nur noch einmal. Die Bewegungen laufen weicher ineinander.
+- **Set-Seite:** Die Zeile «Noch 4 offene Runden» ist weg. Die Vorschaukarte hat auf beiden Seiten dieselbe Farbe. Beim Wiederholen steht «5 neu», wenn neue Karten warten, statt «0 fällig».
+- **Rückfragen** dunkeln auf dem Handy auch den Streifen hinter der Statusleiste ab (`dimEdge`).
+- **Abzeichen** lassen sich antippen und zeigen, wofür es sie gibt, wann sie erreicht wurden oder was noch fehlt. Am Computer stehen sie neben dem Kalender.
+- **Speicher:** Ein Konto fasst 16 MB (`ACCOUNT_LIMIT`), rund 28'000 Karten, vorher 1,45 MB. Die Grenze von 80 Sets ist weg. «Speicher» in den Einstellungen zeigt die Belegung und die Sets, die seit über 60 Tagen niemand gebraucht hat (`unusedDecks`). Home schlägt das Aufräumen vor, wenn der Platz zu 85 Prozent voll ist oder Kalo auf dem Gerät spürbar langsamer wird. «Später» gibt 30 Tage Ruhe.
+- **Warum nicht mehrere Gigabyte:** Die Datenbank von Sites teilen sich alle Konten, und jedes Gerät hält die ganze Bibliothek bereit, damit Lernen ohne Netz geht. Ein Gigabyte Text wären knapp zwei Millionen Karten.
 
 ## 02.12.2026: Ein Gerüst für alle Lernscreens
 
@@ -121,6 +141,6 @@ Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbol
 
 ## Abgleich mit Sites Version 49
 
-- Der Stern in der Kopfzeile markiert die aktuelle Karte. Bei der Auswahl «Markierte» verschwindet eine abgewählte Karte gleich. Die Bewertungsknöpfe und das Überspringen aus der neuen Version bleiben erreichbar.
-- Rückgängig funktioniert bis zur ersten Bewertung des Durchgangs, auch aus dem Ergebnis. Die Tageswerte ändern sich am ursprünglichen Lerntag. Mischen und Neustart beginnen einen neuen Verlauf.
+- Der Stern in der Kopfzeile markiert die aktuelle Karte. Bei der Auswahl «Markierte» verschwindet eine abgewählte Karte gleich. (Der Stern sitzt seit der vierten Runde vom 22.12.2026 unten rechts, die Bewertungsknöpfe und das Überspringen sind weg.)
+- Rückgängig funktioniert bis zur ersten Bewertung des Durchgangs, auch aus dem Ergebnis. Die Tageswerte ändern sich am ursprünglichen Lerntag. Neustart beginnt einen neuen Verlauf. Mischen tut das seit der vierten Runde nicht mehr.
 - Die lokal gemischte Runde prüft beim Abgleich die Fragen, Lösungen und Lernstufen. Neue Beispiele bleiben erlaubt. Eine offene Seite mit einem anderen Konto darf die Bibliothek weder abrufen noch verändern.

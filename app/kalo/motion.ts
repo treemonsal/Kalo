@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { dimThemeColor } from "./theme";
 
 /**
@@ -68,6 +69,15 @@ export function textSize(text: string): "xl" | "l" | "m" | "s" {
   if (length <= 110) return "l";
   if (length <= 180) return "m";
   return "s";
+}
+
+/**
+ * Attributes of a text that is being learned: its size step and its longest word. The type then shrinks until that word
+ * fits (.fit in styles/learning.css), because a word cut in two is harder to learn than a smaller one.
+ */
+export function fitText(text: string) {
+  const word = Math.max(1, ...(text.match(/[^\s\-\u2013\u2014]+[-\u2013\u2014]?/g) ?? []).map(part => part.length));
+  return { "data-size": textSize(text), "data-fit": "", style: { "--word": word } as CSSProperties };
 }
 
 /** True on devices with a precise pointer, where focusing a field does not pop up a keyboard. */
@@ -227,6 +237,21 @@ function pullToClose(element: HTMLDialogElement) {
 }
 
 /**
+ * Safari on the iPhone paints the area of the clock in the colour of what touches the top edge, but skips the dimming layer
+ * of a window: the page went dark and the strip above it stayed bright. A thin solid strip in the dimmed colour, above that
+ * layer, gives Safari the right colour. It has to be higher than ten pixels to count (.edge-dim in globals.css).
+ */
+function dimEdge(element: HTMLDialogElement) {
+  if (!matchMedia("(hover: none)").matches || element.querySelector(":scope > .edge-dim")) return;
+  const strip = document.createElement("i");
+  strip.className = "edge-dim";
+  strip.setAttribute("popover", "manual");
+  strip.setAttribute("aria-hidden", "true");
+  element.appendChild(strip);
+  try { strip.showPopover(); } catch { strip.remove(); }
+}
+
+/**
  * Opens a modal dialog the same way everywhere: it grows from the pressed point and, if it dims the page, the
  * browser bar dims with it. Returns the cleanup for when the dialog goes away.
  */
@@ -234,7 +259,7 @@ export function openDialog(element: HTMLDialogElement | null, { dim = true } = {
   if (!element) return () => undefined;
   if (!element.open) element.showModal();
   growFromPress(element);
-  if (dim) dimThemeColor(true);
+  if (dim) { dimThemeColor(true); dimEdge(element); }
   const release = element.classList.contains("sheet-dialog") ? pullToClose(element) : undefined;
   return () => { release?.(); if (dim) dimThemeColor(false); };
 }

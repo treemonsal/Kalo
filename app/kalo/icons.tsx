@@ -62,9 +62,9 @@ export function Icon({ kind, filled, size }: { kind: IconKind; filled?: boolean;
   </svg>;
 }
 
-/** The symbol of a choice in its own round pill, as in rows, tiles and menus. */
-export function IconPill({ kind }: { kind: IconKind }) {
-  return <span className="icon-pill"><Icon kind={kind} /></span>;
+/** The symbol in front of a row, tile or menu entry. It has no circle of its own: a round pill means «press here», and here the whole row is the button. */
+export function RowIcon({ kind }: { kind: IconKind }) {
+  return <span className="row-icon"><Icon kind={kind} /></span>;
 }
 
 /** Keyboard hint, hidden on touch screens where it means nothing. */

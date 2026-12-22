@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dayOf, dueCards, reviewQueue, type Card, type Deck, type Direction, type Filter, type Workspace, type Session } from "../../lib/learning";
+import { dayOf, dueCards, reviewQueue, type Card, type Deck, type Direction, type Filter, type Workspace } from "../../lib/learning";
 import { examIn, examPace, sitting } from "../../lib/progress";
-import { Icon, IconPill, type IconKind } from "./icons";
+import { Icon, RowIcon, type IconKind } from "./icons";
 import ProgressLine from "./progress-beam";
 import DeckPreview from "./deck-preview";
 import { OptionsSheet } from "./options-sheet";
@@ -25,7 +25,6 @@ type Props = {
   onDirection: (value: Direction) => void; onFilter: (value: Filter) => void; onWriting: (value: boolean) => void;
   onEditCards: EditCards; onCards: () => void; onCardsAt: (cardId: string) => void; onStart: (mode: "learn" | "cram" | "review") => void;
   onResume?: () => void; onStar: (cardId: string, starred: boolean) => void;
-  onResumeSession: (session: Session) => void;
   onMatch: () => void; onExam: () => void;
 };
 
@@ -55,8 +54,6 @@ export default function DeckView(props: Props) {
   const exam = examIn(deck, time);
   const live = workspace.session?.deckId === deck.id && !workspace.session.done ? workspace.session : null;
   const pace = examPace(workspace, deck, time);
-  // «Weitermachen» already offers the open round or, without one, the first paused one. Only the others are listed.
-  const paused = (workspace.pausedSessions ?? []).filter(item => item.deckId === deck.id).slice(live ? 0 : 1);
   // Only a round that was really begun counts as left; a look inside or the break between two rounds does not.
   const left = props.from === "study" && live && live.cursor > 0 ? live.queue.length - live.cursor
     : props.from === "cards" && resume ? visible.length - resume.index : 0;
@@ -71,7 +68,7 @@ export default function DeckView(props: Props) {
   const listed = query?.trim() ? deck.cards.filter(card => matchesCard(card, query)) : deck.cards;
   const allModes: { mode: "cards" | "learn" | "cram" | "review" | "match" | "exam"; icon: IconKind; title: string; text: string }[] = [
     { mode: "learn", icon: "target", title: "Lernen", text: open + " offen" },
-    { mode: "review", icon: "repeat", title: "Wiederholen", text: due ? due + " fällig" : Number.isFinite(next) ? whenDue(next, time) : "0 fällig" },
+    { mode: "review", icon: "repeat", title: "Wiederholen", text: due ? due + " fällig" : !open && ready ? ready + " neu" : Number.isFinite(next) ? whenDue(next, time) : "0 fällig" },
     { mode: "cards", icon: "cards", title: "Karten", text: resume ? (resume.index + 1) + " von " + visible.length : String(visible.length) },
     { mode: "cram", icon: "bolt", title: "Pauken", text: String(visible.length) },
     { mode: "match", icon: "match", title: "Zuordnen", text: visible.length < 2 ? "ab 2 Karten" : best ? seconds(best) : "auf Zeit" },
@@ -106,21 +103,10 @@ export default function DeckView(props: Props) {
       <span className="continue-go" aria-hidden="true"><Icon kind="forward" /></span>
     </button>}
 
-    {paused.length > 0 && <details className="paused-rounds">
-      <summary><Icon kind="clock" size="s" /> {paused.length === 1 ? "Noch eine offene Runde" : "Noch " + paused.length + " offene Runden"}</summary>
-      <ul>{paused.map(s => <li key={s.id}>
-        <button onClick={() => props.onResumeSession(s)} disabled={busy}>
-          <Icon kind={s.mode === "learn" ? "target" : s.mode === "cram" ? "bolt" : "repeat"} />
-          <span><strong>{s.mode === "learn" ? "Lernen" : s.mode === "cram" ? "Pauken" : "Wiederholen"}</strong>
-            <span>{deck.cards.find(c => c.id === s.queue[s.cursor])?.[s.direction]}</span></span>
-          <small>{s.cursor + 1}/{s.queue.length}</small><Icon kind="forward" size="s" />
-        </button></li>)}</ul>
-    </details>}
-
     <div className="study-modes">
       {modes.map(item => <button key={item.mode} className={item.mode === lead ? "mode lead" : "mode"} data-mode={item.mode} data-quiet={item.mode === lead && goOn ? true : undefined} disabled={item.mode === "match" ? visible.length < 2 : item.mode === "exam" ? visible.length < EXAM_MIN_CARDS : !visible.length || (busy && item.mode !== "cards")}
         onClick={() => item.mode === "cards" ? props.onCards() : item.mode === "match" ? props.onMatch() : item.mode === "exam" ? props.onExam() : props.onStart(item.mode)}>
-        <IconPill kind={item.icon} /><strong>{item.title}</strong><small>{item.text}</small>
+        <RowIcon kind={item.icon} /><strong>{item.title}</strong><small>{item.text}</small>
       </button>)}
     </div>
 

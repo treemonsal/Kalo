@@ -9,7 +9,7 @@ export default async function Home() {
   if (!user) return (
     <main className="sign-in">
       {/* eslint-disable-next-line @next/next/no-img-element -- kleines Logo, keine Optimierung nötig */}
-      <img className="sign-in-mark" src="/kalo-brown-128.png" width="64" height="64" alt="" />
+      <img className="sign-in-mark" src="/kalo-gesicht-128.png" width="64" height="64" alt="" />
       <h1>Kalo</h1>
       <p>Deine Karteikarten und dein Lernstand sind mit deinem ChatGPT Konto verbunden.</p>
       <a className="primary button" href={chatGPTSignInPath("/")} target="_top">Mit ChatGPT anmelden</a>

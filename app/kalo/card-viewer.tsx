@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { openDialog } from "./motion";
-import { lockViewport } from "../../lib/viewport-lock";
-import { shuffle, type Deck, type Direction, type Workspace } from "../../lib/learning";
+import { mixRest, shuffle, type Deck, type Direction, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
-import { Dock, GoalBanner, ResultDonut, nextDock } from "./progress-ui";
+import LearnScreen, { LearnPanel } from "./learn-screen";
+import { GoalBanner, ResultDonut, nextDock } from "./progress-ui";
 import { play } from "./sound";
-import { ErrorBanner, type Confirm, type Problem } from "./feedback";
+import type { Confirm, Problem } from "./feedback";
 import Flashcard, { type FlashcardHandle } from "./flashcard";
 import { Icon, Key } from "./icons";
 import type { CardsStart, LastActivity, PassSnapshot } from "./types";
@@ -24,7 +23,6 @@ type Props = {
   onSort: (cardId: string, known: boolean, sortId: string, previousSortId?: string) => Promise<boolean>;
   onUndo: (sortId: string) => Promise<UndoResult>;
   onProblem: (problem: Problem | null) => void;
-  problem?: Problem | null;
   onBack: () => void; onHome: () => void;
   /** Asks first, then every card of the set is new again. */
   onReset: () => void;
@@ -33,7 +31,7 @@ type Props = {
   onProgress: (snapshot: PassSnapshot, immediate?: boolean) => void;
 };
 
-export default function CardViewer({ confirm, deck, start, direction, workspace, now, onStep, onStar, onSort, onUndo, onProblem, problem, onBack, onHome, onReset, onBookmark, onProgress }: Props) {
+export default function CardViewer({ confirm, deck, start, direction, workspace, now, onStep, onStar, onSort, onUndo, onProblem, onBack, onHome, onReset, onBookmark, onProgress }: Props) {
   // A preview can start in the middle. Keep the chosen card first, then visit every unrated card.
   const [order, setOrder] = useState(() => [
     ...start.order.slice(0, start.index).filter(id => id in start.pass),
@@ -52,7 +50,6 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
   useEffect(() => { if (demo) writeStored("kalo-swipe-demo", "done"); }, [demo]);
   const [pass, setPass] = useState<Record<string, boolean>>(start.pass);
   const [announce, setAnnounce] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
   const marking = useRef(false);
   const leaving = useRef(false);
   const flashcard = useRef<FlashcardHandle>(null);
@@ -65,17 +62,6 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
   const known = Object.values(pass).filter(Boolean).length;
   const later = Object.keys(pass).filter(id => !pass[id]);
   const completed = sorted ? visible.length : position;
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const unlock = lockViewport();
-    // The card mode grows out of the tile or button that opened it; it fills the screen, so nothing is dimmed.
-    const close = openDialog(element, { dim: false });
-    // Without this the browser focuses «back», and the space bar leaves instead of turning the card.
-    element?.focus({ preventScroll: true });
-    return () => { close(); unlock(); };
-  }, []);
 
   useEffect(() => {
     if (card && !sorted) onBookmark({ mode: "cards", deckId: deck.id, cardId: card.id, order: visible, direction, flipped });
@@ -124,8 +110,22 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     setEntry(null);
   }
 
+  /** Mixes what is still to come and keeps every rating. The card in front changes too, so the tap has a visible effect. */
+  function mix() {
+    if (undoing.current || marking.current) return;
+    if (sorted) { restart(visible); return; }
+    const next = mixRest(visible, position);
+    if (next === visible) return;
+    setOrder(next);
+    // After paging back some of the mixed cards are rated already: their ratings must still find their place.
+    setHistory(current => current.map(item => ({ ...item, at: next.indexOf(item.cardId) })));
+    setFlipped(false);
+    setEntry({ key: next[position], from: 1 });
+    setAnnounce("Restliche Karten gemischt");
+  }
+
   async function toggleStar() {
-    if (!card || undoing.current || marking.current || dialog.current?.querySelector('.card-stage[data-mode="toss"]')) return;
+    if (!card || undoing.current || marking.current || document.querySelector('.card-stage[data-mode="toss"]')) return;
     marking.current = true;
     try {
       if (!await onStar(card.id, !card.starred)) return;
@@ -209,7 +209,7 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
   useLayoutEffect(() => {
     const key = (event: KeyboardEvent) => {
       // Native modals make the background inert for pointer input; shortcuts must follow that rule too.
-      if ([...document.querySelectorAll("dialog[open]")].some(element => element !== dialog.current)) return;
+      if (document.querySelector("dialog[open]")) return;
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       if (event.key.toLowerCase() === "z" && (event.metaKey || event.ctrlKey || !event.altKey)) { event.preventDefault(); undo(); return; }
@@ -236,65 +236,54 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     onBack();
   }
 
-  const content = !card && start.filter === "starred"
-    ? <section className="panel flow"><h1>Keine markierten Karten mehr</h1><button className="button" onClick={leave}>Zum Set</button></section>
-    : !card && !sorted
-    ? <section className="panel flow"><h1>Karte nicht verfügbar</h1><p>Diese Karte wurde inzwischen gelöscht.</p><button className="button" onClick={leave}>Zum Set</button></section>
-    : <section className="card-viewer">
-    <header className="card-toolbar">
-      <button className="icon-button" aria-label="Zurück zum Set" title="Zurück zum Set" onClick={leave}><Icon kind="back" /></button>
-      {/* Same layout as every learning mode: mode and set on top, bar and counter below. */}
-      <div className="toolbar-title"><h1>Karten</h1><span className="counter card-meta"><span className="counter-set">{deck.title}</span> <span className="card-position">{sorted ? visible.length : position + 1} von {visible.length}</span></span></div>
-      {!sorted && card && <button className="icon-button card-star" aria-pressed={card.starred}
-          aria-label={card.starred ? "Markierung entfernen" : "Karte markieren"}
-          title={card.starred ? "Markierung entfernen" : "Karte markieren"}
-          onClick={() => void toggleStar()}><Icon kind="star" filled={card.starred} /></button>}
+  const frame = { mode: "cards", title: "Karten", detail: deck.title, onBack: leave };
+  // An empty round has no result either: taking the star off the last marked card must not look like a finished set.
+  if (!visible.length || !card && !sorted) return <LearnScreen {...frame} main={<button className="button primary" onClick={leave}>Zum Set</button>}>
+    <LearnPanel className="milestone" steady="empty">{start.filter === "starred" ? <h2>Keine markierten Karten mehr</h2>
+      : <><h2>Karte nicht verfügbar</h2><p>Diese Karte wurde inzwischen gelöscht.</p></>}</LearnPanel></LearnScreen>;
+
+  const ended = sorted || !card;
+  const next = ended && later.length === 0 ? nextDock(nextStep(workspace, now, deck.id), deck.id, onStep, onHome) : null;
+  return <LearnScreen {...frame}
+    actions={<>
       {/* At the result the last rating can still be taken back, where «Von vorne» would do nothing. */}
-      {sorted && last ? <button className="icon-button" aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button> :
-      <button className="icon-button" aria-label="Von vorne beginnen" title="Von vorne" disabled={sorted || position === 0} onClick={async () => {
-        if (await confirm({ title: "Von vorne beginnen?", message: "Der Durchgang startet wieder bei Karte 1. Deine Bewertungen bleiben gespeichert.", confirm: "Von vorne" })) startOver();
-      }}><Icon kind="restart" /></button>}
-      <button className="icon-button" aria-label="Karten mischen und neu beginnen" title="Mischen" onClick={async () => {
-        if (position === 0 || await confirm({ title: "Mischen und neu beginnen?", message: "Der Durchgang startet gemischt wieder bei Karte 1.", confirm: "Mischen" })) restart(visible);
-      }}><Icon kind="shuffle" /></button>
-    </header>
-    {problem && <ErrorBanner problem={problem} onDismiss={() => onProblem(null)} />}
-    <div className="study-progress">
+      {sorted && last ? <button className="icon-button" aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button>
+        : <button className="icon-button" aria-label="Von vorne beginnen" title="Von vorne" disabled={sorted || position === 0} onClick={async () => {
+          if (await confirm({ title: "Von vorne beginnen?", message: "Der Durchgang startet wieder bei Karte 1. Deine Bewertungen bleiben gespeichert.", confirm: "Von vorne" })) startOver();
+        }}><Icon kind="restart" /></button>}
+      <button className="icon-button" aria-label={sorted ? "Nochmals gemischt" : "Restliche Karten mischen"} title="Mischen" disabled={!sorted && visible.length - position < 2} onClick={mix}><Icon kind="shuffle" /></button>
+    </>}
+    progress={<>
+      <span className="card-position">{sorted ? visible.length : position + 1} von {visible.length}</span>
       <ProgressLine progress={completed / Math.max(1, visible.length)} />
       {/* In the text colour like everything else. Only the number that was just swiped lights up for a moment. */}
-      <div className="sort-counts">
+      <span className="sort-counts">
         <span className="sort-count" key={"a" + (last && !last.known ? last.id : "")} data-flash={last && !last.known ? "again" : undefined} role="img" aria-label={later.length + " noch nicht"}><Icon kind="repeat" size="s" /><b>{later.length}</b></span>
         <span className="sort-count" key={"k" + (last?.known ? last.id : "")} data-flash={last?.known ? "known" : undefined} role="img" aria-label={known + " kann ich"}><Icon kind="check" size="s" /><b>{known}</b></span>
-      </div>
-    </div>
-    <span className="sr-only" role="status">{announce}</span>
-
-    {sorted || !card ? <section className="panel finish stage">
-      <div className="milestone-body">
-        <h2>{known === visible.length ? "Alles gewusst" : "Set durchgesehen"}</h2>
-        <ResultDonut known={known} later={later.length} total={visible.length} />
-        <GoalBanner workspace={workspace} now={now} />
-      </div>
-      {/* The next step on top, a completely fresh start below. Undo, shuffle and the way back stay in the top bar. */}
-      {later.length > 0
-        ? <Dock main={<button className="button primary" autoFocus onClick={() => restart(later)}>{later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>}
-            more={<button className="text-button" onClick={onReset}>Set neu starten</button>} />
-        : <Dock main={nextDock(nextStep(workspace, now, deck.id), deck.id, onStep, onHome).main} more={<button className="text-button" onClick={onReset}>Set neu starten</button>} />}
-    </section> : <>
-      <Flashcard ref={flashcard} entry={entry} flipped={flipped}
-        card={{ key: card.id, question: card[direction], answer: card[other], examples: card.examples, questionSide: direction, answerSide: other }}
-        next={nextCard && { key: nextCard.id, question: nextCard[direction], answer: nextCard[other] }}
-        hint={position === 0 && !last} demo={demo && position === 0 && !last} onFlip={() => setFlipped(value => !value)} onSwipe={sort} />
-      {/* One row under the card, at the thumb: take back on the left, the two ratings in the middle, skip on the right. */}
-      <div className="card-dock">
-        <button className="icon-button" disabled={!last} aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button>
-        <button className="button rate-again" onClick={() => flashcard.current?.fling(false)}><Icon kind="repeat" /> Noch nicht <Key>1</Key></button>
-        <button className="button rate-known" onClick={() => flashcard.current?.fling(true)}><Icon kind="check" /> Kann ich <Key>2</Key></button>
-        <button className="icon-button" disabled={position === visible.length - 1} aria-label="Weiter ohne Bewertung" title="Weiter ohne Bewertung" onClick={() => step(1)}><Icon kind="chevronRight" /></button>
-      </div>
+      </span>
     </>}
-  </section>;
-
-  return <dialog className="focus-dialog" ref={dialog} tabIndex={-1} aria-label={deck.title + " im Vollbild"} onClose={leave}
-    onCancel={event => { event.preventDefault(); leave(); }}>{content}</dialog>;
+    // The next step on top, a completely fresh start below. Undo, shuffle and the way back stay in the head.
+    main={ended && (next?.main ?? <button className="button primary" autoFocus onClick={() => restart(later)}>{later.length === 1 ? "Eine Karte" : later.length + " Karten"} nochmals</button>)}
+    more={ended && <button className="text-button" onClick={onReset}>Set neu starten</button>}
+    // The card itself is the control. Below it only two quiet buttons at the thumb: take back on the left, mark on the right.
+    dock={ended ? undefined : <div className="learn-dock card-dock">
+      <button className="icon-button" disabled={!last} aria-label="Rückgängig" title="Rückgängig (Z)" onClick={() => undo()}><Icon kind="undo" /></button>
+      <div className="card-rate">
+        <button className="button rate-again" onClick={() => flashcard.current?.fling(false)}>Noch nicht</button>
+        <button className="button rate-known" onClick={() => flashcard.current?.fling(true)}>Kann ich</button>
+        <span className="card-keys" aria-hidden="true"><Key>←</Key> Noch nicht <Key>→</Key> Kann ich</span>
+      </div>
+      <button className="icon-button card-star" aria-pressed={card.starred} aria-label={card.starred ? "Markierung entfernen" : "Karte markieren"}
+        title={card.starred ? "Markierung entfernen" : "Karte markieren"} onClick={() => void toggleStar()}><Icon kind="star" filled={card.starred} /></button>
+    </div>}>
+    <span className="sr-only" role="status">{announce}</span>
+    {ended ? <LearnPanel className="milestone" steady="done">
+      <h2>{known === visible.length ? "Alles gewusst" : "Set durchgesehen"}</h2>
+      <ResultDonut known={known} later={later.length} total={visible.length} />
+      <GoalBanner workspace={workspace} now={now} />
+    </LearnPanel> : <Flashcard ref={flashcard} entry={entry} flipped={flipped}
+      card={{ key: card.id, question: card[direction], answer: card[other], examples: card.examples, questionSide: direction, answerSide: other }}
+      next={nextCard && { key: nextCard.id, question: nextCard[direction], answer: nextCard[other] }}
+      hint={position === 0 && !last} demo={demo && position === 0 && !last} onFlip={() => setFlipped(value => !value)} onSwipe={sort} />}
+  </LearnScreen>;
 }

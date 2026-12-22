@@ -58,6 +58,8 @@ export class WorkspaceProjection {
 }
 /** The learning state without what the device already holds: no sets, and only the cards whose state changed (null: removed). */
 export type SlimWorkspace = Omit<Workspace, "decks" | "reviews" | "progress"> & {
+  /** Only when a set changed: all sets in order, the unchanged ones just by their id. */
+  decks?: (Workspace["decks"][number] | string)[];
   slim: { reviews: Record<string, Workspace["reviews"][string] | null>; progress: Record<string, Workspace["progress"][string] | null> };
 };
 function difference<T>(before: Record<string, T>, after: Record<string, T>) {
@@ -72,18 +74,21 @@ function merged<T>(base: Record<string, T>, changed: Record<string, T | null>) {
   for (const [key, value] of Object.entries(changed)) { if (value === null) delete next[key]; else next[key] = value; }
   return next;
 }
-/** Null when a set changed as well; then the whole workspace has to be sent. */
-export function slimWorkspace(before: Workspace, after: Workspace): SlimWorkspace | null {
-  if (before.decks !== after.decks) return null;
+/** Null when a set changed and the device cannot take single sets (`partial`); then the whole workspace has to be sent. */
+export function slimWorkspace(before: Workspace, after: Workspace, partial = false): SlimWorkspace | null {
+  if (before.decks !== after.decks && !partial) return null;
   const { decks, reviews, progress, ...rest } = after;
-  void decks;
-  return { ...rest, slim: { reviews: difference(before.reviews, reviews), progress: difference(before.progress, progress) } };
+  const known = new Set(before.decks);
+  return { ...rest, ...(before.decks !== decks && { decks: decks.map(deck => known.has(deck) ? deck.id : deck) }), slim: { reviews: difference(before.reviews, reviews), progress: difference(before.progress, progress) } };
 }
 /** Puts a slim answer back together with the state it was built on. */
 export function fullWorkspace(base: Workspace, reply: Workspace | SlimWorkspace): Workspace {
   if (!("slim" in reply)) return reply;
-  const { slim, ...rest } = reply;
-  return { ...rest, decks: base.decks, reviews: merged(base.reviews, slim.reviews), progress: merged(base.progress, slim.progress) };
+  const { slim, decks, ...rest } = reply;
+  const known = new Map(base.decks.map(deck => [deck.id, deck]));
+  const whole = decks?.map(deck => typeof deck === "string" ? known.get(deck) : deck);
+  if (whole?.some(deck => !deck)) throw new Error("Unvollständige Antwort");
+  return { ...rest, decks: whole as Workspace["decks"] | undefined ?? base.decks, reviews: merged(base.reviews, slim.reviews), progress: merged(base.progress, slim.progress) };
 }
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 type Reply<T> = { status: number; result: T };

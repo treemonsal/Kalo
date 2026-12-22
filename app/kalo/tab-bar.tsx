@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { remaining } from "../../lib/focus";
+import { elapsed, phaseLength, remaining } from "../../lib/focus";
 import type { Deck } from "../../lib/learning";
 import { setSoundscape, storedSoundscape } from "./focus-sound";
-import { Icon, IconPill, type IconKind } from "./icons";
+import { Icon, RowIcon, type IconKind } from "./icons";
 import { HOLD_MS, menuKeys, slideIntoMenu } from "./hold";
 import { haptic, prefersReducedMotion } from "./motion";
 import type { Tab } from "./navigation";
@@ -19,16 +19,16 @@ const tabs: { tab: Tab; label: string; icon: IconKind }[] = [
 
 type Props = {
   /** `root` is false inside a set or the settings: the active tab then leads back to its first page. */
-  tab: Tab; root: boolean; onTab: (tab: Tab) => void; onCreate: () => void; onNotice: (text: string) => void;
+  tab: Tab; root: boolean; /** While a set is being written the bar steps aside and the plus becomes a minus that closes the page. */ creating: boolean; onClose: () => void; onTab: (tab: Tab) => void; onCreate: () => void; onNotice: (text: string) => void;
   profile?: { name: string; picture: string | null }; recent: () => Deck[]; onOpenDeck: (deck: Deck) => void;
   onImport: () => void; onChat: () => void;
 };
 
 /**
- * Four tabs and the plus. Tap a tab, slide a finger along the bar to switch, or hold «Sets» for the last sets
+ * Four tabs and the plus, as symbols only; the marker shows where you are. Tap a tab, slide a finger along the bar to switch, or hold «Sets» for the last sets
  * and the plus for the other ways to a new set. Tapping the active tab scrolls back up. The marker follows the finger and lands where it lets go.
  */
-export default function TabBar({ tab, root, onTab, onCreate, onNotice, profile, recent, onOpenDeck, onImport, onChat }: Props) {
+export default function TabBar({ tab, root, creating, onClose, onTab, onCreate, onNotice, profile, recent, onOpenDeck, onImport, onChat }: Props) {
   const { state, now, running } = useFocus();
   const nav = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -106,22 +106,28 @@ export default function TabBar({ tab, root, onTab, onCreate, onNotice, profile, 
   const tap = (run: () => void) => () => { if (swallow.current) { swallow.current = false; return; } setMenu(null); run(); };
   const pick = (run: () => void) => () => { swallow.current = false; setMenu(null); run(); };
 
-  return <div className="bottom-dock" ref={dock}>
-    {menu && <div className="dock-menu" data-kind={menu} role="menu" onKeyDown={menuKeys} aria-label={menu === "sets" ? "Zuletzt geöffnet" : "Neues Set"}>
-      {menu === "sets" ? recent().map(deck => <button key={deck.id} role="menuitem" onClick={pick(() => onOpenDeck(deck))}><IconPill kind="cards" /><span>{deck.title}</span></button>)
-        : <><button role="menuitem" onClick={pick(onChat)}><IconPill kind="chat" /><span>Mit ChatGPT</span></button>
-          <button role="menuitem" onClick={pick(onImport)}><IconPill kind="import" /><span>Liste importieren</span></button></>}
-      <button role="menuitem" onClick={pick(onCreate)}><IconPill kind="plus" /><span>{menu === "sets" ? "Neues Set" : "Selbst schreiben"}</span></button>
+  return <div className="bottom-dock" data-creating={creating || undefined} ref={dock}>
+    {menu && !creating && <div className="dock-menu" data-kind={menu} role="menu" onKeyDown={menuKeys} aria-label={menu === "sets" ? "Zuletzt geöffnet" : "Neues Set"}>
+      {menu === "sets" ? recent().map(deck => <button key={deck.id} role="menuitem" onClick={pick(() => onOpenDeck(deck))}><RowIcon kind="cards" /><span>{deck.title}</span></button>)
+        : <><button role="menuitem" onClick={pick(onChat)}><RowIcon kind="chat" /><span>Mit ChatGPT</span></button>
+          <button role="menuitem" onClick={pick(onImport)}><RowIcon kind="import" /><span>Liste importieren</span></button></>}
+      <button role="menuitem" onClick={pick(onCreate)}><RowIcon kind="plus" /><span>{menu === "sets" ? "Neues Set" : "Selbst schreiben"}</span></button>
     </div>}
-    <nav ref={nav} aria-label="Hauptmenü" onPointerMove={move} onPointerUp={() => release()} onPointerCancel={() => release(true)}>
+    <nav ref={nav} aria-label="Hauptmenü" inert={creating} onPointerMove={move} onPointerUp={() => release()} onPointerCancel={() => release(true)}>
       <span className="dock-marker" aria-hidden="true" data-sliding={slide !== null || undefined} style={{ transform: `translateX(${index * 100}%)` }} />
-      {tabs.map((item, i) => <button key={item.tab} aria-current={item.tab === tab ? "page" : undefined} data-active={i === index || undefined} aria-label={item.label}
+      {tabs.map((item, i) => <button key={item.tab} aria-current={item.tab === tab ? "page" : undefined} data-active={i === index || undefined} title={item.label}
         aria-haspopup={item.tab === "sets" ? "menu" : undefined} aria-expanded={item.tab === "sets" ? menu === "sets" : undefined} onPointerDown={event => press(event, item.tab === "sets" ? "sets" : undefined)}
         onContextMenu={item.tab === "sets" ? event => { event.preventDefault(); if (menu !== "sets") hold("sets"); } : undefined} onClick={tap(() => choose(item.tab))}>
-        {item.tab === "profile" && profile?.picture ? <Avatar name={profile.name} picture={profile.picture} size={22} /> : <Icon kind={item.icon} />}
-        <span className="dock-label">{item.tab === "focus" && running ? Math.ceil(remaining(state, now) / 60_000) + " min" : item.label}</span></button>)}
+        {item.tab === "profile" && profile?.picture ? <Avatar name={profile.name} picture={profile.picture} size={26} /> : <Icon kind={item.icon} />}
+        {/* A running timer shows as a ring that fills around the symbol; the minutes are on the page itself. */}
+        {item.tab === "focus" && running && <svg className="dock-timer" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="1" style={{ strokeDashoffset: 1 - elapsed(state, now) / phaseLength(state) }} /></svg>}
+        <span className="sr-only">{item.tab === "focus" && running ? "Fokus, noch " + Math.ceil(remaining(state, now) / 60_000) + " min" : item.label}</span></button>)}
     </nav>
-    <button className="nav-create" aria-label="Neues Set erstellen" title="Neues Set" aria-haspopup="menu" aria-expanded={menu === "create"} onPointerDown={event => press(event, "create")} onPointerUp={() => release()} onPointerCancel={() => release(true)}
-      onContextMenu={event => { event.preventDefault(); if (menu !== "create") hold("create"); }} onClick={tap(onCreate)}><Icon kind="plus" /></button>
+    {creating ? <button key="create" className="nav-create" aria-label="Erstellen schliessen" title="Schliessen" onClick={() => { haptic(); onClose(); }}><PlusMinus /></button>
+      : <button key="create" className="nav-create" aria-label="Neues Set erstellen" title="Neues Set" aria-haspopup="menu" aria-expanded={menu === "create"} onPointerDown={event => press(event, "create")} onPointerUp={() => release()} onPointerCancel={() => release(true)}
+        onContextMenu={event => { event.preventDefault(); if (menu !== "create") hold("create"); }} onClick={tap(onCreate)}><PlusMinus /></button>}
   </div>;
 }
+
+/** The upright stroke folds away, and the plus is a minus. */
+const PlusMinus = () => <svg className="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M5 12h14" /><path className="plus-upright" d="M12 5v14" /></svg>;

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Card, Direction } from "../../lib/learning";
 import { Icon } from "./icons";
-import { motionDuration, prefersReducedMotion, rolling, TAP_MS, textSize } from "./motion";
+import { fitText, motionDuration, prefersReducedMotion, rolling, TAP_MS } from "./motion";
 import SpeechButton from "./speech-button";
 
 type Props = { deckId: string; cards: Card[]; direction: Direction; onExpand: (cardId: string) => void };
@@ -127,7 +127,7 @@ export default function DeckPreview({ deckId, cards, direction, onExpand }: Prop
           if (event.key === "ArrowRight") { event.preventDefault(); void go(1); }
           if (event.key === "ArrowLeft") { event.preventDefault(); void go(-1); }
         }}>
-        <span className="preview-copy" data-size={textSize(text)}>{text}</span>
+        <span className="preview-copy" {...fitText(text)}>{text}</span>
         {!touched && position === 0 && <span className="preview-hint">Tippen zum Umdrehen</span>}
       </button>
       <SpeechButton text={text} deckId={deckId} side={flipped ? other : direction} className="preview-speak" />

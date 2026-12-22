@@ -6,6 +6,7 @@ import { friendSummaries, notice, publicDuel, runSocial, socialShape, type Duel,
 import { isDurableAction, actionShuffle, slimWorkspace } from "./learning-sync.ts";
 import { PICTURE_MAX, PICTURE_PREFIX, pictureBytes, pictureKey, pictureUrl, type StoredPicture } from "./picture.ts";
 import { explainPair } from "./explanations.ts";
+import { hashOf, join, pageKeys, pagePrefix, slicesOf, split, type Page } from "./account-pages.ts";
 
 type Draft = { id: string; title: string; cards: CardInput[]; created: number };
 type Selection = { token: string; deckId: string; title: string; cards: Card[]; expires: number };
@@ -23,10 +24,20 @@ export type SocialAccount = Pick<Account, "friends" | "partner" | "profile" | "w
 /** Own profile pictures arrive as a small square JPEG data URL, made in the browser, and are stored in their own row (lib/picture.ts). */
 const pictureShape = z.string().max(PICTURE_MAX).refine(value => value.startsWith(PICTURE_PREFIX) && /^[A-Za-z0-9+/]+=*$/.test(value.slice(PICTURE_PREFIX.length)), "Ungültiges Bild.");
 
-/** One account is one database row. New content may fill it up to this many bytes. */
-export const ACCOUNT_LIMIT = 1_450_000;
-/** A learning state grows with every new card. The database takes 2 MB per row, so learning keeps working in a full account. */
-export const LEARNING_LIMIT = 1_900_000;
+/** What fits into one database row. The database takes 2 MB; larger accounts are split over several rows. */
+export const ROW_LIMIT = 1_450_000;
+/** New content may fill an account up to this many bytes. Every action loads the account, and a worker has 128 MB of memory. */
+export const ACCOUNT_LIMIT = 16_000_000;
+/** A learning state grows with every new card, so learning keeps working in a full account. */
+export const LEARNING_LIMIT = 18_000_000;
+/** Below this a split account goes back into one row. Clearly less than ROW_LIMIT, so it does not flip with every card. */
+const JOIN_LIMIT = 1_000_000;
+/** Rows are read and written in portions of about this size. */
+const PORTION = 4_000_000;
+const FULL = "Dein Speicher ist voll. Lösche Sets, die du nicht mehr brauchst.";
+/** How the account was stored when it was read, and how large it is. */
+const stored = new WeakMap<Account, { pages: Page[]; bytes: number }>();
+const sizeOf = (text: string) => new TextEncoder().encode(text).length;
 
 export class AccountStore {
   private readonly db: D1Database;
@@ -36,10 +47,39 @@ export class AccountStore {
   }
 
   async read(owner: string): Promise<Account> {
-    const record = await this.db.prepare("SELECT revision, payload FROM accounts WHERE owner = ?")
-      .bind(owner).first<{ revision: number; payload: string }>();
-    if (!record) return { revision: 0, workspace: empty(), drafts: [], selections: [] };
-    return { ...JSON.parse(record.payload), revision: record.revision };
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
+      const record = await this.db.prepare("SELECT revision, payload FROM accounts WHERE owner = ?")
+        .bind(owner).first<{ revision: number; payload: string }>();
+      if (!record) return { revision: 0, workspace: empty(), drafts: [], selections: [] };
+      const { pages, write, ...main } = JSON.parse(record.payload) as Omit<Account, "revision"> & { pages?: Page[]; write?: string };
+      void write;
+      const data = pages ? await this.readPages(owner, main, pages) : main;
+      // Someone else saved in between and replaced a page: start again with the new list.
+      if (!data) continue;
+      const account = { ...data, revision: record.revision };
+      stored.set(account, { pages: pages ?? [], bytes: sizeOf(record.payload) + (pages ?? []).reduce((sum, page) => sum + page.bytes, 0) });
+      return account;
+    }
+    throw new Error("Account changed too often while reading");
+  }
+
+  private async readPages(owner: string, main: Omit<Account, "revision">, pages: Page[]) {
+    const whole = join(main);
+    for (let from = 0; from < pages.length;) {
+      let to = from, bytes = 0;
+      do bytes += pages[to++].bytes; while (to < pages.length && bytes + pages[to].bytes <= PORTION);
+      const part = pages.slice(from, to);
+      const { results } = await this.db.prepare("SELECT owner, payload FROM accounts WHERE owner IN (SELECT value FROM json_each(?))")
+        .bind(JSON.stringify(part.flatMap(page => pageKeys(owner, page)))).all<{ owner: string; payload: string }>();
+      const texts = new Map(results.map(row => [row.owner, row.payload]));
+      for (const page of part) {
+        const slices = pageKeys(owner, page).map(key => texts.get(key));
+        if (slices.some(slice => slice === undefined)) return null;
+        whole.add(page.kind, slices.join(""));
+      }
+      from = to;
+    }
+    return whole.done();
   }
 
   async revision(owner: string): Promise<number> {
@@ -65,9 +105,14 @@ export class AccountStore {
    * The materialized CTE fixes the revision check before any row is updated (SQLite/D1).
    */
   async writeSocial(accounts: { owner: string; account: Account }[], invite?: { key: string; revision: number; data: unknown }) {
-    const rows = accounts.map(({ owner, account: { revision, ...data } }) => ({ owner, revision, payload: JSON.stringify(data) }));
+    const rows = accounts.map(({ owner, account }) => {
+      const { revision, ...data } = account;
+      const pages = stored.get(account)?.pages ?? [];
+      // Friendships never touch a set, so the pages of a large account stay as they are.
+      return { owner, revision, payload: JSON.stringify(pages.length ? { ...split(data).main, pages } : data) };
+    });
     if (invite) rows.push({ owner: invite.key, revision: invite.revision, payload: JSON.stringify(invite.data) });
-    if (rows.some(row => new TextEncoder().encode(row.payload).length > ACCOUNT_LIMIT)) throw new InputError("Deine Sets sind zusammen zu gross. Sichere sie und entferne ungenutzte Karten.");
+    if (rows.some(row => sizeOf(row.payload) > ROW_LIMIT * 1.3)) throw new InputError(FULL);
     const checks = rows.map(() => "(owner = ? AND revision = ?)").join(" OR ");
     const cases = rows.map(() => "WHEN ? THEN ?").join(" ");
     const ids = rows.map(() => "?").join(", ");
@@ -87,7 +132,7 @@ export class AccountStore {
 
   async putRecord(recordKey: string, revision: number, data: unknown) {
     const payload = JSON.stringify(data);
-    if (payload.length > ACCOUNT_LIMIT) throw new InputError("Das ist zu gross zum Teilen.");
+    if (sizeOf(payload) > ROW_LIMIT) throw new InputError("Das ist zu gross zum Teilen.");
     const operation = revision === 0
       ? this.db.prepare("INSERT OR IGNORE INTO accounts (owner, revision, payload) VALUES (?, 1, ?)").bind(recordKey, payload)
       : this.db.prepare("UPDATE accounts SET revision = revision + 1, payload = ? WHERE owner = ? AND revision = ?").bind(payload, recordKey, revision);
@@ -105,16 +150,71 @@ export class AccountStore {
     return rows.results.map(row => row.owner);
   }
 
+  /** False when someone else saved in the meantime; nothing has changed then. */
   async write(owner: string, account: Account, limit = ACCOUNT_LIMIT) {
     const { revision, ...data } = account;
-    const payload = JSON.stringify(data);
-    if (new TextEncoder().encode(payload).length > limit) {
-      throw new InputError("Deine Sets sind zusammen zu gross. Sichere sie und entferne ungenutzte Karten.");
+    const before = stored.get(account);
+    if (!before?.pages.length) {
+      const payload = JSON.stringify(data), bytes = sizeOf(payload);
+      if (bytes <= ROW_LIMIT) return this.commit(owner, account, payload, [], bytes, before === undefined && revision > 0);
     }
-    const operation = revision === 0
-      ? this.db.prepare("INSERT OR IGNORE INTO accounts (owner, revision, payload) VALUES (?, 1, ?)").bind(owner, payload)
-      : this.db.prepare("UPDATE accounts SET revision = revision + 1, payload = ? WHERE owner = ? AND revision = ?").bind(payload, owner, revision);
-    return (await operation.run()).meta.changes === 1;
+    const { main, pieces } = split(data);
+    // The same text is the same page. Only sets that changed are written again.
+    const known = new Map(before?.pages.map(page => [page.kind + page.hash, page]));
+    const pages: Page[] = [], added: string[] = [];
+    let bytes = sizeOf(JSON.stringify(main)), rows: [string, string][] = [], waiting = 0;
+    const flush = async () => {
+      if (rows.length) await this.db.batch(rows.map(([rowKey, text]) => this.db.prepare("INSERT INTO accounts (owner, revision, payload) VALUES (?, 1, ?)").bind(rowKey, text)));
+      rows = []; waiting = 0;
+    };
+    const drop = async () => { if (added.length) await this.db.prepare("DELETE FROM accounts WHERE owner IN (SELECT value FROM json_each(?))").bind(JSON.stringify(added)).run(); };
+    try {
+      for (const piece of pieces()) {
+        const measured = await hashOf(piece.text);
+        bytes += measured.bytes;
+        if (bytes > limit) throw new InputError(FULL);
+        const old = known.get(piece.kind + measured.hash);
+        if (old) { pages.push(old); known.delete(piece.kind + measured.hash); continue; }
+        const slices = slicesOf(piece.text);
+        const page: Page = { kind: piece.kind, id: crypto.randomUUID(), slices: slices.length, ...measured };
+        pages.push(page);
+        pageKeys(owner, page).forEach((rowKey, i) => { rows.push([rowKey, slices[i]]); added.push(rowKey); });
+        waiting += measured.bytes;
+        if (waiting >= PORTION) await flush();
+      }
+      // Nothing has been written up to here: portions are larger than this.
+      if (bytes <= JOIN_LIMIT) {
+        const payload = JSON.stringify(data);
+        return await this.commit(owner, account, payload, [], sizeOf(payload), true);
+      }
+      await flush();
+      const payload = JSON.stringify({ ...main, pages });
+      // Everything that belongs to no set still has to fit into the account row.
+      if (sizeOf(payload) > ROW_LIMIT * 1.3) throw new InputError(FULL);
+      const saved = await this.commit(owner, account, payload, pages, bytes, true);
+      if (!saved) await drop();
+      return saved;
+    } catch (error) {
+      await drop().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  /** Replaces the account row if it is still the one that was read. In the same transaction, pages nobody lists any more go. */
+  private async commit(owner: string, account: Account, payload: string, pages: Page[], bytes: number, clean: boolean) {
+    const { revision } = account;
+    // Names this very write, so that only the winner of two simultaneous writes tidies up.
+    const write = crypto.randomUUID();
+    const text = clean ? "{\"write\":\"" + write + "\"," + payload.slice(1) : payload;
+    const save = revision === 0
+      ? this.db.prepare("INSERT OR IGNORE INTO accounts (owner, revision, payload) VALUES (?, 1, ?)").bind(owner, text)
+      : this.db.prepare("UPDATE accounts SET revision = revision + 1, payload = ? WHERE owner = ? AND revision = ?").bind(text, owner, revision);
+    const result = clean ? (await this.db.batch([save, this.db.prepare(`DELETE FROM accounts WHERE owner >= ? AND owner < ? AND owner NOT IN (SELECT value FROM json_each(?))
+      AND EXISTS (SELECT 1 FROM accounts WHERE owner = ? AND revision = ? AND json_extract(payload, '$.write') = ?)`)
+      .bind(pagePrefix(owner), "page:" + owner + ";", JSON.stringify(pages.flatMap(page => pageKeys(owner, page))), owner, revision + 1, write)]))[0] : await save.run();
+    const saved = result.meta.changes === 1;
+    if (saved) stored.set(account, { pages, bytes });
+    return saved;
   }
 }
 
@@ -133,6 +233,8 @@ const mutation = z.object({
   content: z.string().max(20).optional(),
   /** The library revision whose sets the device already holds; the answer then only brings what changed. */
   known: z.number().int().nonnegative().optional(),
+  /** The device can also put changed sets together with the ones it has. */
+  partial: z.literal(true).optional(),
 });
 const WRITE_ATTEMPTS = 3;
 class InputError extends Error {}
@@ -169,14 +271,13 @@ async function socialVisible(store: AccountStore, account: SocialAccount, owner:
 }
 /** How full the account is, so the app can warn long before saving fails. Measured on full loads and changed sets, not on every swipe. */
 function storageOf(account: Account) {
-  return { used: new TextEncoder().encode(JSON.stringify({ ...account, revision: undefined })).length, limit: ACCOUNT_LIMIT };
+  return { used: stored.get(account)?.bytes ?? sizeOf(JSON.stringify({ ...account, revision: undefined })), limit: ACCOUNT_LIMIT };
 }
 async function currentVisible(store: AccountStore, account: Account, req: Request, owner: string, now: number) {
   return { ...visible(account, req), ...await socialVisible(store, account, owner, now) };
 }
-async function body(req: Request): Promise<unknown> {
+async function body(req: Request, limit = 1_500_000): Promise<unknown> {
   if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) throw new InputError("JSON erwartet.");
-  const limit = 1_500_000;
   const reader = req.body?.getReader();
   if (!reader) throw new InputError("Leere Anfrage.");
   const decoder = new TextDecoder();
@@ -307,7 +408,8 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
   if (req.method !== "POST") return json({ error: "Methode nicht verfügbar." }, 405);
   if (!trustedOrigin(req)) return json({ error: "Anfrage abgelehnt." }, 403);
   try {
-    const input = await body(req);
+    // A backup of a full account comes in one piece.
+    const input = await body(req, LEARNING_LIMIT + 500_000);
     const social = z.object({ action: socialShape }).safeParse(input);
     if (social.success) {
       const reply = await runSocial(store, { id: owner, signInName: nameOf(req), name: async () => displayName(await store.read(owner), req) }, social.data.action, now);
@@ -317,16 +419,15 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
     }
     const parsed = mutation.safeParse(input);
     if (!parsed.success) return json({ error: "Prüfe die Felder. Pro Karte sind 1500 Zeichen je Seite erlaubt." }, 400);
-    const { action, requestId, at, content, clientId, sequence, known } = parsed.data;
+    const { action, requestId, at, content, clientId, sequence, known, partial } = parsed.data;
     if (requestId && (!clientId || !sequence) || !requestId && (clientId || sequence)) return json({ error: "Die lokale Anfrage ist unvollständig." }, 400);
     if (requestId && !isDurableAction(action)) return json({ error: "Diese Aktion kann nicht nachträglich übertragen werden." }, 400);
     // Replies to learning actions (swipes, answers, ratings) leave out friends: the app keeps the last known ones,
     // and a swipe must not read every friend's account. Other changes still bring friends along.
     const reply = async (account: Account, before = account.workspace) => {
-      if (!isDurableAction(action)) return { ...await currentVisible(store, account, req, owner, now), storage: storageOf(account) };
-      const full = visible(account, req);
+      const full = isDurableAction(action) ? visible(account, req) : { ...await currentVisible(store, account, req, owner, now), storage: storageOf(account) };
       // A device that holds exactly this revision only needs what changed, not every card of the account.
-      const slim = known === account.revision ? slimWorkspace(before, account.workspace) : null;
+      const slim = known === account.revision ? slimWorkspace(before, account.workspace, partial) : null;
       return slim ? { ...full, workspace: slim } : full;
     };
     const picture = action.type === "profile" && action.picture ? crypto.randomUUID() : undefined;

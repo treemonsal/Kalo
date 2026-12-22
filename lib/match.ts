@@ -47,13 +47,8 @@ export function tilesFor(cards: Card[]): Tile[] {
   ]));
 }
 
-/** Short texts get large type; long ones shrink, so a tile never needs to scroll. */
+/** Short texts get large type; long ones shrink, so a tile never needs to scroll. A long word shrinks it further (fitText). */
 export function tileSize(text: string) {
   const length = text.trim().length;
-  // A long single word must fit a narrow tile without being split mid-word.
-  const longest = Math.max(...text.split(/\s+/).map(word => word.length));
-  const byLength = length <= 14 ? 0 : length <= 40 ? 1 : length <= 90 ? 2 : 3;
-  const byWord = longest >= 13 ? 2 : longest >= 10 ? 1 : 0;
-  return (["l", "m", "s", "xs"] as const)[Math.max(byLength, byWord)];
+  return length <= 14 ? "l" : length <= 40 ? "m" : length <= 90 ? "s" : "xs";
 }
-

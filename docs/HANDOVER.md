@@ -57,6 +57,8 @@ app/
     top-bar.tsx, sheet.tsx  Leiste oben mit Pillen, Fenster unten beim Daumen
     options-sheet, card-sheet, deck-menu   Lernoptionen, einzelne Karte, Menü «⋯»
     offline.ts, first-load.ts   Kopie auf dem Gerät, früher Abruf
+    learn-screen.tsx, answers.tsx   Fester Rahmen aller Lernmodi, Antwortknöpfe
+    focus-gate, streak-celebration, flame, storage-sheet   Hürde im Fokus, Streak, Speicher
     start-images.ts         Startbilder der installierten App
     theme.ts                Graphit-Farbe der Statusleiste inkl. Abdunkeln
     home-, deck-, card-viewer, flashcard, card-face, study-, editor-, import-, chat-,
@@ -67,6 +69,7 @@ lib/
   learning-sync.ts          Lokales Journal, Projektion, dauerhafte Aktionen
   progress.ts               Tagesziel, Serie, Woche, Stufen, Prüfungspensum, nächster Schritt
   service.ts                API, AccountStore (D1), Profil, Bilder, MCP, explainApi
+  account-pages.ts          Teilt grosse Konten auf mehrere Zeilen auf und setzt sie zusammen
   social.ts                 Freunde, Teilen, Duelle, Push-Einstellungen
   exam.ts, badges.ts        Probeprüfung mit Note, Abzeichen
   focus.ts, sets.ts, mascot.ts   Timer, Suche und Reihenfolge, Szene und Wachstum
@@ -79,15 +82,15 @@ widgets/                    Zwei Widgets für die Claude-App, unabhängig von de
 worker/index.ts             Worker-Einstieg: fetch (vinext) und scheduled (Push)
 tests/*.test.ts             Unit- und API-Tests (node:test, In-Memory-SQLite)
 tests/e2e/app.e2e.mjs       Browserprüfungen (Playwright) gegen den Dev-Server
-scripts/                    Sites-Build/Dev-Wrapper, VAPID-Schlüssel, Installation
+scripts/                    Sites-Build/Dev-Wrapper, VAPID-Schlüssel, Installation, App-Symbole (icons.mjs), Startbilder
 docs/                       Übergaben, Pläne, Design-Doku
 ```
 
 ## 5. Bestehende Funktionen
 
-- **Home:** Tagesziel und Serie, eine Hauptaktion (Weiterlernen, Jetzt wiederholen = gemischt über alle aktiven Sets, nächster Schritt), Prüfungshinweis, Prüfungspensum, Entwürfe von ChatGPT, «Zuletzt» (3 Sets), Speicherwarnung ab 85 %. Erster Start: drei Wege und ein Beispielset.
+- **Home:** Tagesziel und Serie, eine Hauptaktion (Weiterlernen, Jetzt wiederholen = gemischt über alle aktiven Sets, nächster Schritt), Prüfungshinweis, Prüfungspensum, Entwürfe von ChatGPT, «Zuletzt» (3 Sets), Hinweis zum Aufräumen alter Sets, wenn der Speicher voll oder das Gerät langsam wird. Erster Start: drei Wege und ein Beispielset.
 - **Set:** Fortschrittslinie (grün = sitzt, orange = «Noch nicht»), Lernmodi (Lernen, Wiederholen, Pauken, Karten), unterbrochene Runden, Lernoptionen (Richtung, Filter, Schreiben), Menü ⋯ (Teilen, Duell, Mit ChatGPT lernen), Prüfungsdatum mit Pensum, Kartenliste mit Sternen.
-- **Kartenmodus:** Vollbilddialog, Wischen mit Federphysik, «Noch nicht» und «Kann ich», Rückgängig, Mischen, Von vorne, gespeicherter Durchgang, Ergebnis-Donut, einmalige Wisch-Demo, Drehung beim Umdrehen.
+- **Kartenmodus:** Vollbilddialog, Wischen mit Federphysik (Bewertungsknöpfe nur für Tastatur und Sprachausgabe), Rückgängig, Stern, Mischen mitten im Durchgang, Von vorne, gespeicherter Durchgang, Ergebnis-Donut, einmalige Wisch-Demo, Drehung beim Umdrehen.
 - **Lernen, Pauken, Wiederholen:** Multiple Choice, danach Schreiben (eine Karte sitzt erst nach zwei geschriebenen richtigen Antworten), höchstens 4 Runden pro Einheit, Gold-Karten, Combo. Wiederholen mit 4 Stufen und angezeigtem nächstem Abstand. Wischen geht weiter. Nach einer falschen Antwort erscheint ein Beispiel.
 - **Beispiele:** Feld `examples` pro Karte. Vor dem Antworten ist die Lösung durch `___` ersetzt. Wiktionary-Beispiele lassen sich übernehmen, aus Beispielen entstehen Lückentext-Karten, und «In ChatGPT vertiefen» ist eingebaut.
 - **Editor und Import:** Karten, Varianten, Beispiele, Prüfung und Fach. Import aus Tab-, Semikolon- oder CSV-Text. ChatGPT-Auftrag.
@@ -95,6 +98,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - **Steingrau-Runde (22.12.):** hellere Palette, freies Wischen, Zähler in der Fortschrittszeile, Set neu starten, Probeprüfung (`lib/exam.ts`), Abzeichen (`lib/badges.ts`, Feld `records` im Lernstand). Gerät und Server wenden Aktionen über `applyTracked` an, damit beide dieselben Bestwerte haben. Details in [site-design-choice.md](site-design-choice.md).
 - **Zweite Runde (22.12.):** Sets-Tab mit Suche und Reihenfolge, Fokus-Timer mit Klang, Kalo als wachsender Taro-Keimling, Lernkalender, Schnellmenü beim Halten eines Sets, Zahl am App-Icon. Details in [site-design-choice.md](site-design-choice.md).
 - **Dritte Runde (22.12.):** Start und Lernrunden ohne Netz, Leiste mit Pillen, Fenster unten, einzelne Karten direkt im Set ändern und suchen, trauriger Kalo, Gelb nur für Kalo und den Lern-Knopf. Details in [site-design-choice.md](site-design-choice.md).
+- **Vierte Runde (22.12.):** feste Lernscreens ohne Verschieben, jede Prüfungsaufgabe nachträglich ansehen, Countdown beim Zuordnen, Streak-Einblendung, Hürde beim Fokus, Abzeichen mit Details, elfmal mehr Speicher, neues App-Symbol. Details in [site-design-choice.md](site-design-choice.md).
 - **Quizlet-Runde (30.11.):** Vorschaukarte auf der Set-Seite, Liste nach Stand, Zuordnen-Spiel, Vorlesen, automatisches Weiter nach richtigen Antworten. Details und Begründungen in [PRODUCT-AUDIT.md](PRODUCT-AUDIT.md).
 - **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
 - **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
@@ -102,9 +106,10 @@ docs/                       Übergaben, Pläne, Design-Doku
 ## 6. Datenbank und APIs
 
 **D1, eine Tabelle (Z):** `accounts(owner TEXT PK, revision INTEGER, payload TEXT)`.
-- `owner` = Konto-ID. Der ganze Arbeitsstand liegt als JSON in `payload` (Typ `Account` in `lib/service.ts`): `workspace` (Sets, Reviews, Fortschritt, Sitzungen, Statistik), `drafts`, `selections`, `friends` (Altfeld `partner`), `published`, `push`, `profile`, `syncClients`.
+- `owner` = Konto-ID. Bis 1,45 MB (`ROW_LIMIT`) liegt der ganze Arbeitsstand als JSON in `payload` (Typ `Account` in `lib/service.ts`): `workspace` (Sets, Reviews, Fortschritt, Sitzungen, Statistik), `drafts`, `selections`, `friends` (Altfeld `partner`), `published`, `push`, `profile`, `syncClients`.
+- **Grosse Konten (Z)** sind auf mehrere Zeilen verteilt (`lib/account-pages.ts`): pro Set mit Lernstand, pro Entwurf und für pausierte Runden je eine Seite `page:<owner>:<id>`, die Kontozeile listet sie auf. Eine Seite wird nie geändert, nur unter neuer ID ersetzt; so sieht ein Leser immer einen ganzen Stand. Kleine Konten bleiben eine Zeile wie bisher, eine Migration ist nicht nötig. Achtung: Ein älterer Codestand kann ein aufgeteiltes Konto nicht lesen, also vor einem Rollback der Site die Sicherung herunterladen.
 - Geteilte Dinge liegen in derselben Tabelle unter Präfix-Schlüsseln: `share:<token>`, `partner:<token>` (Einladung), `duel:<token>`, `picture:<token>` (Profilbild als JPEG-Daten-URL). Echte Konto-IDs enthalten nie einen Doppelpunkt.
-- Grenzen: neue Inhalte bis 1 450 000 Bytes (`ACCOUNT_LIMIT`), Lernaktionen bis 1 900 000 (`LEARNING_LIMIT`, D1 erlaubt 2 MB pro Zeile).
+- Grenzen: neue Inhalte bis 16 MB (`ACCOUNT_LIMIT`), Lernaktionen bis 18 MB (`LEARNING_LIMIT`), Teilen bis 1,45 MB, 2000 Sets. D1 erlaubt [2 MB pro Zeile und höchstens 10 GB für alle Konten zusammen](https://developers.cloudflare.com/d1/platform/limits/), ein Worker [128 MB Arbeitsspeicher](https://developers.cloudflare.com/workers/platform/limits/).
 
 **`/api/workspace`**
 - `GET` ohne Parameter liefert den vollen Stand, Freunde, `pushKey` und `storage`.
@@ -112,7 +117,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - `?share=`, `?duel=`, `?notice=` sind Vorschauen.
 - `?picture=<uuid>` liefert das Bild ohne Anmeldung (zufälliges Token, kann unbegrenzt zwischengespeichert werden).
 - `POST {action}`: Lernaktionen aus `lib/learning.ts` (`save`, `delete`, `resetDeck` (Set neu starten), `star`, `addExample`, `addCard`, `start` mit optional `mixed`, `continueLearn`, `resumeSession`, `answer`, `rate`, `sortCard`, `undoSort`, `cardPass`, `setGoal`, `setDeckMeta`, `restore`), dazu `share`, `discard`, `revoke`, `profile` sowie die sozialen Aktionen aus `lib/social.ts`.
-- Antworten auf Lernaktionen enthalten keine Freunde (Absicht, siehe Leistung). Schickt das Gerät `known` mit, kommt nur zurück, was sich geändert hat (`slimWorkspace`, `fullWorkspace`).
+- Antworten auf Lernaktionen enthalten keine Freunde (Absicht, siehe Leistung). Schickt das Gerät `known` mit, kommt nur zurück, was sich geändert hat (`slimWorkspace`, `fullWorkspace`), mit `partial` nur die betroffenen Einträge.
 - Schreibende Anfragen nur von der eigenen Seite (`Sec-Fetch-Site`, Z).
 
 **`/api/explain` POST `{deckId, cardId}`:** Wörterbuch für eine eigene Karte.
@@ -141,11 +146,16 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
 | Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); seit 22.12.2026 als helleres Steingrau `#242321` | Wunsch von Tim | N |
 | Vier Tabs Home, Sets, Fokus, Profil mit Plus daneben | Wunsch von Tim (22.12.2026) | N |
-| Kalo als gelber Taro-Keimling mit vielen Tätigkeiten, dieselbe Figur und Farbe im Icon (`--brand #ffc94d`) | Von Tim aus vier Entwürfen gewählt; frühere Figuren (Karte, Lesezeichen) hat er verworfen, weil sie zu sehr an Claude erinnerten | N |
+| Kalo als gelber Taro-Keimling mit vielen Tätigkeiten, Farbe `--brand #ffc94d` | Von Tim aus vier Entwürfen gewählt; frühere Figuren (Karte, Lesezeichen) hat er verworfen, weil sie zu sehr an Claude erinnerten | N |
 | Blätter wachsen mit dem Tagesziel, Szenenwahl, Orange `#ff8f2e` | Umsetzung durch Claude | F |
-| Gelb nur für Kalo, Icon und den einen Lern-Knopf | Wunsch von Tim (22.12.2026), Vorbild Pinterest und Claude | N |
+| Gelb nur für Kalo und den einen Lern-Knopf | Wunsch von Tim (22.12.2026), Vorbild Pinterest und Claude | N |
 | Kalo ist auch traurig: Runde abbrechen, aufhören zu lernen | Wunsch von Tim (22.12.2026). Anlässe und Schwellen sind Umsetzung (F) | N |
-| Symbole in Pillen, Aufbau nah an der Claude-App, trotzdem eigenes Aussehen | Wunsch von Tim (22.12.2026) | N |
+| Aufbau nah an der Claude-App, trotzdem eigenes Aussehen. Pillen nur dort, wo man tippen kann | Wunsch von Tim (22.12.2026, vierte Runde) | N |
+| Lernscreens stehen fest, nichts springt, «Weiter» überall am selben Ort | Wunsch von Tim (22.12.2026) | N |
+| Kartenmodus ohne sichtbare Bewertungsknöpfe und ohne Überspringen, dafür Stern unten rechts | Wunsch von Tim (22.12.2026) | N |
+| Fokus lässt sich nur mit Hürde anhalten | Wunsch von Tim (22.12.2026). Durchatmen, Halten, Karte lösen sind Umsetzung (F) | N |
+| Leiste unten nur mit Symbolen, Plus wird auf Erstellseiten zum Minus | Wunsch von Tim (22.12.2026) | N |
+| App-Symbol: Kalos Gesicht schwarzweiss, Nahaufnahme | Wunsch von Tim (22.12.2026), Vorbild Duolingo | N |
 | Tippgefühl: Druck sofort sichtbar, Halten, Gleiten, Fenster wegziehen | Wunsch von Tim, Vorbild Claude-App | N |
 | Zähler im Kartenmodus weiss, Farbe nur als kurzes Aufleuchten. Karte folgt dem Finger in jede Richtung | Wunsch von Tim (21.12.) | N |
 | Vorlesesprache in den Lernoptionen statt auf der Karte, jedes Set auf Home nur einmal | Von Tim bestätigt (21.12.) | N |
@@ -162,7 +172,7 @@ Node ≥ 22.13, CI nutzt Node 24.
 
 ## 9. Bekannte Probleme und technische Schulden
 
-1. **Ein JSON-Block pro Konto.** Jede Aktion liest und schreibt das ganze Konto. Die Grenze liegt bei 1,45 MB. Beispiele (bis 6000 Zeichen pro Karte) können die Grenze erreichen. Langfristig: Sets als eigene Zeilen (Migration nötig).
+1. **Ganzes Konto pro Aktion.** Jede Aktion liest das ganze Konto; geschrieben wird bei grossen Konten nur das betroffene Set. Mit 15,5 MB (rund 28'000 Karten) startet die App auf einem viermal gebremsten Prozessor in gut 3 Sekunden, ein Wisch bleibt schnell, ein Stern dauert rund 2 Sekunden. Wer mehr will, muss Sets einzeln laden und das Journal darauf ausrichten.
 2. **Push-Erinnerungen** sind gebaut, live aber nicht eingerichtet (VAPID-Secrets und Cron `*/15 * * * *` in Sites fehlen).
 3. **Nie auf echtem iPhone systematisch geprüft:** Haptik (Trick mit verstecktem Switch), Abdunkeln der Statusleiste über `theme-color`, Gesten, Silbentrennung.
 4. **Deploy ist manuell:** Merge auf GitHub ≠ Live. Das Quellrepo von Sites ist getrennt, Tim stösst Updates an.
@@ -190,7 +200,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 149 grün (22.12.2026). Browserprüfungen: 37 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
+- Unit-Tests: 162 grün (22.12.2026). Browserprüfungen: 45 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
 
 ## 11. Git, CI und Deploy
 

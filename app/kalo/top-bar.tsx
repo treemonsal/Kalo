@@ -33,7 +33,7 @@ export function TopBar({ title, back, status, children }: { title: string; back?
     observer.observe(heading);
     return () => observer.disconnect();
   }, []);
-  return <header className="topbar" data-past={past || undefined}>
+  return <header className="topbar" data-past={past || undefined} data-root={!back || undefined}>
     {back && <button className="icon-button" aria-label={back.label} title={back.label} onClick={back.run}><Icon kind="back" /></button>}
     {title && <span className="topbar-title" aria-hidden="true">{title}</span>}
     <div className="topbar-right">{status}{children}</div>

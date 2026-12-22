@@ -2,16 +2,16 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { seconds } from "../../lib/match";
-import { EmptyState } from "./feedback";
-import { Icon, Key } from "./icons";
+import { Choices } from "./answers";
+import { Icon } from "./icons";
+import LearnScreen, { LearnPanel } from "./learn-screen";
 import { Mascot } from "./mascot";
-import { textSize } from "./motion";
+import { finePointer, fitText } from "./motion";
 import ProgressLine from "./progress-beam";
 import { play } from "./sound";
 import type { DuelData, Mutate } from "./types";
 
 type Props = { token: string; mutate: Mutate; onHome: () => void; onShare: (token: string, title: string) => void };
-
 
 /** Ten quick choice questions against the clock. Everyone answers the same questions; the first attempt counts. */
 export default function DuelView({ token, mutate, onHome, onShare }: Props) {
@@ -70,47 +70,38 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
     return () => window.removeEventListener("keydown", key);
   });
 
-  if (failed) return <EmptyState scene="search" title="Duell nicht verfügbar" text={failed}><button className="button primary" onClick={onHome}>Zu Home</button></EmptyState>;
-  if (!duel) return <div className="skeleton block" aria-label="Duell wird geladen" />;
+  const screen = { mode: "duel", title: duel?.title ?? "Duell", detail: duel ? "Duell von " + duel.ownerName : undefined, back: "Zurück zu Home", onBack: onHome };
+  if (failed) return <LearnScreen {...screen} main={<button className="button primary" onClick={onHome}>Zu Home</button>}>
+    <LearnPanel className="milestone" steady="failed"><Mascot scene="search" size={96} /><h2>Duell nicht verfügbar</h2><p>{failed}</p></LearnPanel></LearnScreen>;
+  if (!duel) return <LearnScreen {...screen}><div className="learn-panel skeleton" aria-label="Duell wird geladen" /></LearnScreen>;
   const question = duel.questions[index];
   const correct = answers.filter((answer, i) => answer === duel.questions[i]?.answer).length;
 
-  return <section className="duel">
-    <header className="study-top">
-      <button className="icon-button" aria-label="Zurück zu Home" title="Zurück zu Home" onClick={onHome}><Icon kind="back" /></button>
-      <div className="toolbar-title"><h1>{duel.title}</h1><span className="counter">Duell von {duel.ownerName}</span></div>
-      {phase === "play" && <span className="match-time" aria-live="off">{seconds(elapsed)}</span>}
-    </header>
-
-    {phase === "intro" && <section className="panel milestone">
-      <span className="finish-mark open"><Icon kind="swords" size="l" /></span>
+  if (phase === "intro") return <LearnScreen {...screen}
+    main={<button className="button primary" autoFocus={finePointer()} onClick={() => { started.current = Date.now(); setPhase("play"); }}>Los geht’s</button>}>
+    <LearnPanel className="milestone" steady="intro">
+      <Mascot scene="juggle" size={96} />
       <h2>{duel.questions.length} Fragen gegen die Uhr</h2>
       <p>Alle beantworten dieselben Fragen. Es zählt zuerst, wie viele richtig sind, dann die Zeit. Du hast einen Versuch.</p>
-      <div className="actions"><button className="button primary" autoFocus onClick={() => { started.current = Date.now(); setPhase("play"); }}>Los geht’s <Icon kind="forward" /></button></div>
-    </section>}
+    </LearnPanel></LearnScreen>;
 
-    {phase === "play" && question && <section className="panel question">
-      <div className="study-progress"><ProgressLine progress={index / duel.questions.length} /><span>{index + 1} von {duel.questions.length}</span></div>
-      <div className="question-content" key={index}><h2 className="prompt" data-size={textSize(question.prompt)}>{question.prompt}</h2></div>
-      <div className="answers">{question.options.map((option, i) => {
-        const state = picked === null ? undefined : option === question.answer ? "correct" : option === picked ? "incorrect" : "faded";
-        return <button key={option} className="answer" disabled={picked !== null} data-result={state} onClick={() => pick(option)}>
-          {state === "correct" ? <span className="answer-mark"><Icon kind="check" /></span> : state === "incorrect" ? <span className="answer-mark"><Icon kind="close" /></span> : <Key>{String(i + 1)}</Key>}
-          <span data-size={textSize(option)}>{option}</span></button>;
-      })}</div>
-    </section>}
+  if (phase === "play" && question) return <LearnScreen {...screen}
+    actions={<span className="learn-time" aria-live="off">{seconds(elapsed)}</span>}
+    progress={<><ProgressLine progress={index / duel.questions.length} /><span>{index + 1} von {duel.questions.length}</span></>}>
+    <LearnPanel className="question" steady={index}>
+      <div className="question-content" key={"prompt:" + index}><h2 className="prompt" {...fitText(question.prompt)}>{question.prompt}</h2></div>
+      <div className="answer-zone" key={"zone:" + index}><Choices options={question.options} answer={question.answer} picked={picked} onPick={pick} /></div>
+    </LearnPanel></LearnScreen>;
 
-    {phase === "done" && <section className="panel milestone">
+  return <LearnScreen {...screen}
+    main={<button className="button primary" onClick={() => onShare(token, duel.title)}><Icon kind="share" /> Herausfordern</button>}
+    more={<button className="text-button" onClick={onHome}>Zu Home</button>}>
+    <LearnPanel className="milestone" steady="done">
       {duel.place !== null && <Mascot scene={duel.place === 0 ? "cheer" : "sad"} size={96} />}
       {answers.length > 0 && <><h2>{correct} von {duel.questions.length} richtig</h2><p>in {seconds(elapsed)}</p></>}
       <ol className="duel-results">{duel.results.map((result, i) => <li key={result.name + i} data-first={i === 0} data-own={i === duel.place || undefined}>
         <span className="duel-rank">{i + 1}</span><strong>{i === duel.place ? "Du" : result.name}</strong><span>{result.correct}/{duel.questions.length} · {seconds(result.ms)}</span>
       </li>)}</ol>
-      {!duel.results.length && <p className="muted">Ergebnis wird gespeichert …</p>}
-      <div className="actions">
-        <button className="button primary" onClick={() => onShare(token, duel.title)}><Icon kind="share" /> Herausfordern</button>
-        <button className="button" onClick={onHome}>Zu Home</button>
-      </div>
-    </section>}
-  </section>;
+      {!duel.results.length && <p>Ergebnis wird gespeichert …</p>}
+    </LearnPanel></LearnScreen>;
 }

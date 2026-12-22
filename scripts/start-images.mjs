@@ -1,9 +1,9 @@
-// Draws the start pictures of the installed app (app/kalo/start-images.ts) from the icon. Run again when the icon changes.
+// Draws the start pictures of the installed app (app/kalo/start-images.ts) from the whole figure in scripts/start-figure.svg. Run again when it changes.
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { SCREENS, startImage } from "../app/kalo/start-images.ts";
 
-const icon = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
+const icon = readFileSync(new URL("./start-figure.svg", import.meta.url), "utf8");
 const browser = await chromium.launch();
 await Promise.all(SCREENS.map(async screen => {
   const [width, height, deviceScaleFactor] = screen;

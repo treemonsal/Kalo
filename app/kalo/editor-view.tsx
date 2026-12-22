@@ -30,7 +30,7 @@ export default function EditorView({ editor, busy, subjects, onChange, onSave, o
   }
   const lines = (value: string) => value.split("\n").map(s => s.trim()).filter(Boolean);
 
-  return <form onSubmit={onSave}>
+  return <form className="editor" onSubmit={onSave}>
     <header className="page-head"><h1>{editor.draftId ? "Entwurf prüfen" : editor.deckId ? "Set bearbeiten" : "Neues Set"}</h1></header>
     {/* The two other ways to a set. For a set that exists already they are the pills in the bar. */}
     {isNew && <div className="actions editor-ways">
@@ -56,7 +56,7 @@ export default function EditorView({ editor, busy, subjects, onChange, onSave, o
         {/* Two fields are enough for most cards; examples and variants fold out, and start open where something is in them. */}
         <details open={filled.has(item.row) || undefined}><summary>Beispiele und Varianten</summary>
           <label>Beispiele<textarea rows={3} maxLength={6000} value={item.examples ?? ""}
-            placeholder="Zum Beispiel: Wir haben die Rechnung bezahlt."
+            placeholder="Ein Satz mit dem Wort"
             onChange={event => update(item.row, { examples: event.target.value })} /></label>
           <p className="muted">Varianten gelten beim Schreiben auch als richtig, je eine pro Zeile.</p>
           <div className="two">
@@ -65,11 +65,12 @@ export default function EditorView({ editor, busy, subjects, onChange, onSave, o
         </div></details>
       </div>)}
     </div>
+    {editor.draftId && <button type="button" className="text-button danger editor-delete" disabled={busy} onClick={onDiscard}><Icon kind="trash" size="s" /> Entwurf verwerfen</button>}
+    {editor.deckId && <button type="button" className="text-button danger editor-delete" disabled={busy} onClick={onDelete}><Icon kind="trash" size="s" /> Set löschen</button>}
+    {/* The minus that closes the page stands at the right end of this row, in the bar of the app. */}
     <div className="actions editor-actions">
       <button className="button primary" disabled={busy}><Icon kind="check" /> Speichern</button>
       <button type="button" className="button" disabled={editor.cards.length >= 400} onClick={add}><Icon kind="plus" /> Karte</button>
-      {editor.draftId && <button type="button" className="icon-button danger" aria-label="Entwurf verwerfen" title="Entwurf verwerfen" disabled={busy} onClick={onDiscard}><Icon kind="trash" /></button>}
-      {editor.deckId && <button type="button" className="icon-button danger" aria-label="Set löschen" title="Set löschen" disabled={busy} onClick={onDelete}><Icon kind="trash" /></button>}
     </div>
   </form>;
 }

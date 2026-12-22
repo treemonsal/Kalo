@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceFocus, clock, doneToday, freshFocus, isFocus, pauseFocus, remaining, resetFocus, startFocus } from "../lib/focus.ts";
+import { advanceFocus, clock, doneToday, elapsed, freshFocus, GRACE_MS, isFocus, pauseFocus, remaining, resetFocus, startFocus, stopsFreely } from "../lib/focus.ts";
 import { focusScene, growthOf, homeScene, leftScene, MOODS, nextScene, SCENES, type Scene } from "../lib/mascot.ts";
 
 const MINUTE = 60_000;
@@ -30,6 +30,16 @@ test("Fokus: war die App lange zu, zählt die Runde zum Tag, an dem sie endete",
   assert.equal(doneToday(state, noon), 45);
   assert.equal(doneToday(state, later), 0);
   assert.equal(doneToday(resetFocus(state, 15), noon), 45);
+});
+
+test("Fokus: nur die ersten Sekunden und die Pause lassen sich ohne Hürde beenden", () => {
+  const running = startFocus(freshFocus(25), noon);
+  assert.equal(stopsFreely(running, noon + GRACE_MS - 1), true);
+  assert.equal(stopsFreely(running, noon + GRACE_MS), false);
+  const paused = pauseFocus(running, noon + 10 * MINUTE);
+  assert.equal(elapsed(paused, noon + 90 * MINUTE), 10 * MINUTE);
+  assert.equal(stopsFreely(startFocus(paused, noon + 90 * MINUTE), noon + 90 * MINUTE + 1), false, "Anhalten und Weiter schenkt keine neue Frist");
+  assert.equal(stopsFreely(advanceFocus(running, noon + 25 * MINUTE), noon + 29 * MINUTE), true);
 });
 
 test("Fokus: Anzeige und gespeicherter Stand", () => {

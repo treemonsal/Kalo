@@ -168,16 +168,31 @@ export function homeDecks(state: Workspace, now: number) {
   return state.decks.filter(deck => !deck.examDate || deck.examDate > today);
 }
 
-/** The sets used last: card passes and reviews count; unused sets follow, newest first. */
-export function recentDecks(state: Workspace, count = 3, decks = state.decks) {
+/** When each set was last used: card passes and reviews count. Sets nobody has opened yet are missing. */
+export function lastUsed(state: Workspace, decks = state.decks) {
   const owner = new Map<string, string>();
   decks.forEach(deck => deck.cards.forEach(card => owner.set(card.id, deck.id)));
   const used = new Map<string, number>();
   const touch = (deckId: string | undefined, at: number) => { if (deckId && at > (used.get(deckId) ?? 0)) used.set(deckId, at); };
   Object.entries(state.passes ?? {}).forEach(([key, pass]) => touch(key.split(":")[0], pass.updated));
   Object.entries(state.reviews).forEach(([key, review]) => { if (review.lastReview) touch(owner.get(key.split(":")[0]), Date.parse(review.lastReview)); });
+  return used;
+}
+
+/** The sets used last; unused sets follow, newest first. */
+export function recentDecks(state: Workspace, count = 3, decks = state.decks) {
+  const used = lastUsed(state, decks);
   return decks.map((deck, index) => ({ deck, at: used.get(deck.id) ?? -index - 1 }))
     .sort((a, b) => b.at - a.at).slice(0, count).map(item => item.deck);
+}
+
+const UNUSED_DAYS = 60;
+/** What could go when space or speed runs out: not used for two months and no exam ahead, longest first. A set nobody ever learned counts from its exam; without one its age is unknown, so it stays out. */
+export function unusedDecks(state: Workspace, now: number) {
+  const used = lastUsed(state);
+  return state.decks.filter(deck => !deck.examDate || deck.examDate < dayOf(now))
+    .map(deck => ({ deck, at: used.get(deck.id) ?? (deck.examDate ? Date.parse(deck.examDate + "T12:00:00Z") : now) }))
+    .filter(item => now - item.at > UNUSED_DAYS * DAY).sort((a, b) => a.at - b.at);
 }
 
 /** Days until the exam (0 = today), or null without a date or once it has passed. */
@@ -249,6 +264,6 @@ export function dayNote(state: Workspace, now: number) {
   if (daysAway(state, now) >= MISSED_DAYS) return "Kalo hat dich vermisst.";
   if (left <= 0) return current.days > 1 ? "Tagesziel erreicht, " + current.days + " Tage in Folge." : "Tagesziel erreicht.";
   const points = left + (left === 1 ? " Punkt" : " Punkte");
-  if (current.atRisk) return "Noch " + points + " für Tag " + (current.days + 1) + " deiner Serie.";
+  if (current.atRisk) return "Noch " + points + " für Tag " + (current.days + 1) + " deines Streaks.";
   return dayStats(state, dayOf(now)).points > 0 ? "Noch " + points + " bis zum Tagesziel." : "Was lernst du heute?";
 }

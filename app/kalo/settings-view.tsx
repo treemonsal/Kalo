@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { workspaceShape, type Workspace } from "../../lib/learning";
 import { goalOf } from "../../lib/progress";
-import { Icon, IconPill } from "./icons";
+import { Icon, RowIcon } from "./icons";
 import { Sheet } from "./sheet";
 import { SOUND_KEY, play } from "./sound";
 import { useStored, writeStored } from "./storage";
+import { roomLeft } from "./storage-sheet";
 import { plural, type Mutate } from "./types";
 
 export const BACKUP_FORMAT = "kalo";
@@ -15,7 +16,7 @@ const LEGACY_FORMAT = "kartenloop";
 type Props = {
   workspace: Workspace; busy: boolean; chatLink: string;
   pushKey?: string | null; push?: { enabled: boolean; morning: string; evening: string };
-  storage?: { used: number; limit: number };
+  storage?: { used: number; limit: number }; onStorage: () => void;
   mutate: Mutate; onChatLink: (value: string) => boolean;
   onError: (message: string) => void; onNotice: (message: string) => void;
 };
@@ -24,7 +25,7 @@ const GOALS = [10, 20, 30, 50];
 const TIMES = ["06:15", "06:45", "07:15", "12:00", "16:30", "18:00", "19:30", "20:30", "21:30"];
 const bytes = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)), c => c.charCodeAt(0));
 
-export default function SettingsView({ workspace, busy, chatLink, mutate, onChatLink, onError, onNotice, pushKey, push, storage }: Props) {
+export default function SettingsView({ workspace, busy, chatLink, mutate, onChatLink, onError, onNotice, pushKey, push, storage, onStorage }: Props) {
   const sound = useStored(SOUND_KEY) !== "off";
   const morning = push?.morning ?? "06:45";
   const evening = push?.evening ?? "19:30";
@@ -77,7 +78,6 @@ export default function SettingsView({ workspace, busy, chatLink, mutate, onChat
     } catch (cause) { onError(cause instanceof Error ? cause.message : "Die Sicherung konnte nicht gelesen werden."); }
   }
 
-  const used = storage ? Math.round((storage.used / storage.limit) * 100) : 0;
   return <>
     <header className="page-head"><h1>Einstellungen</h1></header>
 
@@ -93,7 +93,7 @@ export default function SettingsView({ workspace, busy, chatLink, mutate, onChat
 
     {pushKey && <section className="settings-group" aria-labelledby="set-push"><h2 id="set-push">Erinnerungen</h2>
       <div className="panel rows">
-        <label className="switch-row"><span>Mitteilungen<small>Morgens bei fälligen Karten, abends nur für deine Serie</small></span>
+        <label className="switch-row"><span>Mitteilungen<small>Morgens bei fälligen Karten, abends nur für deinen Streak</small></span>
           <input type="checkbox" className="switch" checked={Boolean(push?.enabled)} disabled={busy} onChange={event => event.target.checked ? void reminderAction(enablePush) : void mutate({ type: "pushUnsubscribe" })} /></label>
         {push?.enabled && <div className="two">
           <label>Morgens<select value={morning} onChange={event => void mutate({ type: "pushTimes", morning: event.target.value, evening })}>{TIMES.map(t => <option key={t}>{t}</option>)}</select></label>
@@ -103,15 +103,14 @@ export default function SettingsView({ workspace, busy, chatLink, mutate, onChat
 
     <section className="settings-group" aria-labelledby="set-data"><h2 id="set-data">Daten</h2>
       <div className="panel rows">
-        {storage && <div className="setting"><div className="storage-line"><span className="setting-label">Speicher</span><span className="meter" data-full={used > 85}><i style={{ width: Math.min(100, used) + "%" }} /></span><span>{used} %</span></div>
-          {used > 60 && <p className="muted">Lange Beispiele brauchen am meisten Platz.</p>}</div>}
-        <button className="row-button" onClick={backup}><IconPill kind="import" /><span>Sicherung herunterladen<small>Alle Sets und dein Lernstand in einer Datei</small></span></button>
-        <label className="row-button file-button"><IconPill kind="undo" /><span>Sicherung wiederherstellen<small>Ersetzt den aktuellen Stand, nach Rückfrage</small></span>
+        {storage && <button className="row-button" aria-haspopup="dialog" onClick={onStorage}><RowIcon kind="library" /><span>Speicher<small>{Math.round(storage.used / storage.limit * 100)} % belegt, Platz für rund {roomLeft(storage, workspace.decks.reduce((total, deck) => total + deck.cards.length, 0))} Karten</small></span><Icon kind="chevronRight" size="s" /></button>}
+        <button className="row-button" onClick={backup}><RowIcon kind="import" /><span>Sicherung herunterladen<small>Alle Sets und dein Lernstand in einer Datei</small></span></button>
+        <label className="row-button file-button"><RowIcon kind="undo" /><span>Sicherung wiederherstellen<small>Ersetzt den aktuellen Stand, nach Rückfrage</small></span>
           <input type="file" accept=".json,application/json" disabled={busy} onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void readBackup(file); }} /></label>
-        <button className="row-button" onClick={() => setChat(true)}><IconPill kind="chat" /><span>Dein Chat<small>Welcher Chat sich bei «In ChatGPT vertiefen» öffnet</small></span><Icon kind="chevronRight" size="s" /></button>
+        <button className="row-button" onClick={() => setChat(true)}><RowIcon kind="chat" /><span>Dein Chat<small>Welcher Chat sich bei «In ChatGPT vertiefen» öffnet</small></span><Icon kind="chevronRight" size="s" /></button>
       </div></section>
 
-    <div className="panel rows"><a className="row-button" href="/signout-with-chatgpt?return_to=%2F" target="_top"><IconPill kind="person" /><span>Abmelden</span></a></div>
+    <div className="panel rows"><a className="row-button" href="/signout-with-chatgpt?return_to=%2F" target="_top"><RowIcon kind="person" /><span>Abmelden</span></a></div>
 
     {restore && <Sheet title="Stand ersetzen?" onClose={() => setRestore(null)}>
       <p>Die Sicherung enthält {plural(restore.decks.length, "Set", "Sets")} und {plural(restore.decks.reduce((total, item) => total + item.cards.length, 0), "Karte", "Karten")}. Deine jetzigen Sets und dein Lernstand werden dadurch ersetzt.</p>

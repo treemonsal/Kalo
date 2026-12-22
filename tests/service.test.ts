@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { cardLearningDigest, continuationDigest, deckDigest, question, type Workspace } from "../lib/learning.ts";
+import { cardLearningDigest, continuationDigest, deckDigest, question, type Action, type Workspace } from "../lib/learning.ts";
 import { fullWorkspace, isDurableAction, startHere, WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
 import { ACCOUNT_LIMIT, AccountStore, LEARNING_LIMIT, api, explainApi, mcp } from "../lib/service.ts";
 import type { PairExplanation } from "../lib/explanations.ts";
@@ -14,11 +14,19 @@ function setup() {
     prepare(sql: string) {
       const statement = db.prepare(sql);
       return { bind(...values: (string | number)[]) {
-        return { first: async () => statement.get(...values) ?? null, all: async () => ({ results: statement.all(...values) }),
-          run: async () => ({ meta: { changes: Number(statement.run(...values).changes) } }) };
+        const now = () => ({ meta: { changes: Number(statement.run(...values).changes) } });
+        // Another request may come first between any two statements, as on the real database.
+        return { now, first: async () => statement.get(...values) ?? null, all: async () => ({ results: statement.all(...values) }), run: async () => now() };
       } };
     },
+    /** One transaction, as in D1: all or nothing, and nobody else in between. */
+    async batch(statements: { now: () => unknown }[]) {
+      db.exec("BEGIN");
+      try { const results = statements.map(statement => statement.now()); db.exec("COMMIT"); return results; }
+      catch (error) { db.exec("ROLLBACK"); throw error; }
+    },
   };
+  const rows = () => (db.prepare("SELECT owner, length(CAST(payload AS BLOB)) AS bytes FROM accounts ORDER BY owner").all() as { owner: string; bytes: number }[]);
   const store = new AccountStore(adapter as unknown as D1Database);
   const now = 1_800_000_000_000;
   const request = (owner: string | null, input?: unknown, path = "/api/workspace") =>
@@ -26,7 +34,7 @@ function setup() {
       headers: { "content-type": "application/json", ...(owner ? { "oai-authenticated-user-id": owner, "oai-authenticated-user-email": owner + "@test.ch" } : {}) },
       method: input ? "POST" : "GET", body: input ? JSON.stringify(input) : undefined,
     });
-  return { store, request, now };
+  return { store, request, now, rows, db };
 }
 const save = { type: "save", title: "Privat", cards: [{ front: "Geheim", back: "Antwort" }] };
 
@@ -403,7 +411,7 @@ test("Vollständiges Laden meldet den belegten Speicher, Lernantworten nicht", a
   await api(request("alice", { action: save }), store, now);
   const full = await data<{ storage?: { used: number; limit: number } }>(api(request("alice"), store, now));
   assert.ok(full.storage && full.storage.used > 100 && full.storage.used < full.storage.limit);
-  assert.equal(full.storage?.limit, 1_450_000);
+  assert.equal(full.storage?.limit, ACCOUNT_LIMIT);
   const saved = await data<ApiReply & { storage?: { used: number } }>(api(request("alice", { action: save }), store, now));
   assert.ok(saved.storage!.used > full.storage!.used, "ein neues Set zählt sofort");
   const deck = saved.workspace.decks[0];
@@ -438,18 +446,148 @@ test("Kennt das Gerät den Stand, bringt die Antwort nur die Änderungen und erg
   assert.equal((await send(full.revision, { type: "star", deckId: deck.id, cardId: deck.cards[0].id, starred: true })).workspace.decks[0].cards[0].starred, true, "Markieren ändert das Set");
 });
 
+const long = (count: number, letters = 3500) => Array.from({ length: count }, (_, i) => ({ front: "F" + i, back: "B" + i, examples: "x".repeat(letters) }));
+/** Nobody may change what was read: a change in place would be missing from the comparison with the stored pages. */
+function frozen<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) { Object.freeze(value); Object.values(value).forEach(frozen); }
+  return value;
+}
+
 test("Ein volles Konto nimmt keine neuen Karten mehr auf, das Lernen und Löschen geht weiter", async () => {
   const { store, request, now } = setup();
-  const big = (count: number) => Array.from({ length: count }, (_, i) => ({ front: "F" + i, back: "B" + i, examples: "x".repeat(3500) }));
-  for (let i = 0; i < 3; i += 1) assert.equal((await api(request("alice", { action: { type: "save", title: "Gross " + i, cards: big(100) } }), store, now)).status, 200);
-  assert.equal((await api(request("alice", { action: { type: "save", title: "Zu viel", cards: big(100) } }), store, now)).status, 400);
+  const filler = (deckId: string) => ({ id: deckId, title: "Füllung", cards: long(400, 6000).map(card => ({ ...card, id: crypto.randomUUID(), starred: false, frontAliases: [], backAliases: [] })) });
   const account = await store.read("alice");
-  account.drafts = [{ id: crypto.randomUUID(), title: "Füllung", cards: [], created: 0, note: "x".repeat(ACCOUNT_LIMIT - JSON.stringify(account).length) }] as unknown as typeof account.drafts;
-  assert.ok(await store.write("alice", account, LEARNING_LIMIT));
-  const deck = account.workspace.decks[0], clientId = crypto.randomUUID();
+  account.workspace = { ...account.workspace, decks: Array.from({ length: 6 }, () => filler(crypto.randomUUID())) };
+  assert.ok(await store.write("alice", account));
+  assert.equal((await api(request("alice", { action: { type: "save", title: "Passt noch", cards: long(200) } }), store, now)).status, 200);
+  const nearly = await store.read("alice");
+  nearly.workspace = { ...nearly.workspace, decks: [...nearly.workspace.decks, { ...filler(crypto.randomUUID()), cards: filler("").cards.slice(0, 85) }] };
+  assert.ok(await store.write("alice", nearly, LEARNING_LIMIT));
+  const refused = await api(request("alice", { action: { type: "save", title: "Zu viel", cards: long(200) } }), store, now);
+  assert.equal(refused.status, 400);
+  assert.match((await refused.json() as { error: string }).error, /Speicher ist voll/);
+  const deck = nearly.workspace.decks[0], clientId = crypto.randomUUID();
   const swipe = { requestId: crypto.randomUUID(), clientId, sequence: 1, at: now, action: { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: true } };
   assert.equal((await api(request("alice", swipe), store, now)).status, 200, "Lernen geht auch im vollen Konto");
   assert.equal((await api(request("alice", { action: { type: "delete", deckId: deck.id } }), store, now)).status, 200, "Löschen schafft Platz");
+  assert.equal((await api(request("alice", { action: { type: "save", title: "Jetzt geht es", cards: long(200) } }), store, now)).status, 200);
+});
+
+test("Ein grosses Konto liegt in vielen Zeilen, und jede Aktion ergibt dasselbe wie in einem kleinen", async () => {
+  const large = setup(), { now } = large;
+  const small = setup();
+  // Both accounts get the same sets; only the large one is padded, so it has to be split.
+  const base = await data<ApiReply>(api(small.request("alice", { action: { ...save, cards: Array.from({ length: 12 }, (_, i) => ({ front: "F" + i, back: "B" + i })) } }), small.store, now));
+  const second = await data<ApiReply>(api(small.request("alice", { action: { ...save, title: "Zweites", cards: Array.from({ length: 5 }, (_, i) => ({ front: "Z" + i, back: "z" + i })) } }), small.store, now));
+  const deck = base.workspace.decks[0], other = second.workspace.decks[0];
+  const padding = Array.from({ length: 4 }, (_, i) => ({ id: crypto.randomUUID(), title: "Polster " + i, cards: long(250).map(card => ({ ...card, id: crypto.randomUUID(), starred: false, frontAliases: [], backAliases: [] })) }));
+  const start = await large.store.read("alice");
+  start.workspace = { ...second.workspace, decks: [...second.workspace.decks, ...padding] };
+  start.friends = [{ id: "bob", name: "Bob" }];
+  start.drafts = [{ id: crypto.randomUUID(), title: "Entwurf", cards: [{ front: "a", back: "b", starred: false, frontAliases: [], backAliases: [] }], created: now }] as unknown as typeof start.drafts;
+  assert.ok(await large.store.write("alice", start));
+  const pages = () => large.rows().filter(row => row.owner.startsWith("page:"));
+  assert.ok(pages().length >= 7 && pages().every(row => row.bytes < 2_000_000), "aufgeteilt, jede Zeile unter 2 MB");
+  assert.ok(large.rows().find(row => row.owner === "alice")!.bytes < 20_000, "die Kontozeile bleibt klein");
+  assert.deepEqual(await large.store.pushOwners(), [], "Seiten sind keine Konten");
+
+  const clientId = crypto.randomUUID();
+  let sequence = 0, session: Workspace["session"] = null;
+  const steps: ((s: Workspace) => object)[] = [
+    () => ({ type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: true, sortId: "00000000-0000-4000-8000-000000000001" }),
+    () => ({ type: "sortCard", deckId: deck.id, cardId: deck.cards[1].id, direction: "front", known: false, sortId: "00000000-0000-4000-8000-000000000002", previousSortId: "00000000-0000-4000-8000-000000000001" }),
+    () => ({ type: "undoSort", sortId: "00000000-0000-4000-8000-000000000002" }),
+    () => ({ type: "star", deckId: deck.id, cardId: deck.cards[2].id, starred: true }),
+    () => ({ type: "cardPass", deckId: deck.id, direction: "front", filter: "all", order: deck.cards.map(card => card.id), index: 1, known: [deck.cards[0].id], later: [], done: false }),
+    s => startHere(s, { type: "start", deckId: deck.id, mode: "learn", direction: "front", filter: "all", writing: true } as Extract<Action, { type: "start" }>, now),
+    s => ({ type: "answer", sessionId: s.session!.id, cursor: 0, round: 1, answer: question(s)!.answer }),
+    s => startHere(s, { type: "start", deckId: other.id, mode: "cram", direction: "front", filter: "all", writing: true } as Extract<Action, { type: "start" }>, now),
+    s => { session = s.pausedSessions![0]; return { type: "resumeSession", sessionId: session.id }; },
+    () => ({ type: "setGoal", goal: 30 }),
+    () => ({ type: "setDeckMeta", deckId: deck.id, subject: "Deutsch", examDate: "2027-02-01" }),
+    () => ({ type: "resetDeck", deckId: deck.id }),
+    () => ({ type: "delete", deckId: other.id }),
+  ];
+  for (const step of steps) {
+    const before = await small.store.read("alice");
+    const action = step(before.workspace);
+    const input = isDurableAction(action as { type: string }) ? { requestId: crypto.randomUUID(), clientId, sequence: ++sequence, at: now + sequence, action } : { action };
+    for (const side of [small, large]) {
+      const read = side.store.read.bind(side.store);
+      // Everything the action reads is frozen, so a change in place would throw.
+      side.store.read = async owner => { const account = await read(owner); frozen(account.workspace); return account; };
+      const reply = await api(side.request("alice", input), side.store, now + 100);
+      side.store.read = read;
+      assert.equal(reply.status, 200, (action as { type: string }).type + ": " + JSON.stringify(await reply.clone().json()).slice(0, 200));
+    }
+    const [a, b] = [(await small.store.read("alice")).workspace, await large.store.read("alice")];
+    assert.deepEqual({ ...b.workspace, decks: b.workspace.decks.filter(item => !item.title.startsWith("Polster")) }, a, (action as { type: string }).type);
+    assert.deepEqual(b.workspace.decks.slice(-4), padding, "die übrigen Sets bleiben unberührt");
+    assert.equal(b.drafts.length, 1);
+    // No page is left behind that nobody lists.
+    const listed = (JSON.parse((large.db.prepare("SELECT payload FROM accounts WHERE owner = 'alice'").get() as { payload: string }).payload) as { pages: { slices: number }[] }).pages;
+    assert.equal(pages().length, listed.reduce((sum, page) => sum + page.slices, 0));
+  }
+  assert.deepEqual((await large.store.readSocial("alice")).friends, [{ id: "bob", name: "Bob" }]);
+  // Back below the limit, everything fits into one row again.
+  for (const item of padding) await api(large.request("alice", { action: { type: "delete", deckId: item.id } }), large.store, now);
+  assert.equal(pages().length, 0);
+  assert.deepEqual((await large.store.read("alice")).workspace, (await small.store.read("alice")).workspace);
+});
+
+test("Ein Wisch in einem grossen Konto schreibt nur das eine Set neu", async () => {
+  const { store, request, now, rows } = setup();
+  for (let i = 0; i < 4; i += 1) assert.equal((await api(request("alice", { action: { type: "save", title: "Gross " + i, cards: long(200) } }), store, now)).status, 200);
+  const before = rows().filter(row => row.owner.startsWith("page:")).map(row => row.owner);
+  const account = await store.read("alice"), deck = account.workspace.decks[2];
+  assert.ok(before.length >= 4);
+  const reply = await data<ApiReply>(api(request("alice", { requestId: crypto.randomUUID(), clientId: crypto.randomUUID(), sequence: 1, at: now, known: account.revision,
+    action: { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: true } }), store, now));
+  assert.ok("slim" in reply.workspace);
+  const after = rows().filter(row => row.owner.startsWith("page:")).map(row => row.owner);
+  assert.equal(after.filter(owner => !before.includes(owner)).length, Math.ceil(before.length / 4), "nur die Seiten dieses Sets");
+  assert.equal(after.length, before.length);
+});
+
+test("Zwei Geräte gleichzeitig: ein grosses Konto verliert weder Karten noch Bewertungen", async () => {
+  const { store, request, now, rows } = setup();
+  for (let i = 0; i < 3; i += 1) await api(request("alice", { action: { type: "save", title: "Gross " + i, cards: long(200) } }), store, now);
+  const decks = (await store.read("alice")).workspace.decks;
+  // The one that comes too late changes nothing, and its pages are gone again.
+  const [first, late] = [await store.read("alice"), await store.read("alice")];
+  first.workspace = { ...first.workspace, goal: 40 };
+  late.workspace = { ...late.workspace, goal: 50, decks: late.workspace.decks.map(deck => ({ ...deck, title: "Verloren" })) };
+  const count = rows().length;
+  assert.equal(await store.write("alice", first), true);
+  assert.equal(await store.write("alice", late), false);
+  assert.equal(rows().length, count);
+  assert.equal((await store.read("alice")).workspace.goal, 40);
+  assert.ok((await store.read("alice")).workspace.decks.every(deck => deck.title !== "Verloren"));
+  // Requests that really run at the same time are repeated until each one is in.
+  const replies = await Promise.all(decks.slice(0, 2).map((deck, i) => api(request("alice", { requestId: crypto.randomUUID(), clientId: crypto.randomUUID(), sequence: 1, at: now + i,
+    action: { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: true } }), store, now + 10)));
+  assert.deepEqual(replies.map(reply => reply.status), [200, 200]);
+  const end = await store.read("alice");
+  assert.equal(Object.keys(end.workspace.reviews).length, 2);
+  assert.deepEqual(end.workspace.decks.map(deck => deck.cards.length), [200, 200, 200]);
+});
+
+test("Ein geändertes Set kommt allein, wenn das Gerät es selbst einsetzen kann", async () => {
+  const { store, request, now } = setup();
+  let device = await data<ApiReply>(api(request("alice", { action: save }), store, now));
+  const change = async (action: object, whole: number) => {
+    const reply = await data<ApiReply>(api(request("alice", { action, known: device.revision, partial: true }), store, now));
+    const decks = (reply.workspace as unknown as { decks?: unknown[] }).decks ?? [];
+    assert.equal(decks.filter(deck => typeof deck !== "string").length, whole);
+    device = { ...reply, workspace: fullWorkspace(device.workspace, reply.workspace) };
+    assert.deepEqual(device.workspace, (await store.read("alice")).workspace);
+  };
+  await change({ ...save, title: "Zweites" }, 1);
+  await change({ type: "star", deckId: device.workspace.decks[1].id, cardId: device.workspace.decks[1].cards[0].id, starred: true }, 1);
+  await change({ type: "setGoal", goal: 50 }, 0);
+  await change({ type: "delete", deckId: device.workspace.decks[0].id }, 0);
+  const old = await data<ApiReply>(api(request("alice", { action: { ...save, title: "Drittes" }, known: device.revision }), store, now));
+  assert.ok(!("slim" in old.workspace) && old.workspace.decks.length === 2, "eine ältere App bekommt alles");
 });
 
 test("Eine auf dem Gerät gebaute Runde ist auf dem Server dieselbe, auch wenn dort anders gemischt würde", async () => {
