@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { applyTracked } from "./badges.ts";
-import { actionShape, type Action, type Shuffle, type Workspace } from "./learning.ts";
+import { actionShape, roundDigest, type Action, type Shuffle, type Workspace } from "./learning.ts";
 
 type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardPass" | "continueLearn" | "start" | "resumeSession";
 export type DurableAction = Extract<Action, { type: DurableType }>;
@@ -16,7 +16,7 @@ export function isDurableAction(action: { type: string }): action is DurableActi
 /** Builds the round here, so it opens at once and also without a connection. */
 export function startHere(workspace: Workspace, action: Extract<Action, { type: "start" }>, now: number): Extract<Action, { type: "start" }> {
   const session = applyTracked(workspace, action, now).session!;
-  return { ...action, round: { id: session.id, cards: session.queue } };
+  return { ...action, round: { id: session.id, cards: session.queue, base: roundDigest(workspace, session) } };
 }
 
 /** Replaying the same saved request uses the same round order on the device and server. */

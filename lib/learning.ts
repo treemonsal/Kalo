@@ -57,10 +57,10 @@ const dayShape = z.object({
 });
 export type Day = z.infer<typeof dayShape>;
 
-// The last swipe rating with the state before it, so exactly this rating can be taken back.
+// Each swipe keeps just the data needed to restore that card. Older accounts have only lastSort.
 const lastSortShape = z.object({
   id: key, deckId: key, cardId: key, direction: directionShape,
-  before: reviewShape.nullable(), wasMistake: z.boolean(), after: z.string().datetime(),
+  before: reviewShape.nullable(), wasMistake: z.boolean(), after: z.string().datetime(), day: dateKey.optional(),
 });
 /** Where someone stands in the card mode of a set, so leaving and coming back continues the same pass. */
 const passShape = z.object({
@@ -76,6 +76,7 @@ export const workspaceShape = z.object({
   pausedSessions: z.array(sessionShape).optional(),
   reviews: z.record(reviewShape), progress: z.record(tallyShape), mistakes: z.record(z.array(key).max(400)),
   lastSort: lastSortShape.nullable().optional(),
+  earlierSorts: z.array(lastSortShape).max(399).optional(),
   passes: z.record(passShape).optional(),
   stats: z.object({ days: z.record(dayShape), lastAt: z.number().optional() }).optional(),
   goal: z.number().int().min(5).max(200).optional(),
@@ -106,12 +107,12 @@ export const actionShape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addCard"), deckId: key, front: z.string().trim().min(1).max(1500), back: z.string().trim().min(1).max(1500) }),
   z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(80).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional(),
     /** The round as the device already built it: its ID and its cards in order. Device and server then ask the same questions. */
-    round: z.object({ id: key, cards: z.array(key).max(400) }).optional() }),
+    round: z.object({ id: key, cards: z.array(key).max(400), base: z.string().min(1).max(20).optional() }).optional() }),
   z.object({ type: z.literal("continueLearn"), sessionId: key, nextSessionId: key.optional(), base: z.string().min(1).max(20).optional() }),
   z.object({ type: z.literal("resumeSession"), sessionId: key }),
   z.object({ type: z.literal("answer"), ...position, round: z.number().int().positive(), answer: z.string().max(3000), self: z.boolean().optional() }),
   z.object({ type: z.literal("rate"), ...position, grade: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]) }),
-  z.object({ type: z.literal("sortCard"), deckId: key, cardId: key, direction: directionShape, known: z.boolean(), sortId: key.optional() }),
+  z.object({ type: z.literal("sortCard"), deckId: key, cardId: key, direction: directionShape, known: z.boolean(), sortId: key.optional(), previousSortId: key.optional() }),
   z.object({ type: z.literal("undoSort"), sortId: key }),
   z.object({ type: z.literal("cardPass"), deckId: key, direction: directionShape, filter: filterShape,
     order: z.array(key).max(400), index: z.number().int().min(0).max(400), known: z.array(key).max(400), later: z.array(key).max(400), done: z.boolean() }),
@@ -180,6 +181,17 @@ export function deckDigest(deck: Pick<Deck, "title" | "cards">) {
 /** Help text edits do not change the question that a saved swipe rating refers to. */
 export function cardLearningDigest(card: Card) {
   return deckDigest({ title: "", cards: [{ ...card, examples: undefined }] });
+}
+
+/** Keep offline answers tied to the questions and recall stages actually seen, even across devices. */
+export function roundDigest(state: Workspace, session: Pick<Session, "mode" | "direction" | "queue">) {
+  const selected = new Set(session.queue);
+  const cards = new Map(state.decks.flatMap(deck => deck.cards.filter(card => selected.has(card.id)).map(card => [card.id, card] as const)));
+  return hash(JSON.stringify(session.queue.map(id => {
+    const card = cards.get(id);
+    const tally = session.mode === "learn" ? state.progress[reviewKey(id, session.direction)] ?? blank() : null;
+    return [card && cardLearningDigest(card), tally && [tally.seen, tally.streak, tally.missed]];
+  }))).toString(36);
 }
 
 /** A queued continuation must select the same cards and recall stages on every device. */
@@ -425,6 +437,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   const state = draftOf(previous, EDITS_DECKS.has(action.type));
   if (action.type === "restore") {
     checkBackup(action.data);
+    delete action.data.earlierSorts;
     return { ...action.data, lastSort: null };
   }
   if (action.type === "save") {
@@ -490,7 +503,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     const uses = (s: Session) => s.deckId === old.id || Boolean(s.mixed?.includes(old.id));
     if (state.session && uses(state.session)) state.session = null;
     if (state.pausedSessions) state.pausedSessions = state.pausedSessions.filter(s => !uses(s));
-    if (state.lastSort?.deckId === old.id) state.lastSort = null;
+    if (state.lastSort?.deckId === old.id) { state.lastSort = null; delete state.earlierSorts; }
     if (action.type === "delete") state.decks = state.decks.filter(d => d.id !== old.id);
     return state;
   }
@@ -541,8 +554,13 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     const mistakes = (state.mistakes[mistakeKey] ?? []).filter(cardId => cardId !== action.cardId);
     if (!action.known) mistakes.push(action.cardId);
     state.mistakes[mistakeKey] = mistakes;
+    // Only extend this pass. A new pass or a different device breaks the undo chain.
+    const previous = state.lastSort;
+    state.earlierSorts = previous && action.sortId && previous.id === action.previousSortId
+      && previous.deckId === deck.id && previous.direction === action.direction
+      ? [...(state.earlierSorts ?? []).slice(-398), previous] : [];
     state.lastSort = action.sortId ? { id: action.sortId, deckId: deck.id, cardId: action.cardId, direction: action.direction,
-      before, wasMistake, after: state.reviews[id].due } : null;
+      before, wasMistake, day: dayOf(now), after: state.reviews[id].due } : null;
     return state;
   }
   if (action.type === "undoSort") {
@@ -551,14 +569,20 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     const id = reviewKey(last.cardId, last.direction);
     // Anything that touched the card since the swipe (editing, a review) makes the snapshot stale.
     if (state.reviews[id]?.due !== last.after) throw new ConflictError("Diese Karte wurde inzwischen weiter gelernt. Die Bewertung bleibt bestehen.");
+    const secured = last.before?.state !== 2 && state.reviews[id].state === 2;
     if (last.before) state.reviews[id] = last.before;
     else delete state.reviews[id];
     const mistakeKey = reviewKey(last.deckId, last.direction);
     const mistakes = (state.mistakes[mistakeKey] ?? []).filter(cardId => cardId !== last.cardId);
     if (last.wasMistake) mistakes.push(last.cardId);
     state.mistakes[mistakeKey] = mistakes;
-    state.lastSort = null;
-    track(state, now, { cards: -1, points: -1 });
+    state.lastSort = state.earlierSorts?.pop() ?? null;
+    const day = state.stats?.days[last.day ?? dayOf(now)];
+    if (day) {
+      day.cards = Math.max(0, day.cards - 1);
+      day.points = Math.max(0, day.points - 1);
+      if (secured) day.secured = Math.max(0, day.secured - 1);
+    }
     return state;
   }
   if (action.type === "resumeSession") {
@@ -592,7 +616,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     if (built) {
       const known = new Map([deck, ...(mixed ?? []).map(id => state.decks.find(d => d.id === id)!)].flatMap(item => item.cards.map(card => [card.id, card] as const)));
       cards = [...new Set(built.cards)].flatMap(id => known.get(id) ?? []);
-      if (cards.length !== built.cards.length) throw new ConflictError("Diese Karten wurden inzwischen bearbeitet. Prüfe die lokal gespeicherte Lernrunde.");
+      if (cards.length !== built.cards.length || (built.base && built.base !== roundDigest(state, { ...config, queue: built.cards }))) throw new ConflictError("Diese Karten wurden inzwischen bearbeitet. Prüfe die lokal gespeicherte Lernrunde.");
     } else if (action.type === "start" && action.mode === "review" && mixed?.length) {
       cards = order([deck, ...mixed.map(id => state.decks.find(d => d.id === id)!)]
         .flatMap(item => reviewQueue(state, item.cards, action.direction, now, action.dueOnly))).slice(0, 400);

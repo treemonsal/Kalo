@@ -254,6 +254,30 @@ await scenario("Kartenmodus: Wischen in beide Richtungen und Pfeile", { width: 1
   assert.equal(await page.getByRole("button", { name: /Kann ich/ }).count(), 1);
 });
 
+await scenario("Kartenmodus: Stern, Pfeiltasten und mehrfach zurück vom Ergebnis", { width: 320, height: 700 }, async page => {
+  await save(page, "Rückweg", vocabulary.slice(0, 2));
+  await openDeck(page, "Rückweg");
+  await page.locator(".mode[data-mode=cards]").click();
+  await page.locator(".flashcard").waitFor();
+  const at = n => page.waitForFunction(n => document.querySelector(".card-position")?.textContent === n + " von 2", n);
+  const star = page.locator(".card-star");
+  await star.click();
+  await page.locator('.card-star[aria-pressed="true"]').waitFor();
+  assert.ok(await page.locator(".card-toolbar").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.keyboard.press("ArrowLeft");
+  await at(2);
+  await page.keyboard.press("ArrowRight");
+  await page.locator(".card-viewer .finish").waitFor();
+  await page.locator(".card-toolbar [aria-label=Rückgängig]").click();
+  await page.locator(".card-dock [aria-label=Rückgängig]").click();
+  await at(1);
+  assert.ok(await page.locator(".card-dock [aria-label=Rückgängig]").isDisabled());
+  await until(page, async () => {
+    const { workspace } = await (await fetch("/api/workspace")).json();
+    return workspace.decks[0].cards[0].starred && !workspace.lastSort && !Object.keys(workspace.reviews).length;
+  }, "nur der Stern bleibt gespeichert");
+});
+
 await scenario("Beispiele: Lösung ausgeblendet, Lückentext, nach dem Umdrehen voll", phone, async page => {
   await save(page, "Beispiele", vocabulary);
   await openDeck(page, "Beispiele");
@@ -719,6 +743,10 @@ await scenario("Kartenmodus: eine andere Auswahl startet ihren eigenen Durchgang
   assert.match(await options.innerText(), /Markierte Karten/);
   await page.locator("button.mode[data-mode=cards]").click();
   assert.match(await page.locator(".card-position").innerText(), /1 von 2/);
+  await page.locator(".card-star").click();
+  await page.waitForFunction(() => document.querySelector(".card-position")?.textContent === "1 von 1");
+  await page.locator(".card-star").click();
+  await page.getByText("Keine markierten Karten mehr").waitFor();
 });
 
 await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben", phone, async page => {
@@ -1080,7 +1108,7 @@ await scenario("Sofort zurücknehmen: trifft immer die letzte Bewertung, auch we
   const undone = async () => {
     await counts("0,1");
     assert.match(await page.locator(".card-position").innerText(), /^2 von/, "die zweite Karte ist wieder da");
-    await until(page, async () => { const { workspace } = await (await fetch("/api/workspace")).json(); return Object.keys(workspace.reviews).length === 1 && workspace.lastSort === null; }, "auf dem Server bleibt nur die erste Bewertung");
+    await until(page, async () => { const { workspace } = await (await fetch("/api/workspace")).json(); return Object.keys(workspace.reviews).length === 1 && workspace.lastSort?.cardId === workspace.decks[0].cards[0].id; }, "auf dem Server bleibt nur die erste Bewertung");
     assert.equal(await page.getByText("nicht mehr zurücknehmen").count(), 0);
   };
   await page.keyboard.press("2");

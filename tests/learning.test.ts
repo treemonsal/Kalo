@@ -507,3 +507,30 @@ test("Keine Aktion verändert den vorherigen Stand, obwohl sie die Kartentexte m
   run({ type: "setGoal", goal: 30 });
   run({ type: "delete", deckId: deck.id });
 });
+
+test("Mehrfach zurück bis zur ersten Karte, auch nach Mitternacht und nach neuer Bewertung", () => {
+  const { state, deck } = setup(4);
+  let current = state;
+  const ids = deck.cards.map(() => crypto.randomUUID());
+  function swipe(index: number, known: boolean) {
+    current = apply(current, { type: "sortCard", deckId: deck.id, cardId: deck.cards[index].id, direction: "front",
+      known, sortId: ids[index], previousSortId: current.lastSort?.id }, now);
+  }
+  const undo = (id: string) => apply(current, { type: "undoSort", sortId: id }, now + 86400000);
+  swipe(0, false);
+  swipe(1, true);
+  swipe(2, false);
+  assert.throws(() => undo(ids[0]), /nicht mehr/);
+  current = undo(ids[2]);
+  const obsolete = ids[2];
+  ids[2] = crypto.randomUUID();
+  swipe(2, true);
+  assert.throws(() => undo(obsolete), /nicht mehr/);
+  for (const index of [2, 1, 0]) current = undo(ids[index]);
+  assert.deepEqual(current.reviews, state.reviews);
+  assert.deepEqual(current.mistakes[deck.id + ":front"], []);
+  assert.equal(current.lastSort, null);
+  assert.equal(Object.values(current.stats!.days)[0].points, 0);
+  assert.equal(Object.values(current.stats!.days)[0].cards, 0);
+  assert.throws(() => undo(ids[0]), /nicht mehr/);
+});

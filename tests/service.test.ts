@@ -469,3 +469,28 @@ test("Eine auf dem Gerät gebaute Runde ist auf dem Server dieselbe, auch wenn d
   await api(request("alice", { action: { ...save, deckId: deck.id, cards: deck.cards.slice(1) } }), store, now);
   assert.equal((await api(request("alice", { requestId: crypto.randomUUID(), clientId, sequence: 4, at: now, action }), store, now)).status, 409, "eine gelöschte Karte verschiebt keine Antworten");
 });
+
+test("Offline-Runde bleibt bei neuen Beispielen gültig und stoppt bei anderer Lösung", async () => {
+  const { store, request, now } = setup();
+  const base = await data<ApiReply>(api(request("alice", { action: save }), store, now));
+  const deck = base.workspace.decks[0], card = deck.cards[0];
+  const start = () => startHere(base.workspace, { type: "start", deckId: deck.id, mode: "learn", direction: "front", filter: "all" }, now);
+  const send = () => api(request("alice", { requestId: crypto.randomUUID(), clientId: crypto.randomUUID(), sequence: 1, at: now, action: start() }), store, now);
+  await api(request("alice", { action: { type: "addExample", deckId: deck.id, cardId: card.id, example: "Ein Beispiel" } }), store, now);
+  assert.equal((await send()).status, 200);
+  await api(request("alice", { action: { ...save, deckId: deck.id, cards: [{ ...card, back: "Andere Lösung" }] } }), store, now);
+  assert.equal((await send()).status, 409);
+  assert.equal((await store.read("alice")).workspace.session, null);
+});
+
+test("Eine alte Seite liest und schreibt nach einem Kontowechsel keine fremden Daten", async () => {
+  const { store, request, now } = setup();
+  for (const req of [request("bob"), request("bob", { action: save })]) {
+    req.headers.set("X-Kalo-Account", "alice");
+    assert.equal((await api(req, store, now)).status, 401);
+  }
+  assert.equal((await store.read("bob")).workspace.decks.length, 0);
+  const own = request("bob");
+  own.headers.set("X-Kalo-Account", "bob");
+  assert.equal((await api(own, store, now)).status, 200);
+});
