@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { Deck, Direction, Workspace } from "../../lib/learning";
-import { dayGreeting, dayNote, examIn, examPace, hourOf, openCards, recentDecks, streak, type Step } from "../../lib/progress";
-import { homeScene, nextScene, SCENES, type Scene } from "../../lib/mascot";
+import { dayOf, type Deck, type Direction, type Workspace } from "../../lib/learning";
+import { dayGreeting, dayNote, dayStats, examIn, examPace, goalOf, hourOf, openCards, recentDecks, streak, type Step } from "../../lib/progress";
+import { growthOf, homeScene, nextScene, SCENES, type Growth, type Scene } from "../../lib/mascot";
 import { DeckTile } from "./deck-tile";
 import { DailyHero, stepAction } from "./progress-ui";
 import { EmptyState } from "./feedback";
@@ -21,12 +21,12 @@ type Props = {
   onReview: (item: DueSet) => void; onOpenDeck: (deck: Deck) => void; onCreate: () => void; onChat: () => void; onImport: () => void; onSample: () => void; onExamDate: (deck: Deck) => void;
 };
 
-/** Kalo on Home. A tap turns him over like a card, and he comes back doing something else. */
-function HomeKalo({ scene }: { scene: Scene }) {
+/** Kalo on Home. The sprout grows with the day's goal; a tap makes him bounce and do something else. */
+function HomeKalo({ scene, growth }: { scene: Scene; growth: Growth }) {
   const [turns, setTurns] = useState(0);
   let shown = scene;
   for (let i = 0; i < turns; i += 1) shown = nextScene(shown);
-  return <button className="home-kalo" aria-label="Kalo" onClick={() => { haptic(); setTurns(count => (count + 1) % SCENES.length); }}><span key={turns} data-turn={turns > 0 || undefined}><Mascot scene={shown} size={84} /></span></button>;
+  return <button className="home-kalo" aria-label={"Kalo, " + ["noch eine Knospe", "ein Blatt", "zwei Blätter", "blüht"][growth]} onClick={() => { haptic(); setTurns(count => (count + 1) % SCENES.length); }}><span key={turns} data-turn={turns > 0 || undefined}><Mascot scene={shown} growth={growth} size={92} /></span></button>;
 }
 
 export default function HomeView({ workspace, decks, busy, dueSets, dueCount, dueByDeck, storageFull, nextReview, now, name, recent, step, drafts, onStep, onGoal, onDraft, onSets, unsaved, onReview, onOpenDeck, onCreate, onChat, onImport, onSample, onExamDate }: Props) {
@@ -56,7 +56,7 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
 
   return <>
     <header className="page-head home-head"><div><h1>{dayGreeting(now)}{name ? ", " + name : ""}</h1><p>{dayNote(workspace, now)}</p></div>
-      <HomeKalo scene={homeScene({ hour: hourOf(now), sets: workspace.decks.length, reached: today.todayDone, atRisk: today.atRisk, due: dueCount })} /></header>
+      <HomeKalo scene={homeScene({ hour: hourOf(now), sets: workspace.decks.length, reached: today.todayDone, atRisk: today.atRisk, due: dueCount })} growth={growthOf(dayStats(workspace, dayOf(now)).points, goalOf(workspace))} /></header>
 
     {/* Warns long before the account is full, so saving never fails out of the blue. */}
     {storageFull > 0.85 && <p className="storage-warning" role="status"><Icon kind="alert" size="s" /> Dein Speicher ist zu {Math.round(storageFull * 100)} % voll. Lösche alte Sets oder kürze lange Beispiele.</p>}

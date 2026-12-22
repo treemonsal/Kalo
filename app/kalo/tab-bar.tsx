@@ -5,7 +5,8 @@ import { remaining } from "../../lib/focus";
 import type { Deck } from "../../lib/learning";
 import { setSoundscape, storedSoundscape } from "./focus-sound";
 import { Icon, type IconKind } from "./icons";
-import { haptic } from "./motion";
+import { HOLD_MS, menuKeys, slideIntoMenu } from "./hold";
+import { haptic, prefersReducedMotion } from "./motion";
 import type { Tab } from "./navigation";
 import { Avatar } from "./progress-ui";
 import { play } from "./sound";
@@ -17,16 +18,17 @@ const tabs: { tab: Tab; label: string; icon: IconKind }[] = [
 ];
 
 type Props = {
-  tab: Tab; onTab: (tab: Tab) => void; onCreate: () => void; onNotice: (text: string) => void;
+  /** `root` is false inside a set or the settings: the active tab then leads back to its first page. */
+  tab: Tab; root: boolean; onTab: (tab: Tab) => void; onCreate: () => void; onNotice: (text: string) => void;
   profile?: { name: string; picture: string | null }; recent: Deck[]; onOpenDeck: (deck: Deck) => void;
   onImport: () => void; onChat: () => void;
 };
 
 /**
  * Four tabs and the plus. Tap a tab, slide a finger along the bar to switch, or hold «Sets» for the last sets
- * and the plus for the other ways to a new set. The marker follows the finger and lands where it lets go.
+ * and the plus for the other ways to a new set. Tapping the active tab scrolls back up. The marker follows the finger and lands where it lets go.
  */
-export default function TabBar({ tab, onTab, onCreate, onNotice, profile, recent, onOpenDeck, onImport, onChat }: Props) {
+export default function TabBar({ tab, root, onTab, onCreate, onNotice, profile, recent, onOpenDeck, onImport, onChat }: Props) {
   const { state, now, running } = useFocus();
   const nav = useRef<HTMLElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -66,11 +68,16 @@ export default function TabBar({ tab, onTab, onCreate, onNotice, profile, recent
     haptic();
     setMenu(kind);
   }
+  function choose(next: Tab) {
+    haptic();
+    if (next === tab && root) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    else onTab(next);
+  }
   function press(event: React.PointerEvent, kind?: "sets" | "create") {
     if (event.button !== 0) return;
     swallow.current = false;
     window.clearTimeout(touch.current?.timer);
-    touch.current = { x: event.clientX, sliding: false, timer: kind ? window.setTimeout(() => hold(kind), 450) : 0 };
+    touch.current = { x: event.clientX, sliding: false, timer: kind ? window.setTimeout(() => { hold(kind); slideIntoMenu(); }, HOLD_MS) : 0 };
   }
   function move(event: React.PointerEvent) {
     const start = touch.current;
@@ -98,7 +105,7 @@ export default function TabBar({ tab, onTab, onCreate, onNotice, profile, recent
   const pick = (run: () => void) => () => { swallow.current = false; setMenu(null); run(); };
 
   return <div className="bottom-dock" ref={dock}>
-    {menu && <div className="dock-menu" data-kind={menu} role="menu" aria-label={menu === "sets" ? "Zuletzt geöffnet" : "Neues Set"}>
+    {menu && <div className="dock-menu" data-kind={menu} role="menu" onKeyDown={menuKeys} aria-label={menu === "sets" ? "Zuletzt geöffnet" : "Neues Set"}>
       {menu === "sets" ? recent.map(deck => <button key={deck.id} role="menuitem" onClick={pick(() => onOpenDeck(deck))}><Icon kind="cards" /><span>{deck.title}</span></button>)
         : <><button role="menuitem" onClick={pick(onChat)}><Icon kind="chat" /><span>Mit ChatGPT</span></button>
           <button role="menuitem" onClick={pick(onImport)}><Icon kind="import" /><span>Liste importieren</span></button></>}
@@ -108,7 +115,7 @@ export default function TabBar({ tab, onTab, onCreate, onNotice, profile, recent
       <span className="dock-marker" aria-hidden="true" data-sliding={slide !== null || undefined} style={{ transform: `translateX(${index * 100}%)` }} />
       {tabs.map((item, i) => <button key={item.tab} aria-current={item.tab === tab ? "page" : undefined} data-active={i === index || undefined} aria-label={item.label}
         aria-haspopup={item.tab === "sets" ? "menu" : undefined} onPointerDown={event => press(event, item.tab === "sets" ? "sets" : undefined)}
-        onContextMenu={item.tab === "sets" ? event => { event.preventDefault(); if (menu !== "sets") hold("sets"); } : undefined} onClick={tap(() => onTab(item.tab))}>
+        onContextMenu={item.tab === "sets" ? event => { event.preventDefault(); if (menu !== "sets") hold("sets"); } : undefined} onClick={tap(() => choose(item.tab))}>
         {item.tab === "profile" && profile?.picture ? <Avatar name={profile.name} picture={profile.picture} size={22} /> : <Icon kind={item.icon} />}
         <span className="dock-label">{item.tab === "focus" && running ? Math.ceil(remaining(state, now) / 60_000) + " min" : item.label}</span></button>)}
     </nav>

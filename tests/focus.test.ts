@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { advanceFocus, clock, doneToday, freshFocus, isFocus, pauseFocus, remaining, resetFocus, startFocus } from "../lib/focus.ts";
-import { focusScene, homeScene, nextScene, SCENES } from "../lib/mascot.ts";
+import { focusScene, growthOf, homeScene, nextScene, SCENES } from "../lib/mascot.ts";
 
 const MINUTE = 60_000;
 const noon = Date.parse("2026-12-22T11:00:00Z");
@@ -47,6 +47,12 @@ test("Kalo: Szene passt zum Tag, ein Tipp führt durch alle", () => {
   for (let i = 0; i < SCENES.length; i += 1) { seen.add(scene); scene = nextScene(scene); }
   assert.equal(seen.size, SCENES.length);
   const running = startFocus(freshFocus(25), noon);
-  const scenes = new Set(Array.from({ length: 25 }, (_, i) => focusScene(running, i * MINUTE, true)));
+  const scenes = new Set(Array.from({ length: 25 }, (_, i) => focusScene(running, i * MINUTE, "music")));
   assert.ok(scenes.has("music") && scenes.size >= 3, "wechselt die Beschäftigung");
+  assert.ok(Array.from({ length: 25 }, (_, i) => focusScene(running, i * MINUTE, "rain")).includes("rain"), "Regenklang: das Blatt wird zum Schirm");
+  assert.ok(!Array.from({ length: 25 }, (_, i) => focusScene(running, i * MINUTE, "off")).some(item => item === "rain" || item === "music"), "ohne Klang kein Regen");
+});
+
+test("Kalo wächst mit dem Tagesziel: Knospe, Blatt, zweites Blatt, Blüte", () => {
+  assert.deepEqual([0, 1, 9, 10, 19, 20, 45].map(points => growthOf(points, 20)), [0, 1, 1, 2, 2, 3, 3]);
 });

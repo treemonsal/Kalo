@@ -32,7 +32,8 @@ const dayOf = (when, zone) => {
 const partsOf = day => { const d = new Date(day * DAY); return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, n: d.getUTCDate(), weekday: d.getUTCDay() }; };
 const daysFrom = (first, n) => Array.from({ length: n }, (_, i) => first + i);
 const weekOf = (day, firstWeekday = 0) => daysFrom(day - (partsOf(day).weekday - firstWeekday + 7) % 7, 7);
-const midnights = (now, n = 3) => Array.from({ length: n }, (_, i) => { const d = new Date(now); return { at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + i + 1).getTime() + 1000, state: {} }; });
+// Der neue Tag, Kalos Aufstehen um 6 und seine Bettzeit um 22 Uhr.
+const moments = (now, n = 3) => { const d = new Date(now); return Array.from({ length: n + 1 }, (_, i) => [0, 6, 22].map(hour => ({ at: new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, hour).getTime() + 1000, state: {} }))).flat().filter(x => x.at > now); };
 const streak = (markOf, today) => { if (markOf(today) === false) return 0; let n = 0; for (let day = markOf(today) ? today : today - 1; markOf(day) && n < 3660; day--) n++; return n; };
 
 const today = ctx => dayOf(ctx.now, ctx.timeZone);
@@ -48,7 +49,7 @@ function pick(s, day) {
   return (due[0] ?? rest.find(c => !rec(c)) ?? rest.sort(early)[0]).front;
 }
 
-const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#242321", CARD = "#383633", GREEN = "#74DCAE", ORANGE = "#FF9F0A";
+const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#242321", CARD = "#383633", BRAND = "#FFC94D", GREEN = "#74DCAE", ORANGE = "#FF9A45";
 const FULL = { maxWidth: "infinity", maxHeight: "infinity" }, WIDE = { maxWidth: "infinity" }, LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const ROOT = { containerBackground: { linear: [GROUND, GROUND] }, tint: GREEN, color: INK, lineGap: 3, padding: 4, ...FULL };
 const t = (s, font, o = {}) => Text(String(s), { font, color: INK, lineLimit: 1, ...o });
@@ -61,6 +62,32 @@ const again = o => pill("Noch nicht", "rate", { known: false }, ORANGE, "#4A3619
 const back = (s, o) => pill("Rückgängig", "undo", undefined, INK, CARD, { weight: "regular", hidden: !s.undo, ...o });
 const icon = (name, label, known, ink, ground) => Button({ action: "rate", args: { known } }, Icon(name, { label, font: 17, weight: "bold", color: ink, background: ground, clip: "capsule", height: 36, ...WIDE }));
 
+// Kalo, ein Taro-Keimling, aus Flächen im 96er-Raster. Die Augen sind Löcher (gegen den Uhrzeigersinn), so bleiben sie auch auf getönten Home-Bildschirmen sichtbar.
+const draw = s => s.match(/[MLQCZ][^MLQCZ]*/g).map(c => [c[0], ...(c.slice(1).match(/-?[\d.]+/g) ?? []).map((n, i) => (i % 2 ? (n - 1) / 92 : (n - 9) / 78))]);
+const oval = (x, y, a, b = a) => { const p = a * 0.55, q = b * 0.55; return `M${x} ${y - b}C${x - p} ${y - b} ${x - a} ${y - q} ${x - a} ${y}C${x - a} ${y + q} ${x - p} ${y + b} ${x} ${y + b}C${x + p} ${y + b} ${x + a} ${y + q} ${x + a} ${y}C${x + a} ${y - q} ${x + p} ${y - b} ${x} ${y - b}Z`; };
+const smile = (x, y, r, deep) => `M${x - r} ${y}Q${x} ${y + deep} ${x + r} ${y}L${x + r - 1.6} ${y - 1.4}Q${x} ${y + deep - 4.6} ${x - r + 1.6} ${y - 1.4}Z`;
+const eye = (x, look) => (look === "happy" ? `M${x - 3.6} 59.5Q${x} 53.5 ${x + 3.6} 59.5L${x + 5.4} 57.8Q${x} 48.5 ${x - 5.4} 57.8Z` : look === "closed" ? smile(x, 56, 5.4, 7) : look === "down" ? oval(x, 59.5, 3.8, 4) : oval(x, 56, 3.8, 5.4));
+// growth: 0 Knospe, 1 Blatt, 2 zwei Blätter, 3 Blüte, wie in der App.
+function kalo(mood, h, growth) {
+  const sleep = mood === "sleep", up = mood === "cheer", music = mood === "music", look = up || music || mood === "happy" ? "happy" : sleep ? "closed" : mood === "down" ? "down" : "open", w = Math.round(h * 78 / 92);
+  const part = (fill, ...d) => Path({ d: d.flatMap(draw), fill, width: w, height: h }), line = (stroke, size, d) => Path({ d: draw(d), stroke, lineWidth: size * w / 78, width: w, height: h }), hand = up ? 47 : sleep ? 78 : 67;
+  return ZStack({ align: "topLeading", width: w, height: h, label: { sleep: "Kalo schläft", cheer: "Kalo jubelt", music: "Kalo hört Musik", happy: "Kalo freut sich", down: "Kalo schaut zu Boden" }[mood] ?? "Kalo wartet" },
+    line("#6EAB2A", 3.5, growth ? "M48 38Q48 28 52 23" + (growth > 1 ? "M47 37Q46 29 40 25" : "") : "M48 38Q48 32 49 28"),
+    growth > 1 ? part("#6EAB2A", "M40 25C45.9 20.4 42.1 12.2 34.5 11.9C27.7 12 21.5 14.9 17.2 17.5C21.1 23.2 23.9 29.4 29.2 31.3C35.2 33.5 41.1 31.4 40 25Z") : null, part("#9BD94A", growth ? "M52 23C44.2 17.7 48.2 7.2 57.7 6.2C66.2 5.7 74.1 8.8 79.8 11.7C75.5 19.1 72.4 27 66 29.9C58.7 33.1 51.2 31 52 23Z" : "M49 31C42 28 43 18 52 14C57 21 56 28 49 31Z"),
+    growth > 2 ? part("#FF7BD5", ...[0, 1, 2, 3, 4].map(i => oval(47 + 5 * Math.sin(i * 1.2566), 11 - 5 * Math.cos(i * 1.2566), 4.2))) : null, growth > 2 ? part("#FF8A5C", oval(47, 11, 3)) : null,
+    part("#E5A62C", oval(37, 88, 7.5, 4.5), oval(59, 88, 7.5, 4.5), oval(sleep ? 23 : 18, hand, 6, 5), oval(sleep ? 73 : 78, hand, 6, 5)),
+    part(BRAND, "M48 33C61 33 70 42 75 56C81 74 72 88 48 88C24 88 15 74 21 56C26 42 35 33 48 33Z", eye(38, look), eye(58, look), up ? "M43.5 62.5C43.5 69 52.5 69 52.5 62.5Z" : smile(48, 63.5, 4, 5)),
+    h < 40 ? null : part("#FFE3A0", "M27 53C29.5 46 34 41 39.5 39L41 41.5C36 43.5 32 48 30 54Z"), part("#FF8A5C", oval(29.5, 65, 4, 2.6), oval(66.5, 65, 4, 2.6)),
+    music ? line("#A39C90", 4, "M20 56C18 20 78 20 76 56") : null, music ? part("#FBF3E6", oval(19, 58, 6, 9.5), oval(77, 58, 6, 9.5)) : null,
+    sleep ? line("#A39C90", 2.6, "M76 34L85 34L76 43L85 43") : null);
+}
+const hourOf = ctx => +formatOf("en-US", { timeZone: ctx.timeZone, hour: "numeric", hourCycle: "h23" }).format(new Date(ctx.now));
+// Was Kalo gerade macht: nach «Kann ich» jubeln, nachts schlafen, nach dem Tagesziel Musik hören.
+const mood = ctx => { const s = ctx.state, u = s.undo; return !s.back && u?.day === today(ctx) && s.cards[u.card]?.box > 0 && s.cards[u.card].at === s.total && doneToday(ctx) !== GOAL && hourOf(ctx) >= 6 && hourOf(ctx) < 22 ? "cheer"
+  : hourOf(ctx) >= 22 || hourOf(ctx) < 6 ? "sleep" : doneToday(ctx) >= GOAL ? "music" : "open"; };
+
+const grown = ctx => { const n = doneToday(ctx); return n >= GOAL ? 3 : n * 2 >= GOAL ? 2 : n ? 1 : 0; };
+
 // Der Stapel: die Kanten dahinter sind die Karten, die heute noch fehlen.
 function stack(ctx, w, h, size) {
   const s = ctx.state, c = cardOf(s), left = GOAL - doneToday(ctx);
@@ -70,27 +97,28 @@ function stack(ctx, w, h, size) {
       gray(s.back ? c.front : c.topic, 13, LEFT), word(s.back ? c.back : c.front, (s.back ? c.back : c.front).length > 20 ? (size > 20 ? 20 : 17) : size, { ...FULL, frameAlign: "leading" }))));
 }
 const goalLine = ctx => { const n = doneToday(ctx); return n >= GOAL ? "Ziel erreicht" : "Heute " + n + " von " + GOAL; };
-const goalBar = (ctx, w) => ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: GREEN, width: Math.min(1, doneToday(ctx) / GOAL) * w, height: 8, accentable: true }));
+const goalShort = ctx => { const n = doneToday(ctx); return n >= GOAL ? "Geschafft" : "Heute " + n + "/" + GOAL; };
+const goalBar = (ctx, w) => ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: BRAND, width: Math.min(1, doneToday(ctx) / GOAL) * w, height: 8, accentable: true }));
 const serieLine = ctx => { const n = serie(ctx); return n ? n + (n === 1 ? " Tag Serie" : " Tage Serie") : "Serie startet heute"; };
 // Die Woche: jeder Tag ein Punkt, der mit den gelernten Karten zur Säule wächst.
 function week(ctx, w) {
   const now = today(ctx), cell = Math.floor(w / 7);
   const days = weekOf(now, 1).filter(day => ctx.state.log[day] > 0).length;
   return ZStack({ width: w, label: days + (days === 1 ? " Lerntag" : " Lerntage") + " diese Woche" }, HStack({ spacing: 0, width: w }, weekOf(now, 1).map((day, i) => { const n = Math.min(ctx.state.log[day] ?? 0, GOAL);
-    return VStack({ spacing: 4, width: cell }, ZStack({ align: "bottom", width: 14, height: 30 }, Capsule({ width: 14, height: Math.max(14, n / GOAL * 30), fill: n ? GREEN : "#EFE9DE33" })),
+    return VStack({ spacing: 4, width: cell }, ZStack({ align: "bottom", width: 14, height: 30 }, Capsule({ width: 14, height: Math.max(14, n / GOAL * 30), fill: n ? BRAND : "#EFE9DE33" })),
       t("MDMDFSS"[i], 13, { color: day === now ? INK : GRAY, weight: day === now ? "bold" : "regular" })); })));
 }
 const topics = (s, w) => VStack({ align: "leading", spacing: 12, width: w }, Object.entries(TOPICS).map(([name, list]) => VStack({ align: "leading", spacing: 6 },
   HStack({ spacing: 8 }, t(name, 15, { weight: "semibold", ...LEFT }), gray(sits(s, name) + " von " + list.length + " sitzen", 15)),
   ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: GREEN, width: sits(s, name) / list.length * w, height: 8 })))));
 const controls = s => VStack({ margin: { horizontal: -4 } }, HStack({ spacing: 8 }, s.back ? [again(), known()] : [back(s), flip()]));
-const summary = (ctx, w) => VStack({ align: "leading", spacing: 8, width: w }, HStack({ spacing: 8 }, t(serieLine(ctx), 17, { weight: "semibold", ...LEFT }), gray(goalLine(ctx), 15)), week(ctx, w));
+const summary = (ctx, w) => VStack({ align: "leading", spacing: 8, width: w }, HStack({ spacing: 12, height: 52 }, kalo(mood(ctx), 52, grown(ctx)), VStack({ align: "leading", spacing: 7, ...LEFT }, t(serieLine(ctx), 17, { weight: "semibold" }), gray(goalLine(ctx), 15))), week(ctx, w));
 
 widget = {
   layout: 2,
   initialState: { card: CARDS[0].front, back: false, cards: {}, log: {}, total: 0, undo: null },
   refreshMinutes: 720,
-  timeline: ctx => midnights(ctx.now),
+  timeline: ctx => moments(ctx.now),
   actions: {
     flip(ctx) { ctx.state.back = !ctx.state.back; },
     rate(ctx, args) {
@@ -119,20 +147,20 @@ widget = {
     const s = ctx.state, c = cardOf(s), f = ctx.family, w = ctx.width - 40;
     if (f === "small") {
       const text = s.back ? c.back : c.front, long = Math.max(...text.split(" ").map(x => x.length)), size = text.length > 18 || long > 11 ? 15 : long > 9 ? 17 : 20;
-      return VStack({ ...ROOT, align: "leading", spacing: 0 }, gray(s.back ? c.front : goalLine(ctx), 13, { height: 16, ...LEFT }), word(text, size, { ...FULL, frameAlign: "leading" }),
+      return VStack({ ...ROOT, align: "leading", spacing: 0 }, HStack({ spacing: 4, height: s.back ? 22 : 28 }, gray(s.back ? c.front : goalShort(ctx), 13, LEFT), s.back ? null : kalo(mood(ctx), 28, grown(ctx))), word(text, size, { ...FULL, frameAlign: "leading" }),
         VStack({ margin: { horizontal: -4, bottom: -4 }, padding: { top: 4 } }, HStack({ spacing: 8 }, s.back ? [icon("x", "Noch nicht", false, ORANGE, "#4A3619"), icon("check", "Kann ich", true, GREEN, "#203B33")]
           : [flip({ height: 36, font: 13 }), Button({ action: "undo", hidden: !s.undo }, Icon("arrow-bend-up-left", { label: "Rückgängig", font: 17, color: GRAY, width: 32, height: 36 }))])));
     }
     if (f === "medium") { const col = 118;
       return HStack({ ...ROOT, spacing: 14, align: "top" }, VStack({ margin: { leading: -4, top: -4, bottom: -4 } }, stack(ctx, w - col - 14 + 4, 120, 20)),
-        VStack({ align: "leading", spacing: 0, width: col, maxHeight: "infinity" }, gray(goalLine(ctx), 13), VStack({ padding: { top: 6 } }, goalBar(ctx, col)), Spacer({ minLength: 8 }),
+        VStack({ align: "leading", spacing: 0, width: col, maxHeight: "infinity" }, HStack({ spacing: 6, height: 36 }, kalo(mood(ctx), 36, grown(ctx)), VStack({ align: "leading", spacing: 5, width: col - 38 }, gray(goalShort(ctx), 13), goalBar(ctx, col - 38))), Spacer({ minLength: 4 }),
           VStack({ spacing: 8, margin: { trailing: -4, bottom: -4 } }, s.back ? [known({ height: 38 }), again({ height: 38 })] : [flip({ height: 38 }), back(s, { height: 38 })]))); }
     const place = (width, h) => VStack({ margin: { horizontal: -4, top: -4 } }, stack(ctx, width + 8, h, 28));
     if (f === "extraWide") { const half = Math.floor((w - 32) / 2);
       return HStack({ ...ROOT, spacing: 32, align: "top" }, VStack({ align: "leading", spacing: 12, width: half, maxHeight: "infinity" }, place(half, 258), controls(s)),
         VStack({ align: "leading", spacing: 0, width: half, maxHeight: "infinity" }, summary(ctx, half), Spacer({ minLength: 16 }), topics(s, half))); }
     const xl = f === "extraLarge";
-    return VStack({ ...ROOT, align: "leading", spacing: 0 }, place(w, xl ? 206 : 164), VStack({ padding: { top: 10 } }, controls(s)), Spacer({ minLength: 12 }), summary(ctx, w),
+    return VStack({ ...ROOT, align: "leading", spacing: 0 }, place(w, xl ? 184 : 138), VStack({ padding: { top: 10 } }, controls(s)), Spacer({ minLength: 12 }), summary(ctx, w),
       xl ? [Spacer({ minLength: 16 }), topics(s, w)] : null);
   },
 };

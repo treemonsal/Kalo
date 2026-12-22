@@ -1,12 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { advanceFocus, freshFocus, isFocus, type FocusState } from "../../lib/focus";
+import { advanceFocus, freshFocus, isFocus, pauseFocus, startFocus, type FocusState } from "../../lib/focus";
 import { parseStored, readStored, useStored, writeStored } from "./storage";
 
 const KEY = "kalo-focus";
 const read = (value: string | null) => parseStored(value, isFocus) ?? freshFocus();
 export const writeFocus = (state: FocusState) => writeStored(KEY, JSON.stringify(state));
+
+/** Starts, pauses or resumes the timer. */
+export function toggleFocus() {
+  const state = read(readStored(KEY));
+  const at = Date.now();
+  writeFocus(state.end === null ? startFocus(state, at) : pauseFocus(state, at));
+}
 
 /** The timer and the current time. Only runs a clock while the timer runs. */
 export function useFocus() {

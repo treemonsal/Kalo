@@ -235,8 +235,9 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .learning-primary .continue-copy { gap: var(--space-3); }
 .learning-primary .continue-copy > strong { font-size: clamp(1.35rem, 4.8vw, 1.8rem); line-height: 1.2; letter-spacing: -.025em; }
 .continue-meta { color: var(--muted); font-size: var(--fs-footnote); }
-.learning-primary .continue-go { width: 48px; height: 48px; border-radius: 50%; color: var(--on-primary); background: var(--primary); }
+.learning-primary .continue-go { width: 48px; height: 48px; border-radius: 50%; color: var(--on-primary); background: var(--brand); }
 .learning-primary .meter { width: min(100%, 280px); }
+.learning-primary .meter i { background: var(--brand); }
 .hero.compact { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-5); padding: var(--space-3) var(--space-4); background: var(--soft); border-color: transparent; }
 .hero.compact .hero-goal { gap: var(--space-2); }
 
@@ -318,7 +319,7 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .streak-count-track > span { display: block; flex: none; height: 1em; line-height: 1; }
 @keyframes streak-arrive { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 @keyframes streak-away { to { opacity: 0; transform: scale(.97); } }
-@keyframes flame-light { 0%, 20% { fill: var(--faint); filter: grayscale(1) brightness(.7); transform: scale(.92); } 65% { fill: var(--mark); filter: drop-shadow(0 0 12px #ff9f0a40); transform: scale(1.05); } 100% { fill: var(--mark); filter: drop-shadow(0 0 5px #ff9f0a24); transform: scale(1); } }
+@keyframes flame-light { 0%, 20% { fill: var(--faint); filter: grayscale(1) brightness(.7); transform: scale(.92); } 65% { fill: var(--mark); filter: drop-shadow(0 0 12px #ff8f2e40); transform: scale(1.05); } 100% { fill: var(--mark); filter: drop-shadow(0 0 5px #ff8f2e24); transform: scale(1); } }
 @keyframes flame-core { 0%, 25% { opacity: 0; } 75%, 100% { opacity: 1; } }
 @keyframes streak-roll { from { transform: translateY(0); } to { transform: translateY(-50%); } }
 
@@ -518,10 +519,10 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .home-head > div { display: grid; gap: 4px; min-width: 0; }
 .home-head h1 { margin: 0; font-family: var(--font-read); font-weight: 360; letter-spacing: -.022em; }
 .home-head p { margin: 0; color: var(--muted); }
-.home-kalo { flex: none; margin: 0 -4px 0 0; padding: 4px; border: 0; background: none; perspective: 400px; }
+.home-kalo { flex: none; margin: 0 -4px 0 0; padding: 4px; border: 0; background: none; transform-origin: 50% 90%; }
 .home-kalo > span { display: block; }
-.home-kalo > span[data-turn] { animation: kalo-turn calc(300ms * var(--motion-scale)) var(--ease-settle) both; }
-@keyframes kalo-turn { from { transform: rotateY(-90deg); } }
+.home-kalo > span[data-turn] { animation: kalo-plop calc(420ms * var(--motion-scale)) ease-out both; transform-origin: 50% 92%; }
+@keyframes kalo-plop { 0% { transform: scale(1.14, .78); } 38% { transform: scale(.93, 1.09); } 66% { transform: scale(1.04, .97); } 100% { transform: none; } }
 .learning-primary {
   margin-bottom: calc(var(--space-4) + 8px); border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--raised);
   box-shadow: 0 6px 0 -4px var(--paper), 0 6px 0 -3px var(--line-strong), 0 12px 0 -8px var(--paper), 0 12px 0 -7px var(--line), var(--shadow-raised);
@@ -551,7 +552,7 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 .study-modes .mode[data-mode="exam"] { grid-column: span 2; }
 @media (max-width: 720px) { .study-modes .mode[data-mode="exam"] { grid-template-columns: auto 1fr auto; align-content: center; min-height: 60px; } .study-modes .mode[data-mode="exam"] small { grid-column: auto; } }
 @media (max-width: 359px) { .study-modes .mode[data-mode="exam"] { grid-column: auto; } }
-.exam-intro .milestone-body { gap: var(--space-4); }
+.exam-intro .milestone-body { justify-items: center; gap: var(--space-4); text-align: center; }
 .exam-sizes { width: 100%; margin: 0; border: 0; }
 .exam-sizes span { min-width: 0; }
 .question .exam-statement { margin: 0; color: var(--ink); padding: var(--space-4); border-radius: var(--radius-control); background: var(--soft); font-weight: 600; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
@@ -609,8 +610,8 @@ details.advanced > summary { display: flex; align-items: center; min-height: 44p
 /* Learning calendar: five weeks, the fill rises with the share of the daily goal. */
 .calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; max-width: 420px; }
 .calendar small { color: var(--faint); font-size: var(--fs-caption); text-align: center; }
-.calendar > span { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; color: var(--muted); background: linear-gradient(to top, #6b6760 calc(var(--share) * 100%), var(--paper) 0); font-size: var(--fs-footnote); font-weight: 500; font-variant-numeric: tabular-nums; }
-.calendar > span[data-reached] { color: var(--on-primary); background: var(--primary); font-weight: 600; }
+.calendar > span { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; color: var(--muted); background: linear-gradient(to top, #6b5423 calc(var(--share) * 100%), var(--paper) 0); font-size: var(--fs-footnote); font-weight: 500; font-variant-numeric: tabular-nums; }
+.calendar > span[data-reached] { color: var(--on-primary); background: var(--brand); font-weight: 600; }
 .calendar > span[data-rest] { border: 1.5px dashed var(--faint); }
 .calendar > span[data-today] { box-shadow: 0 0 0 2px var(--page), 0 0 0 3.5px var(--ink); }
 .calendar > span[data-future] { color: var(--line-strong); background: none; }

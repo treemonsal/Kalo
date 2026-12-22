@@ -329,7 +329,11 @@ await scenario("Gemischtes Wiederholen: Hilfe und Lückentext bleiben im richtig
     lookups.push(route.request().postDataJSON());
     await route.fulfill({ json: { front: { term: "", meanings: [] }, back: { term: "", meanings: [] } } });
   });
-  await page.reload(); await page.waitForLoadState("networkidle");
+  // The installed app shows the open reviews on its icon.
+  await page.addInitScript(() => { navigator.setAppBadge = async count => { window.testBadge = count; }; });
+  await page.reload();
+  await page.waitForFunction(() => window.testBadge === 2);
+await page.waitForLoadState("networkidle");
   await page.locator(".due-alert").click();
   const seen = new Set();
   for (let i = 0; i < 2; i++) {
@@ -713,6 +717,14 @@ await scenario("Leiste: vier Tabs, Finger gleiten, Halten zeigt die letzten Sets
   await page.mouse.move(...await centre("Sets"), { steps: 6 }); await page.mouse.up();
   await page.waitForSelector(".sets-view");
   assert.equal(await page.locator(".bottom-dock nav [aria-current=page]").innerText(), "Sets", "Gleiten wechselt den Tab");
+  // Many subjects scroll in their own row; the page keeps the width of the phone.
+  const { workspace } = await page.evaluate(async () => (await fetch("/api/workspace")).json());
+  for (const [i, subject] of ["Wirtschaft und Gesellschaft", "Kommunikation und Französisch"].entries()) await post(page, { type: "setDeckMeta", deckId: workspace.decks[i].id, subject });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await tab("Sets").click();
+  await page.waitForSelector(".subject-chips");
+  assert.ok(await page.locator(".main").evaluate(element => element.getBoundingClientRect().width) <= phone.width, "Sets-Tab bleibt so breit wie das Handy");
   await page.locator(".sets-order select").selectOption("title");
   assert.deepEqual(await page.locator(".sets-view .deck-tile .tile-title").allInnerTexts(), ["Leiste eins", "Leiste zwei"], "nach Name");
   await page.mouse.move(...await centre("Sets")); await page.mouse.down(); await page.waitForTimeout(600); await page.mouse.up();
@@ -724,12 +736,71 @@ await scenario("Leiste: vier Tabs, Finger gleiten, Halten zeigt die letzten Sets
   assert.equal(await page.locator(".dock-menu").count(), 0, "Escape schliesst");
 });
 
+await scenario("Gefühl: Druck sofort sichtbar, Set halten, Fenster wegziehen, aktiver Tab scrollt hoch", phone, async page => {
+  await save(page, "Halten eins", vocabulary);
+  await save(page, "Halten zwei", vocabulary);
+  await page.locator(".bottom-dock nav button", { hasText: "Sets" }).click();
+  const tile = page.locator(".deck-tile", { hasText: "Halten eins" });
+  const centre = async locator => { const box = await locator.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+  // Pressed at once, and still for a moment after a very short tap.
+  await page.mouse.move(...await centre(tile)); await page.mouse.down();
+  assert.equal(await tile.getAttribute("data-pressed"), "true", "Druck sofort sichtbar");
+  // Hold, slide into the menu and let go on an entry, all in one movement.
+  await page.locator(".hold-menu[open]").waitFor();
+  await page.mouse.move(...await centre(page.getByRole("menuitem", { name: "Karten" })), { steps: 4 });
+  assert.equal(await page.locator(".hold-menu [data-over]").innerText(), "Karten");
+  await page.mouse.up();
+  await page.locator(".flashcard").first().waitFor();
+  assert.equal(await page.locator(".hold-menu").count(), 0);
+  await page.goBack();
+  await tile.waitFor();
+  // With a real finger the menu stays open after letting go; arrow keys move through it.
+  const touch = await page.context().newCDPSession(page);
+  const [touchX, touchY] = await centre(tile);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: touchX, y: touchY }] });
+  await page.locator(".hold-menu[open]").waitFor();
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".hold-menu[open]").count(), 1, "Loslassen schliesst das Menü nicht");
+  await page.getByRole("menuitem", { name: "Lernen" }).focus();
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "Bearbeiten", "Pfeil hoch springt ans Ende");
+  await page.keyboard.press("Escape");
+  await page.locator(".hold-menu").waitFor({ state: "detached" });
+  await tile.click({ button: "right" });
+  await page.keyboard.press("Escape");
+  await page.locator(".hold-menu").waitFor({ state: "detached" });
+  await tile.click();
+  await page.getByRole("heading", { name: "Halten eins" }).waitFor();
+  // The active tab leads from a set back to all sets, and from there to the top.
+  await page.locator(".bottom-dock nav button", { hasText: "Sets" }).click();
+  await page.locator(".sets-view").waitFor();
+  await page.evaluate(() => { document.querySelector(".sets-view").style.minHeight = "3000px"; window.scrollTo(0, 900); });
+  await page.locator(".bottom-dock nav button", { hasText: "Sets" }).click();
+  await page.waitForFunction(() => window.scrollY === 0);
+  // A window follows the finger: a short pull springs back, a long one closes it.
+  await page.locator(".bottom-dock nav button", { hasText: "Home" }).click();
+  await page.getByRole("button", { name: "Datum eintragen" }).click();
+  const title = page.locator("#exam-date-title");
+  await page.waitForTimeout(400);
+  const [x, y] = await centre(title);
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 40, { steps: 5 }); await page.waitForTimeout(120); await page.mouse.move(x, y + 41); await page.mouse.up();
+  await page.waitForTimeout(450);
+  assert.ok(await title.isVisible(), "kurz gezogen bleibt offen");
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 190, { steps: 8 }); await page.mouse.up();
+  await title.waitFor({ state: "detached" });
+});
+
 await scenario("Fokus: Timer läuft in allen Ansichten weiter, geht in die Pause und zählt die Minuten", phone, async page => {
   await save(page, "Fokus", vocabulary);
+  await page.evaluate(() => { window.testAwake = 0; Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: async () => { window.testAwake += 1; return { released: false, release: async () => { window.testAwake -= 1; } }; } } }); });
   await page.locator(".bottom-dock nav button", { hasText: "Fokus" }).click();
   await page.getByText("15 min", { exact: true }).click();
   await page.getByRole("button", { name: "Starten" }).click();
   await page.waitForFunction(() => document.querySelector(".focus-clock").textContent.startsWith("14:"));
+  await page.waitForFunction(() => window.testAwake === 1);
+  await page.locator(".bottom-dock nav button", { hasText: "Home" }).click();
+  await page.waitForFunction(() => window.testAwake === 0);
   await page.reload();
   await page.locator(".bottom-dock nav button", { hasText: "15 min" }).waitFor();
   // Moves the end close to now instead of waiting a quarter of an hour.

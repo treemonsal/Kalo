@@ -75,6 +75,51 @@ export function finePointer() {
   return typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
 }
 
+const PRESSABLE = "button, .button, .chip, .first-way, summary, .appearance label, .file-button";
+/** A quick tap is over before the eye notices it, so the pressed look stays at least this long. */
+const PRESS_MS = 110;
+
+/**
+ * The pressed look for every control, set from one place as [data-pressed]. It starts with the finger, survives quick
+ * taps, and ends as soon as the finger scrolls away. On touch it waits a moment, so scrolling does not light up cards.
+ */
+function trackPress() {
+  let current: { element: Element; x: number; y: number; since: number; timer: number } | null = null;
+  const show = () => { if (current && !current.since) { current.since = performance.now(); current.element.setAttribute("data-pressed", "true"); } };
+  const drop = () => { if (!current) return; window.clearTimeout(current.timer); current.element.removeAttribute("data-pressed"); current = null; };
+  const down = (event: PointerEvent) => {
+    drop();
+    const element = event.target instanceof Element ? event.target.closest(PRESSABLE) : null;
+    if (!element || event.button !== 0 || element.matches(":disabled, .card-flip")) return;
+    current = { element, x: event.clientX, y: event.clientY, since: 0, timer: event.pointerType === "touch" ? window.setTimeout(show, 40) : 0 };
+    if (event.pointerType !== "touch") show();
+  };
+  const move = (event: PointerEvent) => { if (current && Math.hypot(event.clientX - current.x, event.clientY - current.y) > 12) drop(); };
+  const up = () => {
+    if (!current) return;
+    window.clearTimeout(current.timer);
+    show();
+    const { element, since } = current;
+    current = null;
+    window.setTimeout(() => element.removeAttribute("data-pressed"), Math.max(0, PRESS_MS - (performance.now() - since)));
+  };
+  // Choices tick like a native picker. The helper switch of haptic() fires the same event and must not answer itself.
+  const change = (event: Event) => { if (event.target instanceof HTMLElement && event.target.matches("select, input[type=radio], input[type=checkbox]:not([switch])")) haptic(); };
+  const click = (event: Event) => { if (event.target instanceof Element && event.target.closest(".chip, .star")) haptic(); };
+  addEventListener("pointerdown", down, { capture: true, passive: true });
+  addEventListener("pointermove", move, { capture: true, passive: true });
+  addEventListener("pointerup", up, { capture: true, passive: true });
+  addEventListener("pointercancel", drop, { capture: true, passive: true });
+  addEventListener("change", change, { capture: true });
+  addEventListener("click", click, { capture: true });
+  return () => {
+    drop();
+    removeEventListener("pointerdown", down, { capture: true }); removeEventListener("pointermove", move, { capture: true });
+    removeEventListener("pointerup", up, { capture: true }); removeEventListener("pointercancel", drop, { capture: true });
+    removeEventListener("change", change, { capture: true }); removeEventListener("click", click, { capture: true });
+  };
+}
+
 let press = { x: 0, y: 0, at: -Infinity };
 
 /**
@@ -87,7 +132,8 @@ export function trackInput() {
   const key = (event: KeyboardEvent) => { if (["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " "].includes(event.key)) root.dataset.keyboard = "true"; };
   addEventListener("pointerdown", pointer, { capture: true, passive: true });
   addEventListener("keydown", key, { capture: true });
-  return () => { removeEventListener("pointerdown", pointer, { capture: true }); removeEventListener("keydown", key, { capture: true }); };
+  const stopPress = trackPress();
+  return () => { stopPress(); removeEventListener("pointerdown", pointer, { capture: true }); removeEventListener("keydown", key, { capture: true }); };
 }
 
 /**
@@ -120,6 +166,55 @@ export function shrinkToPress(element: HTMLElement, duration = 170): Promise<voi
 }
 
 /**
+ * A window can be pulled down and thrown away like a sheet. It follows the finger, resists upwards, and leaves when it
+ * was pulled far or fast enough; its own cancel handler then closes it, exactly as Escape does.
+ */
+function pullToClose(element: HTMLDialogElement) {
+  let pull: { id: number; y: number; dy: number; lastY: number; lastAt: number; speed: number; active: boolean } | null = null;
+  let swallow = false;
+  const down = (event: PointerEvent) => {
+    swallow = false;
+    if (event.button !== 0 || !(event.target instanceof Element) || event.target.closest("button, a, input, textarea, select, label, .examples-copy, .crop-frame")) return;
+    const box = element.getBoundingClientRect();
+    if (event.clientY < box.top || event.clientY > box.bottom || event.clientX < box.left || event.clientX > box.right) return;
+    pull = { id: event.pointerId, y: event.clientY, dy: 0, lastY: event.clientY, lastAt: event.timeStamp, speed: 0, active: false };
+  };
+  const move = (event: PointerEvent) => {
+    if (!pull || event.pointerId !== pull.id) return;
+    const dy = event.clientY - pull.y;
+    if (!pull.active) { if (Math.abs(dy) < 8) return; pull.active = true; element.setPointerCapture(pull.id); }
+    const dt = Math.max(1, event.timeStamp - pull.lastAt);
+    pull.speed = .6 * pull.speed + .4 * (event.clientY - pull.lastY) / dt * 1000;
+    pull.lastY = event.clientY; pull.lastAt = event.timeStamp;
+    pull.dy = dy > 0 ? dy : dy * .16;
+    element.style.transform = "translateY(" + pull.dy + "px)";
+  };
+  const end = (event: PointerEvent) => {
+    if (!pull || event.pointerId !== pull.id) return;
+    const { dy, speed, active } = pull;
+    pull = null;
+    if (!active) return;
+    swallow = true;
+    element.style.transform = "";
+    const from = { transform: "translateY(" + dy + "px)", opacity: 1 };
+    const away = event.type === "pointerup" && (dy > 110 || dy > 24 && speed > 700);
+    const calm = prefersReducedMotion();
+    if (!away) { if (!calm) element.animate([from, { transform: "none", opacity: 1 }], { duration: motionDuration(260), easing: "cubic-bezier(.2,.8,.2,1)" }); return; }
+    const leave = () => { element.style.visibility = "hidden"; element.dispatchEvent(new Event("cancel", { cancelable: true })); };
+    if (calm) { leave(); return; }
+    void element.animate([from, { transform: "translateY(" + (dy + 160) + "px)", opacity: 0 }], { duration: motionDuration(150), easing: "ease-out" }).finished.then(leave, leave);
+  };
+  // Letting go after a pull also produces a click, which would count as a tap beside the window.
+  const click = (event: Event) => { if (swallow) { swallow = false; event.stopPropagation(); event.preventDefault(); } };
+  element.addEventListener("pointerdown", down); element.addEventListener("pointermove", move);
+  element.addEventListener("pointerup", end); element.addEventListener("pointercancel", end); element.addEventListener("click", click, { capture: true });
+  return () => {
+    element.removeEventListener("pointerdown", down); element.removeEventListener("pointermove", move);
+    element.removeEventListener("pointerup", end); element.removeEventListener("pointercancel", end); element.removeEventListener("click", click, { capture: true });
+  };
+}
+
+/**
  * Opens a modal dialog the same way everywhere: it grows from the pressed point and, if it dims the page, the
  * browser bar dims with it. Returns the cleanup for when the dialog goes away.
  */
@@ -128,5 +223,6 @@ export function openDialog(element: HTMLDialogElement | null, { dim = true } = {
   if (!element.open) element.showModal();
   growFromPress(element);
   if (dim) dimThemeColor(true);
-  return () => { if (dim) dimThemeColor(false); };
+  const release = element.classList.contains("sheet-dialog") ? pullToClose(element) : undefined;
+  return () => { release?.(); if (dim) dimThemeColor(false); };
 }

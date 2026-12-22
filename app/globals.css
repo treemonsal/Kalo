@@ -24,15 +24,22 @@
   --primary: #efe9de;
   --primary-hover: #fffaf0;
   --on-primary: #242321;
+  /* Kalo's own colours, taken from the mascot. Yellow starts something (plus, Lernen, Starten, active tab, goal) and
+     never judges: orange, green and red keep their meaning. Leaf, petal and cheek belong to the figure alone. */
+  --brand: #ffc94d;
+  --brand-deep: #e5a62c;
+  --brand-paper: #fbf3e6;
+  --leaf: #9bd94a;
+  --leaf-deep: #6eab2a;
+  --petal: #ff7bd5;
+  --cheek: #ff8a5c;
   /* Semantic colours: green knows, orange later/due (urgency), red wrong, blue selection. */
-  --mark: #ff9f0a;
-  --focus: #409cff;
-  --tint: #409cff24;
-  --tint-strong: #409cff40;
+  --mark: #ff8f2e;
+  --focus: #efe9de;
   --known-ink: #74dcae;
   --known-bg: #203b33;
   --known-line: #387a66;
-  --again-ink: #ff9f0a;
+  --again-ink: #ff8f2e;
   --again-bg: #3f301a;
   --again-line: #8a6022;
   --wrong-ink: #ff8fa0;
@@ -77,6 +84,8 @@
   --t-view: calc(320ms * var(--motion-scale));
   --ease-settle: cubic-bezier(.2, .8, .2, 1);
   --ease-spring: cubic-bezier(.34, 1.32, .64, 1);
+  /* A real spring: a small overshoot, then rest. */
+  --ease-bounce: linear(0, .24 6%, .62 14%, .92 23%, 1.05 32%, 1.075 40%, 1.04 54%, 1.005 70%, 1);
   --ease-exit: cubic-bezier(.4, 0, 1, 1);
 }
 
@@ -127,7 +136,8 @@ p { color: var(--muted); }
 .icon-l { width: 28px; height: 28px; }
 
 /* Shell */
-.shell { display: grid; grid-template-rows: auto 1fr; min-height: 100dvh; overflow-x: clip; }
+/* minmax(0, …): wide content such as a row of chips scrolls inside and never widens the page. */
+.shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100dvh; overflow-x: clip; }
 .topbar {
   position: relative; z-index: 6; display: flex; align-items: center; justify-content: space-between;
   /* The wordmark sits on the same left edge as the content column, also on wide screens. */
@@ -174,6 +184,7 @@ p { color: var(--muted); }
 }
 .bottom-dock nav button .icon-svg { width: 22px; height: 22px; }
 .bottom-dock nav button[data-active] { color: var(--ink); }
+.bottom-dock nav button[data-active] .icon-svg { color: var(--brand); }
 .dock-label { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dock-menu { position: absolute; bottom: calc(100% + 10px); left: 0; display: grid; grid-template-columns: minmax(0, 1fr); width: min(280px, 100%); padding: 6px; pointer-events: auto; border: 1px solid var(--glass-edge); border-radius: var(--radius-surface); background: var(--paper); box-shadow: var(--shadow-float); transform-origin: 90px 100%; animation: dock-menu var(--t-quick) var(--ease-settle) both; }
 .dock-menu[data-kind="create"] { left: auto; right: 0; transform-origin: calc(100% - 26px) 100%; }
@@ -182,7 +193,7 @@ p { color: var(--muted); }
 .dock-menu button .icon-svg { color: var(--muted); }
 .dock-menu button:active { background: var(--raised); }
 @keyframes dock-menu { from { opacity: 0; transform: scale(.94) translateY(6px); } }
-.bottom-dock .nav-create { pointer-events: auto; flex: none; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--glass-edge); border-radius: 50%; color: var(--on-primary); background: var(--primary); box-shadow: var(--shadow-float); }
+.bottom-dock .nav-create { pointer-events: auto; flex: none; display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--glass-edge); border-radius: 50%; color: var(--on-primary); background: var(--brand); box-shadow: var(--shadow-float); }
 .nav-create .icon-svg { width: 26px; height: 26px; }
 
 /* Controls. Every pressable thing reacts on press, not on release. */
@@ -191,9 +202,32 @@ p { color: var(--muted); }
   transition: background-color var(--t-quick) ease, border-color var(--t-quick) ease, color var(--t-quick) ease,
     opacity var(--t-quick) ease, transform var(--t-base) var(--ease-settle), box-shadow var(--t-quick) ease;
 }
-:is(.button, .icon-button, .pill-button, .text-button, .mode, .deck-tile, .continue-card, .answer, .bottom-dock button):active:not(:disabled) {
-  transform: scale(.97); transition-duration: var(--t-quick), var(--t-quick), var(--t-quick), var(--t-quick), var(--t-press), var(--t-quick);
+/* The pressed look comes from trackPress (motion.ts), so even a quick tap shows. Down is fast, back up springs.
+   Large surfaces give way a little, buttons a bit more, and small round glass controls swell and light up. */
+:is(.button, .pill-button, .text-button, .mode, .deck-tile, .continue-card, .answer, .first-way, .chip, .home-exam, .icon-button, .nav-create, .home-kalo):not(:disabled) {
+  transition: background-color var(--t-quick) ease, border-color var(--t-quick) ease, color var(--t-quick) ease, opacity var(--t-quick) ease,
+    box-shadow var(--t-quick) ease, filter var(--t-quick) ease, transform calc(380ms * var(--motion-scale)) var(--ease-bounce);
 }
+:is(.button, .pill-button, .text-button, .mode, .deck-tile, .continue-card, .answer, .first-way, .chip, .home-exam, .icon-button, .nav-create, .home-kalo)[data-pressed]:not(:disabled) { transition-duration: var(--t-press); }
+:is(.button, .pill-button, .text-button, .chip)[data-pressed]:not(:disabled) { transform: scale(.955); filter: brightness(1.1); }
+:is(.mode, .deck-tile, .continue-card, .answer, .first-way, .home-exam)[data-pressed]:not(:disabled) { transform: scale(.975); filter: brightness(1.12); }
+:is(.icon-button, .nav-create)[data-pressed]:not(:disabled) { transform: scale(1.1); filter: brightness(1.18); }
+.icon-button[data-pressed]:not(:disabled) { background: #ffffff1f; }
+.home-kalo[data-pressed] { transform: scale(1.06, .9); }
+.deck-tile[data-held] { transform: scale(1.02); border-color: var(--line-strong); }
+.bottom-dock nav button .icon-svg { transition: transform calc(380ms * var(--motion-scale)) var(--ease-bounce), color var(--t-quick) ease; }
+.bottom-dock nav button[data-pressed] .icon-svg { transform: scale(1.16); transition-duration: var(--t-press); }
+.bottom-dock nav:has([data-pressed]) { background: color-mix(in srgb, var(--glass), #fff 5%); }
+:is(.dock-menu, .hold-menu) button:is([data-pressed], [data-over]) { background: var(--raised); }
+.sheet-dialog .section-head, .sheet-body > :is(h2, p) { touch-action: none; }
+
+/* Held set: its quick menu at the tile */
+.hold-menu { position: fixed; margin: 0; width: min(260px, calc(100% - 32px)); padding: 0; border: 1px solid var(--glass-edge); border-radius: var(--radius-surface); color: var(--ink); background: var(--paper); box-shadow: var(--shadow-float); }
+.hold-menu::backdrop { background: #00000073; animation: fade-in var(--t-quick) ease both; }
+.hold-menu > div { padding: 6px; }
+.hold-menu p { margin: 0; padding: 8px var(--space-3) 6px; overflow: hidden; color: var(--muted); font-size: var(--fs-footnote); text-overflow: ellipsis; white-space: nowrap; }
+.hold-menu button { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 46px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: none; text-align: left; font-weight: 500; }
+.hold-menu button .icon-svg { color: var(--muted); }
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 10px 16px;
   border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--paper); box-shadow: var(--shadow-surface);
@@ -201,6 +235,7 @@ p { color: var(--muted); }
 }
 .button.small { min-height: 38px; padding: 7px 12px; font-size: var(--fs-footnote); }
 .button.primary { color: var(--on-primary); border-color: var(--primary); background: var(--primary); }
+.button.primary.start { border-color: var(--brand); background: var(--brand); }
 .button.destructive { color: #fff; border-color: var(--danger); background: var(--danger); }
 .button:disabled, .icon-button:disabled{ opacity: .42; }
 .icon-button {
@@ -307,7 +342,7 @@ p { color: var(--muted); }
   border: 1px solid var(--line); border-radius: var(--radius-surface); color: var(--ink); background: var(--paper); box-shadow: var(--shadow-raised); text-align: left;
 }
 .continue-card.compact { box-shadow: var(--shadow-surface); }
-.continue-card.compact .continue-go { width: 40px; height: 40px; border-radius: 50%; color: var(--on-primary); background: var(--primary); }
+.continue-card.compact .continue-go { width: 40px; height: 40px; border-radius: 50%; color: var(--on-primary); background: var(--brand); }
 .continue-copy { display: grid; flex: 1; gap: 4px; min-width: 0; }
 .continue-copy strong { font-size: var(--fs-title); font-weight: 600; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .continue-card.compact strong { font-size: var(--fs-headline); }
@@ -377,9 +412,9 @@ details > summary { color: var(--ink); font-weight: 600; }
   .study-modes .mode:not(.lead) small { grid-column: auto; }
 }
 .mode.lead small { grid-column: auto; }
-.mode.lead:not([data-quiet]) { border-color: transparent; color: var(--on-primary); background: var(--primary); }
+.mode.lead:not([data-quiet]) { border-color: transparent; color: var(--on-primary); background: var(--brand); }
 .mode.lead:not([data-quiet]) .mode-icon { color: var(--on-primary); }
-.mode.lead:not([data-quiet]) small { color: inherit; opacity: .72; }
+.mode.lead:not([data-quiet]) small { color: inherit; opacity: .86; }
 @media (hover: hover) and (pointer: fine) { button.mode.lead:not([data-quiet]):hover:not(:disabled) { background: var(--primary-hover); border-color: transparent; } }
 .options-panel { padding-block: var(--space-3); }
 .options-panel summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 32px; }

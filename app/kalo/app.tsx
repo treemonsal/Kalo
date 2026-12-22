@@ -11,6 +11,7 @@ import { play } from "./sound";
 import CardViewer, { type UndoResult } from "./card-viewer";
 import ChatView from "./chat-view";
 import DeckView from "./deck-view";
+import { useAppBadge } from "./device";
 import EditorView from "./editor-view";
 import ExamDateDialog from "./exam-date-dialog";
 import { EmptyState, ErrorBanner, LibrarySkeleton, Toast, useConfirm, type Problem } from "./feedback";
@@ -25,6 +26,7 @@ import StreakCelebration from "./streak-celebration";
 import { HelpContext } from "./examples-button";
 import { tabName, useNavigation } from "./navigation";
 import FocusView from "./focus-view";
+import { SetActionsContext, type SetActions } from "./set-menu";
 import SetsView from "./sets-view";
 import TabBar from "./tab-bar";
 import { growFromPress, motionDuration, trackInput } from "./motion";
@@ -630,6 +632,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const homeDueCount = homeDueSets.reduce((total, item) => total + item.count, 0);
   // Keeps sending the in-app reminder for people who switched it on earlier.
   useReminders(accountId, homeDueCount, time);
+  useAppBadge(workspace ? homeDueCount : null);
   const dueByDeck = new Map<string, number>();
   dueSets.forEach(item => dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count));
   const nextReview = Object.entries(workspace?.reviews ?? {}).reduce((next, [key, item]) => {
@@ -664,6 +667,18 @@ export default function Kalo({ accountId }: { accountId: string }) {
   // «Jetzt lernen» from the focus timer does what the main card on Home does.
   const step = workspace && nextStep(workspace, time, lastActivity?.mode === "cards" ? lastActivity.deckId : undefined, activeHomeDecks);
   const learnNext = recent ? recent.onOpen : step && step.kind !== "done" ? () => runStep(step) : undefined;
+  /** Holding a set: the same starts as inside the set, without opening it first. An open round of the set goes on. */
+  const setActions: SetActions = {
+    learn: target => {
+      const paused = workspace?.pausedSessions?.find(item => item.deckId === target.id);
+      if (session && !session.done && session.deckId === target.id) resume();
+      else if (paused) void resumeSaved(paused);
+      else void start("learn", { target, side: "front" });
+    },
+    cards: target => { setDeckId(target.id); setDirection("front"); openCards(target, "front", "all"); },
+    exam: target => { setDeckId(target.id); setDirection("front"); setFilter("all"); navigate("exam"); },
+    edit: target => { setDeckId(target.id); edit(target); },
+  };
   const writingBusy = busy || sync.phase === "blocked";
 
   async function discardPending() {
@@ -673,7 +688,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   return (
-    <div className="shell" data-view={view === "exam" ? "study" : view}>
+    <SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view}>
       <a className="skip-link" href="#inhalt">Zum Inhalt</a>
       <header className="topbar">
         {/* While learning, the wordmark stays as a quiet mark in the round's own row and does not lead out of the round. */}
@@ -789,10 +804,10 @@ export default function Kalo({ accountId }: { accountId: string }) {
           <button className="button primary" onClick={returnToDeck}>Zurück</button></EmptyState>}
       </main>
       {/* Outside the top bar: its backdrop filter would otherwise anchor this fixed dock to the bar. */}
-      <TabBar tab={tab} onTab={navigate} onCreate={() => { setDeckId(""); edit(); }} onNotice={setNotice} profile={data?.profile}
+      <TabBar tab={tab} root={view === tab} onTab={navigate} onCreate={() => { setDeckId(""); edit(); }} onNotice={setNotice} profile={data?.profile}
         recent={workspace ? recentDecks(workspace, 3) : []} onOpenDeck={openDeck} onImport={() => importText("new")} onChat={() => { setDeckId(""); openChat(); }} />
       {confirmDialog}
       {celebrate && <StreakCelebration previous={celebrate.previous} days={celebrate.streak} onClose={() => setCelebrate(null)} />}
-    </div>
+    </div></SetActionsContext>
   );
 }

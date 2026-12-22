@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { apply as applyShuffled, dayOf, empty, question, type Action, type Workspace } from "../lib/learning.ts";
 import { badges, newBadge, records } from "../lib/badges.ts";
-import { dayGreeting, dayNote, examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week } from "../lib/progress.ts";
+import { filterSets } from "../lib/sets.ts";
+import { calendar, dayGreeting, dayNote, examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week } from "../lib/progress.ts";
 
 const keep = <T,>(items: T[]) => items;
 const apply = (state: Workspace, action: Action, time: number) => applyShuffled(state, action, time, keep);
@@ -214,4 +215,33 @@ test("Begrüssung und Satz zum Tag", () => {
   assert.equal(dayNote(withDays({ [day(0)]: 19 }), now), "Noch 1 Punkt bis zum Tagesziel.");
   assert.equal(dayNote(withDays({ [day(-1)]: 20, [day(0)]: 5 }), now), "Noch 15 Punkte für Tag 2 deiner Serie.");
   assert.equal(dayNote(withDays({ [day(-1)]: 20, [day(0)]: 20 }), now), "Tagesziel erreicht, 2 Tage in Folge.");
+});
+
+test("Sets-Tab: Suche in Titel, Fach und Karten, Reihenfolge nach Name, Prüfung und Stand", () => {
+  let s = deck(deck(deck(empty(), "Zins"), "Aufsatz 10"), "Aufsatz 2");
+  const id = (title: string) => s.decks.find(item => item.title === title)!.id;
+  s = apply(s, { type: "setDeckMeta", deckId: id("Zins"), subject: "W&G", examDate: day(9) }, now);
+  s = apply(s, { type: "setDeckMeta", deckId: id("Aufsatz 2"), examDate: day(3) }, now);
+  const titles = (options: Partial<Parameters<typeof filterSets>[1]>) => filterSets(s, { search: "", subject: null, order: "title", ...options }, now).map(item => item.title);
+  assert.deepEqual(titles({}), ["Aufsatz 2", "Aufsatz 10", "Zins"], "Zahlen im Namen zählen als Zahlen");
+  assert.deepEqual(titles({ order: "exam" }), ["Aufsatz 2", "Zins", "Aufsatz 10"], "ohne Termin zuletzt");
+  assert.deepEqual(titles({ search: " w&g " }), ["Zins"]);
+  assert.deepEqual(titles({ search: "aufsatz 10 3" }), ["Aufsatz 10"], "findet auch Karten");
+  assert.deepEqual(titles({ subject: "W&G" }), ["Zins"]);
+  assert.deepEqual(titles({ search: "gibt es nicht" }), []);
+  assert.equal(s.decks.length, 3, "das Sortieren lässt das Konto unberührt");
+});
+
+test("Lernkalender: fünf ganze Wochen ab Montag, Anteil am Ziel, Zukunft leer", () => {
+  let s = deck(empty(), "A");
+  const d = s.decks[0];
+  for (const card of d.cards.slice(0, 5)) s = apply(s, { type: "sortCard", deckId: d.id, cardId: card.id, direction: "front", known: true }, now);
+  const days = calendar(s, now);
+  assert.equal(days.length, 35);
+  assert.equal(new Date(days[0].key + "T12:00:00Z").getUTCDay(), 1, "beginnt am Montag");
+  const today = days.find(item => item.today)!;
+  assert.equal(today.key, day(0));
+  assert.equal(today.points, 5);
+  assert.ok(today.share > 0 && today.share < 1 && !today.reached);
+  assert.deepEqual(days.slice(-4).map(item => [item.future, item.points]), Array(4).fill([true, 0]), "Mittwoch: vier Tage kommen noch");
 });

@@ -90,7 +90,7 @@ export default function ExamView({ deck, cards, direction, onSort, onLeave, onPr
           {sizes.map(value => <label key={value}><input type="radio" name="exam-size" checked={size === value} onChange={() => setSize(value)} /><span>{value}</span></label>)}
         </fieldset>}
       </div>
-      <Dock main={<button className="button primary" autoFocus={finePointer()} onClick={enough ? begin : () => onLeave(false)}>{enough ? "Prüfung starten" : "Zum Set"}</button>} />
+      <Dock main={<button className={"button primary" + (enough ? " start" : "")} autoFocus={finePointer()} onClick={enough ? begin : () => onLeave(false)}>{enough ? "Prüfung starten" : "Zum Set"}</button>} />
     </section></>;
 
   if (phase === "done") {

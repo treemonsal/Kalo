@@ -1,6 +1,6 @@
 # Kalo: Übergabe für einen neuen Agent
 
-Stand: 30.11.2026, GitHub `main` bei `2ec2b3d` (Merge von PR #15). Dieses Dokument ersetzt als Einstieg die älteren Übergaben unter `docs/` (siehe Abschnitt 13). Bei Widersprüchen gilt dieses Dokument, danach der Code.
+Stand: 22.12.2026, GitHub `main`. Dieses Dokument ersetzt als Einstieg die älteren Übergaben unter `docs/` (siehe Abschnitt 13). Bei Widersprüchen gilt dieses Dokument, danach der Code.
 
 ## 1. Produkt in einem Satz
 
@@ -23,7 +23,7 @@ Nutzer und Auftraggeber: Tim, KV-Lernender. Er schreibt Deutsch mit Schweizer Re
 | Datenbank | Cloudflare D1 (SQLite), Binding `DB`, Schema mit Drizzle (`db/schema.ts`, Migration `drizzle/0000_optimal_red_shift.sql`) | Z |
 | Validierung | zod 3 an jeder Schnittstelle | Z |
 | Lernplanung | `ts-fsrs` 6 (FSRS-7, Retention 0.9, Lernschritte 1m/10m) | Z: Bibliothek. F: Parameter |
-| Styles | Eigenes CSS mit Tokens (`light-dark()`), kein Tailwind im UI-Code trotz Abhängigkeit | F |
+| Styles | Eigenes CSS mit Tokens (nur dunkel), kein Tailwind im UI-Code trotz Abhängigkeit | F |
 | Identität | Header `oai-authenticated-user-id/-email/-full-name`, von Sites gesetzt (`app/chatgpt-auth.ts`, `lib/service.ts` `ownerOf`, `nameOf`) | Z |
 | Push | Web Push mit VAPID (`lib/push.ts`), Cron-Handler `scheduled` in `worker/index.ts` | Z: Technik. Live nicht eingerichtet |
 | Wörterbuch | Wiktionary REST (`lib/explanations.ts`), nur kurze Begriffe | Z: Datenschutzregel |
@@ -40,14 +40,19 @@ app/
   layout.tsx, page.tsx      Einstieg, lädt Design/Theme aus Cookies
   globals.css               Tokens, Basis, Shell, Controls, Library, Formulare, Deck, Editor
   styles/learning.css       Kartenmodus, Lernrunden, Chat, Einstellungen, schmale Screens, Barrierefreiheit
+  styles/mascot.css         Bewegungen von Kalo
   styles/screens.css        Tagesschleife, Profil, Statistik, Duell, Beispiele, spätere Ergänzungen
   api/workspace/route.ts    Haupt-API (GET/POST) → lib/service.ts api()
   api/explain/route.ts      Wörterbuch für eine Karte → explainApi()
   mcp/route.ts              ChatGPT-Plugin (JSON-RPC MCP) → mcp()
   kalo/                     UI, eine Datei pro Ansicht
     app.tsx                 Wurzelkomponente: Daten, Sync, Ansichten, Dock (~760 Zeilen)
-    navigation.ts           Verlauf/Tabs (Home|Profil), navigate, goBack
-    motion.ts               Federn, Haptik, growFromPress, openDialog, trackInput
+    navigation.ts           Verlauf/Tabs (Home|Sets|Fokus|Profil), navigate, goBack
+    motion.ts               Federn, Haptik, growFromPress, openDialog, trackInput, trackPress, pullToClose
+    tab-bar.tsx, hold.ts, set-menu.tsx   Leiste, Halten und Gleiten, Schnellmenü
+    focus-view.tsx, use-focus.ts, focus-sound.ts   Fokus-Timer und erzeugte Klänge
+    exam-view.tsx, sets-view.tsx, mascot.tsx   Probeprüfung, Sets-Tab, Kalo
+    device.ts               Zahl am App-Icon, Bildschirm wach halten
     theme.ts                Graphit-Farbe der Statusleiste inkl. Abdunkeln
     home-, deck-, card-viewer, flashcard, card-face, study-, editor-, import-, chat-,
     profile-, profile-editor, stats-, settings-, duel-view …
@@ -58,11 +63,14 @@ lib/
   progress.ts               Tagesziel, Serie, Woche, Stufen, Prüfungspensum, nächster Schritt
   service.ts                API, AccountStore (D1), Profil, Bilder, MCP, explainApi
   social.ts                 Freunde, Teilen, Duelle, Push-Einstellungen
+  exam.ts, badges.ts        Probeprüfung mit Note, Abzeichen
+  focus.ts, sets.ts, mascot.ts   Timer, Suche und Reihenfolge, Szene und Wachstum
   examples.ts               Lösung in Beispielen ausblenden, Lückentext
   explanations.ts           Wiktionary-Abfrage und -Aufbereitung
   picture.ts                Profilbilder in eigenen Zeilen
   push.ts, legacy-preferences.ts, sample.ts, swipe.ts, viewport-lock.ts, connector*.{ts,mts}
 db/schema.ts, drizzle/      D1-Schema und Migration
+widgets/                    Zwei Widgets für die Claude-App, unabhängig von der Site
 worker/index.ts             Worker-Einstieg: fetch (vinext) und scheduled (Push)
 tests/*.test.ts             Unit- und API-Tests (node:test, In-Memory-SQLite)
 tests/e2e/app.e2e.mjs       Browserprüfungen (Playwright) gegen den Dev-Server
@@ -78,8 +86,9 @@ docs/                       Übergaben, Pläne, Design-Doku
 - **Lernen, Pauken, Wiederholen:** Multiple Choice, danach Schreiben (eine Karte sitzt erst nach zwei geschriebenen richtigen Antworten), höchstens 4 Runden pro Einheit, Gold-Karten, Combo. Wiederholen mit 4 Stufen und angezeigtem nächstem Abstand. Wischen geht weiter. Nach einer falschen Antwort erscheint ein Beispiel.
 - **Beispiele:** Feld `examples` pro Karte. Vor dem Antworten ist die Lösung durch `___` ersetzt. Wiktionary-Beispiele lassen sich übernehmen, aus Beispielen entstehen Lückentext-Karten, und «In ChatGPT vertiefen» ist eingebaut.
 - **Editor und Import:** Karten, Varianten, Beispiele, Prüfung und Fach. Import aus Tab-, Semikolon- oder CSV-Text. ChatGPT-Auftrag.
-- **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, alle Sets mit Suche, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
+- **Profil:** Bild (Ausschnitt wählbar), Name, Kennzahlen, Lernkalender, Abzeichen, Freunde (bis 50), Statistik (Woche, Fächer-Stufen, Sets), Einstellungen (Tagesziel, Töne, Erinnerungen, Speicher, Sicherung und Wiederherstellung als JSON, Chat-Link, Abmelden).
 - **Steingrau-Runde (22.12.):** hellere Palette, freies Wischen, Zähler in der Fortschrittszeile, Set neu starten, Probeprüfung (`lib/exam.ts`), Abzeichen (`lib/badges.ts`, Feld `records` im Lernstand). Gerät und Server wenden Aktionen über `applyTracked` an, damit beide dieselben Bestwerte haben. Details in [site-design-choice.md](site-design-choice.md).
+- **Zweite Runde (22.12.):** Sets-Tab mit Suche und Reihenfolge, Fokus-Timer mit Klang, Kalo als wachsender Taro-Keimling, Lernkalender, Schnellmenü beim Halten eines Sets, Zahl am App-Icon. Details in [site-design-choice.md](site-design-choice.md).
 - **Quizlet-Runde (30.11.):** Vorschaukarte auf der Set-Seite, Liste nach Stand, Zuordnen-Spiel, Vorlesen, automatisches Weiter nach richtigen Antworten. Details und Begründungen in [PRODUCT-AUDIT.md](PRODUCT-AUDIT.md).
 - **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
 - **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
@@ -125,6 +134,10 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Orange (`--again-ink`, `--mark`) für «Noch nicht», Fälligkeit und Dringlichkeit, Grün für «Kann ich», Rot nur für falsche Antworten | Orange war von Tim bewusst gewählt («sense of urgency») | N |
 | Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
 | Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); seit 22.12.2026 als helleres Steingrau `#242321` | Wunsch von Tim | N |
+| Vier Tabs Home, Sets, Fokus, Profil mit Plus daneben | Wunsch von Tim (22.12.2026) | N |
+| Kalo als gelber Taro-Keimling mit vielen Tätigkeiten, dieselbe Figur und Farbe im Icon (`--brand #ffc94d`) | Von Tim aus vier Entwürfen gewählt; frühere Figuren (Karte, Lesezeichen) hat er verworfen, weil sie zu sehr an Claude erinnerten | N |
+| Blätter wachsen mit dem Tagesziel, Szenenwahl, Orange `#ff8f2e` | Umsetzung durch Claude | F |
+| Tippgefühl: Druck sofort sichtbar, Halten, Gleiten, Fenster wegziehen | Wunsch von Tim, Vorbild Claude-App | N |
 | Zähler im Kartenmodus weiss, Farbe nur als kurzes Aufleuchten. Karte folgt dem Finger in jede Richtung | Wunsch von Tim (21.12.) | N |
 | Vorlesesprache in den Lernoptionen statt auf der Karte, jedes Set auf Home nur einmal | Von Tim bestätigt (21.12.) | N |
 | Animationen 20 % ruhiger, nichts soll gestresst wirken. Ansichten und Dialoge wachsen aus dem Druckpunkt | Wunsch von Tim | N (Werte F) |
@@ -168,7 +181,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 126 grün (22.12.2026). Browserprüfungen: 22 Szenarien in `tests/e2e/app.e2e.mjs`.
+- Unit-Tests: 134 grün (22.12.2026). Browserprüfungen: 25 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
 
 ## 11. Git, CI und Deploy
 
