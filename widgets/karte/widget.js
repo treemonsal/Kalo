@@ -49,7 +49,7 @@ function pick(s, day) {
   return (due[0] ?? rest.find(c => !rec(c)) ?? rest.sort(early)[0]).front;
 }
 
-const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#242321", CARD = "#383633", BRAND = "#FFC94D", GREEN = "#74DCAE", ORANGE = "#FF9A45";
+const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#161513", CARD = "#2B2926", BRAND = "#FFC94D", GREEN = "#74DCAE", ORANGE = "#FF9A45";
 const FULL = { maxWidth: "infinity", maxHeight: "infinity" }, WIDE = { maxWidth: "infinity" }, LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const ROOT = { containerBackground: { linear: [GROUND, GROUND] }, tint: GREEN, color: INK, lineGap: 3, padding: 4, ...FULL };
 const t = (s, font, o = {}) => Text(String(s), { font, color: INK, lineLimit: 1, ...o });
@@ -57,8 +57,8 @@ const gray = (s, font = 13, o = {}) => t(s, font, { color: GRAY, ...o });
 const word = (s, font, o = {}) => t(s, font, { design: "serif", weight: "medium", lineLimit: 3, ...o });
 const pill = (label, action, args, ink, ground, o = {}) => Button({ action, args, hidden: o.hidden }, t(label, 15, { weight: "semibold", color: ink, background: ground, clip: "capsule", height: 40, ...WIDE, ...o, hidden: undefined }));
 const flip = o => pill("Umdrehen", "flip", undefined, GROUND, INK, o);
-const known = o => pill("Kann ich", "rate", { known: true }, GREEN, "#203B33", o);
-const again = o => pill("Noch nicht", "rate", { known: false }, ORANGE, "#4A3619", o);
+const known = o => pill("Kann ich", "rate", { known: true }, GREEN, "#17322B", o);
+const again = o => pill("Noch nicht", "rate", { known: false }, ORANGE, "#33260F", o);
 const back = (s, o) => pill("Rückgängig", "undo", undefined, INK, CARD, { weight: "regular", hidden: !s.undo, ...o });
 const icon = (name, label, known, ink, ground) => Button({ action: "rate", args: { known } }, Icon(name, { label, font: 17, weight: "bold", color: ink, background: ground, clip: "capsule", height: 36, ...WIDE }));
 
@@ -98,8 +98,8 @@ const grown = ctx => { const n = doneToday(ctx); return n >= GOAL ? 3 : n * 2 >=
 function stack(ctx, w, h, size) {
   const s = ctx.state, c = cardOf(s), left = GOAL - doneToday(ctx);
   const edge = (inset, down, fill, on) => RoundedRectangle({ radius: 16, fill, width: w - inset * 2, height: h + down, hidden: !on });
-  return Button({ action: "flip" }, ZStack({ align: "top", width: w, height: h + 10 }, edge(16, 10, "#302E2B", left > 2), edge(8, 5, "#3A3834", left > 1),
-    VStack({ align: "leading", spacing: 4, width: w, height: h, padding: 14, background: "#45423D", cornerRadius: 16 },
+  return Button({ action: "flip" }, ZStack({ align: "top", width: w, height: h + 10 }, edge(16, 10, "#201F1C", left > 2), edge(8, 5, "#262421", left > 1),
+    VStack({ align: "leading", spacing: 4, width: w, height: h, padding: 14, background: CARD, cornerRadius: 16 },
       gray(s.back ? c.front : c.topic, 13, LEFT), word(s.back ? c.back : c.front, (s.back ? c.back : c.front).length > 20 ? (size > 20 ? 20 : 17) : size, { ...FULL, frameAlign: "leading" }))));
 }
 const goalLine = ctx => { const n = doneToday(ctx); return n >= GOAL ? "Ziel erreicht" : "Heute " + n + " von " + GOAL; };
@@ -154,7 +154,7 @@ widget = {
     if (f === "small") {
       const text = s.back ? c.back : c.front, long = Math.max(...text.split(" ").map(x => x.length)), size = text.length > 18 || long > 11 ? 15 : long > 9 ? 17 : 20;
       return VStack({ ...ROOT, align: "leading", spacing: 0 }, HStack({ spacing: 4, height: s.back ? 22 : 28 }, gray(s.back ? c.front : goalShort(ctx), 13, LEFT), s.back ? null : kalo(mood(ctx), 28, grown(ctx))), word(text, size, { ...FULL, frameAlign: "leading" }),
-        VStack({ margin: { horizontal: -4, bottom: -4 }, padding: { top: 4 } }, HStack({ spacing: 8 }, s.back ? [icon("x", "Noch nicht", false, ORANGE, "#4A3619"), icon("check", "Kann ich", true, GREEN, "#203B33")]
+        VStack({ margin: { horizontal: -4, bottom: -4 }, padding: { top: 4 } }, HStack({ spacing: 8 }, s.back ? [icon("x", "Noch nicht", false, ORANGE, "#33260F"), icon("check", "Kann ich", true, GREEN, "#17322B")]
           : [flip({ height: 36, font: 13 }), Button({ action: "undo", hidden: !s.undo }, Icon("arrow-bend-up-left", { label: "Rückgängig", font: 17, color: GRAY, width: 32, height: 36 }))])));
     }
     if (f === "medium") { const col = 118;

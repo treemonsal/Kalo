@@ -28,7 +28,7 @@ function answers(s) {
 }
 const two = s => { const all = answers(s), a = askOf(s).a, other = all.find(x => x !== a); return all.filter(x => x === a || x === other); };
 
-const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#242321", TILE = "#45423D", BRAND = "#FFC94D", GREEN = "#74DCAE", RED = "#FF9C9C";
+const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#161513", TILE = "#2B2926", BRAND = "#FFC94D", GREEN = "#74DCAE", RED = "#FF9C9C";
 const FULL = { maxWidth: "infinity", maxHeight: "infinity" }, WIDE = { maxWidth: "infinity" }, LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const ROOT = { containerBackground: { linear: [GROUND, GROUND] }, tint: GREEN, color: INK, lineGap: 3, padding: 4, ...FULL };
 const t = (s, font, o = {}) => Text(String(s), { font, color: INK, lineLimit: 1, ...o });
@@ -69,7 +69,7 @@ const grown = s => (s.run >= 5 ? 3 : s.run >= 3 ? 2 : s.run ? 1 : 0);
 // Ein Antwortfeld. Nach dem Tipp: richtig grün mit Haken, falsch gewählt rot mit Kreuz, der Rest tritt zurück.
 function tile(s, a, height, font) {
   const right = a === askOf(s).a, mine = a === s.picked, on = s.picked && (right || mine), color = right ? GREEN : RED;
-  const face = HStack({ spacing: 6, height, ...WIDE, padding: { horizontal: font > 13 ? 12 : 10 }, cornerRadius: 12, background: on ? (right ? "#203B33" : "#4B2A2D") : TILE },
+  const face = HStack({ spacing: 6, height, ...WIDE, padding: { horizontal: font > 13 ? 12 : 10 }, cornerRadius: 12, background: on ? (right ? "#17322B" : "#371F22") : TILE },
     t(a, font, { weight: "semibold", color: on ? color : INK, ...LEFT }), on ? Icon(right ? "check" : "x", { label: right ? "richtig" : "falsch", font: font, weight: "bold", color }) : null);
   return s.picked ? VStack({ opacity: on ? 1 : 0.6 }, face) : Button({ action: "pick", args: { a } }, face);
 }
@@ -105,7 +105,7 @@ widget = {
   render(ctx) {
     const s = ctx.state, now = askOf(s), f = ctx.family, w = ctx.width - 40, long = now.q.length > 14, ok = s.picked === now.a;
     if (f === "small") return VStack({ ...ROOT, align: "leading", spacing: 0 }, asks(s, now.q.length > 20 ? 13 : long ? 15 : 17, { height: 42, maxHeight: undefined }), Spacer({ minLength: 4 }),
-      VStack({ spacing: 8, margin: { horizontal: -4, bottom: -4 } }, s.picked ? [t(now.a, 13, { weight: "semibold", color: ok ? GREEN : INK, height: 36, ...LEFT, padding: { horizontal: 10 }, cornerRadius: 12, background: ok ? "#203B33" : "#4B2A2D" }),
+      VStack({ spacing: 8, margin: { horizontal: -4, bottom: -4 } }, s.picked ? [t(now.a, 13, { weight: "semibold", color: ok ? GREEN : INK, height: 36, ...LEFT, padding: { horizontal: 10 }, cornerRadius: 12, background: ok ? "#17322B" : "#371F22" }),
         next({ height: 36, font: 13, text: ok ? "Richtig, weiter" : "Falsch, weiter" })]
         : two(s).map(a => tile(s, a, 36, 13))));
     const all = answers(s), pairs = (h, font) => Grid({ hSpacing: 8, vSpacing: 8, margin: { horizontal: -4 } }, GridRow(tile(s, all[0], h, font), tile(s, all[1], h, font)), GridRow(tile(s, all[2], h, font), tile(s, all[3], h, font)));
