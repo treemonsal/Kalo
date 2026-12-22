@@ -1,5 +1,5 @@
 /**
- * Start pictures for the installed app on iPhone and iPad: while it loads, Kalo stands on stone grey instead of an empty
+ * Start pictures for the installed app on iPhone and iPad: while it loads, Kalo stands on graphite instead of an empty
  * page. iOS only takes a picture that has exactly the size of the screen, so there is one per size, upright.
  * Width, height in points and the pixel density. The files come from `node scripts/start-images.mjs`.
  */

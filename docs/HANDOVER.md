@@ -25,7 +25,7 @@ Nutzer und Auftraggeber: Tim, KV-Lernender. Er schreibt Deutsch mit Schweizer Re
 | Lernplanung | `ts-fsrs` 6 (FSRS-7, Retention 0.9, Lernschritte 1m/10m) | Z: Bibliothek. F: Parameter |
 | Styles | Eigenes CSS mit Tokens (nur dunkel), kein Tailwind | F |
 | Identität | Header `oai-authenticated-user-id/-email/-full-name`, von Sites gesetzt (`app/chatgpt-auth.ts`, `lib/service.ts` `ownerOf`, `nameOf`) | Z |
-| Push | Web Push mit VAPID (`lib/push.ts`), Cron-Handler `scheduled` in `worker/index.ts` | Z: Technik. Live nicht eingerichtet |
+| Push | Web Push mit VAPID (`lib/push.ts`), Cron-Handler `scheduled` in `worker/index.ts` | Z: Technik. Live nicht möglich, solange Sites keine Zeitpläne kennt (siehe Abschnitt 9). Ersatz: Kalendereintrag über `lib/reminder-calendar.ts` und `app/api/calendar` |
 | Wörterbuch | Wiktionary REST (`lib/explanations.ts`), nur kurze Begriffe | Z: Datenschutzregel |
 
 Architekturprinzipien:
@@ -44,6 +44,7 @@ app/
   styles/mascot.css         Bewegungen von Kalo
   styles/screens.css        Tagesschleife, Profil, Statistik, Duell, Beispiele, spätere Ergänzungen
   api/workspace/route.ts    Haupt-API (GET/POST) → lib/service.ts api()
+  api/calendar/route.ts     Tägliche Erinnerung als Kalendereintrag (.ics), ohne Anmeldung
   api/explain/route.ts      Wörterbuch für eine Karte → explainApi()
   mcp/route.ts              ChatGPT-Plugin (JSON-RPC MCP) → mcp()
   kalo/                     UI, eine Datei pro Ansicht
@@ -73,6 +74,7 @@ lib/
   social.ts                 Freunde, Teilen, Duelle, Push-Einstellungen
   spelling.ts               Lockere und strenge Korrektur, abweichende Buchstaben
   exam.ts, badges.ts        Probeprüfung mit Note, Abzeichen
+  reminder-calendar.ts      Text des Kalendereintrags für die Erinnerung
   focus.ts, sets.ts, mascot.ts   Timer, Suche und Reihenfolge, Szene und Wachstum
   examples.ts               Lösung in Beispielen ausblenden, Lückentext
   explanations.ts           Wiktionary-Abfrage und -Aufbereitung
@@ -146,7 +148,7 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Sprache der UI Deutsch, Schweizer Rechtschreibung, wenige Wörter, keine Emojis | Wunsch von Tim | N |
 | Orange (`--again-ink`, `--mark`) für «Noch nicht», Fälligkeit und Dringlichkeit, Grün für «Kann ich», Rot nur für falsche Antworten | Orange war von Tim bewusst gewählt («sense of urgency») | N |
 | Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
-| Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); seit 22.12.2026 als helleres Steingrau `#242321` | Wunsch von Tim | N |
+| Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); vom 22.12.2026 kurz als helleres Steingrau `#242321`, seither wieder Graphit `#161513` mit einem einzigen Flächenton `#211f1d` und gelbem Hauptknopf | Wunsch von Tim nach Bildvergleich | N |
 | Vier Tabs Home, Sets, Fokus, Profil mit Plus daneben | Wunsch von Tim (22.12.2026) | N |
 | Kalo als gelber Taro-Keimling mit vielen Tätigkeiten, Farbe `--brand #ffc94d` | Von Tim aus vier Entwürfen gewählt; frühere Figuren (Karte, Lesezeichen) hat er verworfen, weil sie zu sehr an Claude erinnerten | N |
 | Blätter wachsen mit dem Tagesziel, Szenenwahl, Orange `#ff8f2e` | Umsetzung durch Claude | F |
@@ -177,7 +179,7 @@ Node ≥ 22.13, CI nutzt Node 24.
 ## 9. Bekannte Probleme und technische Schulden
 
 1. **Ganzes Konto pro Aktion.** Jede Aktion liest das ganze Konto; geschrieben wird bei grossen Konten nur das betroffene Set. Mit 15,5 MB (rund 28'000 Karten) startet die App auf einem viermal gebremsten Prozessor in gut 3 Sekunden, ein Wisch bleibt schnell, ein Stern dauert rund 2 Sekunden. Wer mehr will, muss Sets einzeln laden und das Journal darauf ausrichten.
-2. **Push-Erinnerungen** sind gebaut, live aber nicht eingerichtet (VAPID-Secrets und Cron `*/15 * * * *` in Sites fehlen).
+2. **Push-Erinnerungen** sind gebaut, laufen live aber nicht. Secrets lassen sich in Sites eintragen, Zeitpläne nicht: Die [Sites-Doku](https://learn.chatgpt.com/docs/sites) kennt keinen Cron und schliesst Hintergrunddienste aus (Stand 22.12.2026). Dafür bräuchte es einen Zeitgeber ausserhalb, der eine Route aufruft (zum Beispiel GitHub Actions, kostet Laufzeit). Bis dahin trägt «Einstellungen, Erinnerung» einen täglichen Termin im Kalender des Handys ein.
 3. **Nie auf echtem iPhone systematisch geprüft:** Haptik (Trick mit verstecktem Switch), Abdunkeln der Statusleiste über `theme-color`, Gesten, Silbentrennung.
 4. **Deploy ist manuell:** Merge auf GitHub ≠ Live. Das Quellrepo von Sites ist getrennt, Tim stösst Updates an.
 5. **Mehrere Agents arbeiten parallel** (Claude und ChatGPT/Codex pushen auf `main`). Vor jeder Arbeit `git fetch origin main` und darauf aufbauen.
@@ -237,7 +239,7 @@ npm run e2e                 # braucht laufenden Dev-Server
   - Spielmodus «Zuordnen» auf Zeit
 
   Vor dem Bau bei Tim nachfragen.
-- Push live einrichten, iPhone-Prüfung, ob die zuletzt gemergten Stände in Sites veröffentlicht sind (bei Tim erfragen).
+- Kalendereintrag auf einem echten iPhone prüfen (auch aus der installierten App), Entscheid zu Push mit Zeitgeber ausserhalb von Sites, iPhone-Prüfung, ob die zuletzt gemergten Stände in Sites veröffentlicht sind (bei Tim erfragen).
 - README auf diesen Stand bringen, alte Branches aufräumen (Rechte nötig).
 
 Ältere Dokumente (Historie, teils überholt):

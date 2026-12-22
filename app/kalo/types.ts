@@ -40,5 +40,4 @@ export type LastActivity =
 
 export const row = (card: CardInput & { id?: string } = { front: "", back: "" }): EditCard => ({ ...card, row: crypto.randomUUID() });
 export const freshEditor = (): Editor => ({ title: "", cards: [row(), row()] });
-export const dateFormat = new Intl.DateTimeFormat("de-CH", { dateStyle: "medium", timeStyle: "short" });
 export const plural = (count: number, one: string, many: string) => count + " " + (count === 1 ? one : many);

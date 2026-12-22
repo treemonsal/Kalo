@@ -163,3 +163,13 @@ Anlass: Tim fragte, was andere Lern-Apps besser machen. Drei Lücken liessen sic
 - **Zweimal geschrieben zählt mehr als weggewischt:** Eine Karte, die vorher mit «Noch nicht» weggewischt wurde, kommt nach dem Lernen nicht mehr nach zehn Minuten wieder.
 - Auf der Set-Seite ist «Wiederholen» die Hauptaktion, sobald mehr Karten fällig als offen sind. Erinnerungen zählen wie Home nur Sets, deren Prüfung noch kommt.
 - Das Beispiele-Fenster misst die Karte, bis sie wirklich angekommen ist. Vorher blieb es zu schmal, wenn das Gerät während des Hereinkommens kurz stockte.
+
+## Sechste Runde vom 22.12.2026: zurück zu Graphit, drei verlorene Anzeigen
+
+Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und verglich Steingrau und Graphit auf zwei Bildern.
+
+- **Graphit (Wunsch von Tim):** Der Hintergrund ist wieder `--page #161513`. Alle Flächen mit Text haben denselben dunkleren Ton (`--paper #211f1d`), auch die Weiterlern-Karte auf Home, die vorher heller war. Eine Stufe höher (`--raised #2b2926`) liegen nur die Lernkarte, runde Knöpfe und Menüs. Der Hauptknopf bleibt gelb. Statusleiste, Manifeste und Startbilder ziehen mit; eine schon installierte App zeigt das alte Startbild, bis man sie neu zum Home-Bildschirm hinzufügt.
+- **Prüfungstage auf der Set-Seite:** «Prüfung in 9 Tagen · 1 Karte pro Tag» steht unter dem Fortschritt, also ohne Scrollen sichtbar. Das Datum bleibt auch stehen, wenn alles sitzt. Seit dem 01.12.2026 stand nur noch das Tagespensum da, bei gelernten Sets gar nichts.
+- **Lernzeit** der laufenden Woche steht wieder in der Statistik. Gezählt wurde sie immer.
+- **Erinnerung ohne Server:** Einstellungen, Erinnerung: Uhrzeit wählen und einen täglichen Termin mit Alarm in den Kalender des Handys eintragen. Der Termin hat keine Zeitzone (halb acht bleibt halb acht, auch in den Ferien), blockiert keine Zeit und hat immer dieselbe Kennung, damit ein neuer Eintrag den alten ersetzen kann. Er ist bewusst schlicht: Er weiss nicht, ob Karten fällig sind. Ist Push eingerichtet, erscheint stattdessen der Schalter für Mitteilungen.
+- **«Alles für heute geschafft»** nennt die nächste Wiederholung in Worten («morgen», «am Sonntag»). Vorher stand dort zum Beispiel «27.12.2026, 00:00».

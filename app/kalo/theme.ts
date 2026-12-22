@@ -1,5 +1,5 @@
 /** Graphit page background, same as --page in globals.css and the manifest colours. */
-export const GRAPHITE = "#242321";
+export const GRAPHITE = "#161513";
 
 let dimmed = 0;
 

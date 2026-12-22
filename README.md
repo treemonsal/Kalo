@@ -50,11 +50,13 @@ Bei fehlendem Plugin kannst du den Lernauftrag mit den Karten kopieren oder erst
 | `app/kalo/` | Oberfläche, eine Datei pro Ansicht (`home-view`, `deck-view`, `study-view` ...) |
 | `tests/` | Tests für Lernlogik, API und Wischgesten |
 
-## Lernerinnerungen per Push
+## Lernerinnerungen
 
-Der Code für morgendliche und abendliche Push Erinnerungen ist vorhanden. In der veröffentlichten Site sind am 13.11.2026 keine Laufzeitvariablen und keine verknüpften Sites Zeitpläne eingerichtet. Push bei geschlossener App gilt deshalb als offen, nicht als aktive oder getestete Funktion. Dafür braucht der Server:
+In den Einstellungen trägt Kalo eine tägliche Erinnerung in den Kalender des Handys ein (`/api/calendar?time=19:30`, `lib/reminder-calendar.ts`). Das klingelt auch bei geschlossener App und braucht keinen Server.
+
+Der Code für Push-Mitteilungen ist vorhanden, läuft auf ChatGPT Sites aber nicht: Sites kennt laut Doku keine Zeitpläne (Stand 22.12.2026). Auf einem anderen Hoster braucht der Server:
 
 1. Ein Schlüsselpaar: `node scripts/vapid-keys.mjs`. Die beiden Werte als Secrets `VAPID_PUBLIC_KEY` und `VAPID_PRIVATE_KEY` hinterlegen, optional `VAPID_SUBJECT` (zum Beispiel `mailto:du@example.com`).
 2. Einen Cron-Trigger alle 15 Minuten (`*/15 * * * *`), der den `scheduled`-Handler in `worker/index.ts` aufruft.
 
-Ohne Schlüssel bleibt Kalo bei den bisherigen Erinnerungen, die nur bei geöffneter App kommen. Auf dem iPhone funktionieren Push-Mitteilungen nur, wenn Kalo über das Teilen-Menü zum Home-Bildschirm hinzugefügt wurde.
+Sobald ein Schlüssel da ist, ersetzt der Schalter «Mitteilungen» den Kalendereintrag. Auf dem iPhone kommen Push-Mitteilungen nur an, wenn Kalo über das Teilen-Menü zum Home-Bildschirm hinzugefügt wurde.

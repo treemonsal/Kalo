@@ -31,7 +31,7 @@ async function save(page, title, cards) {
 /** Home shows every set once: in the main card or as a tile below. */
 async function openDeck(page, title) {
   const by = title ? { hasText: title } : {};
-  await page.locator(".learning-primary", by).locator(".primary-foot").or(page.locator(".deck-tile", by)).first().click();
+  await page.locator(".learning-primary", by).locator(".primary-foot").or(page.locator(".deck-tile", by)).or(page.locator(".home-exam", by)).first().click();
 }
 
 const post = (page, action) => page.evaluate(async action => {
@@ -689,9 +689,9 @@ for (const [label, viewport, appearance] of [["Handy", phone, "light"], ["Deskto
     }));
     const graphite = (state, where) => {
       assert.equal(state.scheme, "dark", where + ": color-scheme dunkel");
-      assert.equal(state.page, "rgb(36, 35, 33)", where + ": Graphit-Hintergrund");
+      assert.equal(state.page, "rgb(22, 21, 19)", where + ": Graphit-Hintergrund");
       assert.equal(state.ink, "rgb(239, 233, 222)", where + ": heller Text");
-      assert.equal(state.bar, "#242321", where + ": Statusleiste Graphit");
+      assert.equal(state.bar, "#161513", where + ": Statusleiste Graphit");
       assert.equal(state.manifest, "/kalo-brown.webmanifest", where + ": Graphit-Manifest");
       assert.ok(state.icons.length && state.icons.every(href => href.startsWith("/kalo-gesicht-")), where + ": Graphit-Symbole");
       assert.equal(state.design, null, where + ": kein Designattribut");
@@ -827,12 +827,43 @@ await scenario("Vor der Prüfung kommt alles nochmals, auch was erst später fä
   await post(page, { type: "restore", data: { ...workspace, reviews, decks: [{ ...deck, examDate: inDays(6) }] } });
   await page.reload(); await page.waitForLoadState("networkidle");
   assert.equal(await page.locator(".due-alert").count(), 0, "sechs Tage vorher noch nichts");
+  assert.match(await page.locator(".daily-done").innerText(), /Nächste Wiederholung (morgen|am \S+tag|am Mittwoch)$/, "ohne Uhrzeit um Mitternacht");
+  await openDeck(page, "Recht");
+  assert.equal(await page.locator(".deck-exam").innerText(), "Prüfung in 6 Tagen · alles sitzt", "das Datum bleibt sichtbar, auch wenn nichts offen ist");
   await post(page, { type: "setDeckMeta", deckId: deck.id, examDate: inDays(1) });
   await page.reload(); await page.waitForLoadState("networkidle");
   await page.getByText("Vor der Prüfung auffrischen").waitFor();
   assert.equal(await page.locator(".due-alert-count").innerText(), String(deck.cards.length));
   await openDeck(page, "Recht");
   assert.match(await page.locator("button.mode", { hasText: "Wiederholen" }).innerText(), new RegExp(deck.cards.length + " fällig"));
+  assert.equal(await page.locator(".deck-exam").innerText(), "Prüfung morgen · alles sitzt");
+});
+
+await scenario("Erinnerung über den Kalender des Handys, Lernzeit in der Statistik, Prüfungstage auf der Set-Seite", phone, async page => {
+  await save(page, "Fristen", vocabulary);
+  const { workspace } = await page.evaluate(async () => (await fetch("/api/workspace")).json());
+  const zurich = days => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(Date.now() + days * 864e5);
+  await post(page, { type: "restore", data: { ...workspace, decks: [{ ...workspace.decks[0], examDate: zurich(2) }],
+    stats: { days: { [zurich(0)]: { cards: 30, points: 30, correct: 20, secured: 0, ms: 72 * 60_000 } } } } });
+  await page.reload(); await page.waitForLoadState("networkidle");
+  await openDeck(page, "Fristen");
+  assert.equal(await page.locator(".deck-exam").innerText(), "Prüfung in 2 Tagen · " + Math.ceil(vocabulary.length / 2) + " Karten pro Tag");
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.getByRole("button", { name: "Statistik" }).click();
+  assert.equal((await page.locator(".learning-time").innerText()).trim(), "1 h 12 min gelernt");
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  await page.getByLabel("Täglich um").selectOption("06:45");
+  await page.reload(); await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.getByRole("button", { name: "Einstellungen" }).click();
+  assert.equal(await page.getByLabel("Täglich um").inputValue(), "06:45", "die Zeit bleibt gemerkt");
+  const file = await page.evaluate(async href => { const response = await fetch(href); return [response.headers.get("content-type"), await response.text()]; },
+    await page.getByRole("link", { name: /In den Kalender eintragen/ }).getAttribute("href"));
+  assert.match(file[0], /^text\/calendar/);
+  assert.match(file[1], /DTSTART:\d{8}T064500\r\n/);
+  assert.match(file[1], /RRULE:FREQ=DAILY\r\n/);
+  assert.ok(file[1].includes("URL:" + BASE), "der Eintrag öffnet Kalo");
 });
 
 await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben", phone, async page => {
