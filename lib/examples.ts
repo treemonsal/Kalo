@@ -4,8 +4,9 @@
  */
 export const GAP = "___";
 
-const ARTICLE = /^(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|the|a|an|to|le|la|les|l'|un|une|el|los|las)\s+/i;
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ARTICLE = /^(?:(?:der|die|das|den|dem|des|ein|eine|einen|einem|einer|the|a|an|to|le|la|les|un|une|el|los|las)\s+|l['’]\s*)/i;
+/** Phones type «l’entreprise», keyboards «l'entreprise»: both are the same word. */
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/['’]/g, "['’]");
 
 /** The forms of an answer worth hiding: the full answer and, for «die Rechnung» or «to deliver», the bare word. */
 export function answerForms(answer: string) {

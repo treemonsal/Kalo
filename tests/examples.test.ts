@@ -18,3 +18,12 @@ test("Aus einem Beispiel wird eine Lückentext-Karte", () => {
   assert.equal(clozeFrom("Die Frist läuft ab.", "deadline"), null);
   assert.deepEqual(exampleLines(" a \n\n b\na\n"), ["a", "b"], "derselbe Satz steht nur einmal da");
 });
+
+test("Ein französischer Artikel mit Apostroph verrät die Lösung nicht, gerade oder geschwungen", () => {
+  assert.equal(maskAnswer("Cette entreprise compte 50 employés.", "l'entreprise"), "Cette ___ compte 50 employés.");
+  assert.equal(maskAnswer("L’entreprise livre à l'entreprise.", "l'entreprise"), "___ livre à ___.");
+  assert.equal(maskAnswer("Une école moderne, c'est l'école.", "l’école"), "Une ___ moderne, c'est ___.");
+  assert.deepEqual(clozeFrom("Cette entreprise compte 50 employés.", "l'entreprise"), { front: "Cette ___ compte 50 employés.", back: "entreprise" });
+  assert.deepEqual(clozeFrom("L’entreprise est grande.", "l'entreprise"), { front: "___ est grande.", back: "l'entreprise" });
+  assert.equal(maskAnswer("It's o’clock.", "o'clock"), "It's ___.");
+});
