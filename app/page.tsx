@@ -1,6 +1,6 @@
 import { chatGPTSignInPath, getChatGPTUser } from "./chatgpt-auth";
 import Kalo from "./kalo/app";
-import { FIRST_LOAD } from "./kalo/first-load";
+import { firstLoad } from "./kalo/first-load";
 
 export const dynamic = "force-dynamic";
 
@@ -15,5 +15,5 @@ export default async function Home() {
       <a className="primary button" href={chatGPTSignInPath("/")} target="_top">Mit ChatGPT anmelden</a>
     </main>
   );
-  return <><script dangerouslySetInnerHTML={{ __html: FIRST_LOAD }} /><Kalo accountId={user.userId} /></>;
+  return <><script dangerouslySetInnerHTML={{ __html: firstLoad(user.userId) }} /><Kalo accountId={user.userId} /></>;
 }

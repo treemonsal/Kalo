@@ -2,13 +2,21 @@ import { z } from "zod";
 import { applyTracked } from "./badges.ts";
 import { actionShape, type Action, type Shuffle, type Workspace } from "./learning.ts";
 
-type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardPass" | "continueLearn";
+type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardPass" | "continueLearn" | "start" | "resumeSession";
 export type DurableAction = Extract<Action, { type: DurableType }>;
 export function isDurableAction(action: { type: string }): action is DurableAction {
   // Older callers without an explicit next ID keep using the existing server-only command.
   if (action.type === "continueLearn") return "nextSessionId" in action && typeof action.nextSessionId === "string"
     && "base" in action && typeof action.base === "string" && action.base.length > 0;
-  return ["answer", "rate", "sortCard", "undoSort", "star", "cardPass"].includes(action.type);
+  // A round only starts on the device when it brings its own cards; otherwise the server would mix another order.
+  if (action.type === "start") return "round" in action && typeof action.round === "object" && action.round !== null;
+  return ["answer", "rate", "sortCard", "undoSort", "star", "cardPass", "resumeSession"].includes(action.type);
+}
+
+/** Builds the round here, so it opens at once and also without a connection. */
+export function startHere(workspace: Workspace, action: Extract<Action, { type: "start" }>, now: number): Extract<Action, { type: "start" }> {
+  const session = applyTracked(workspace, action, now).session!;
+  return { ...action, round: { id: session.id, cards: session.queue } };
 }
 
 /** Replaying the same saved request uses the same round order on the device and server. */
@@ -25,7 +33,7 @@ export function actionShuffle(identity: string): Shuffle {
     return items;
   };
 }
-const envelope = z.object({ id: z.string().uuid(), clientId: z.string().uuid(), sequence: z.number().int().positive().safe(), at: z.number().finite().nonnegative(), action: actionShape.refine(isDurableAction), content: z.string().max(20).optional() });
+const envelope = z.object({ id: z.string().uuid(), clientId: z.string().uuid(), sequence: z.number().int().positive().safe(), at: z.number().finite().nonnegative(), action: actionShape.refine(isDurableAction) as unknown as z.ZodType<DurableAction>, content: z.string().max(20).optional() });
 export type QueuedAction = { id: string; clientId: string; sequence: number; at: number; action: DurableAction; content?: string };
 export type SyncState = { pending: number; phase: "idle" | "saving" | "waiting" | "blocked"; status?: number; error?: string };
 
@@ -95,8 +103,8 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
 
   constructor(options: DurableQueue<T>["options"]) {
     this.options = options;
-    // Older open tabs cannot parse continuation commands. Keep their journal intact and separate.
-    this.key = "kalo-outbox-v2:" + options.owner;
+    // Older open tabs cannot parse newer commands (v2: continueLearn, v3: start). Keep their journals intact and separate.
+    this.key = "kalo-outbox-v3:" + options.owner;
     this.items = this.read();
     this.current = { pending: this.items.length, phase: this.items.length ? "waiting" : "idle" };
   }
@@ -113,15 +121,24 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
     const current = parsed.success ? parsed.data : { owner: this.options.owner, clientId: this.fallbackClient, sequence: 0, items: [] as QueuedAction[], legacy: {} as Record<string, number> };
     // Copy, never delete: an old tab may still be sending or adding legacy ratings.
     // Watermarks prevent an acknowledged copy from being imported on every restart.
-    let legacy: unknown;
-    try { legacy = JSON.parse(this.options.storage.getItem("kalo-outbox:" + this.options.owner) ?? "null"); } catch { legacy = null; }
-    const previous = shape.safeParse(legacy);
-    if (previous.success) for (const item of previous.data.items) {
-      if (item.sequence <= (current.legacy[item.clientId] ?? 0)) continue;
-      if (current.items.length >= 1024) break;
-      if (!current.items.some(saved => saved.id === item.id)) current.items.push(item);
-      current.legacy[item.clientId] = item.sequence;
-    }
+    const open = (key: string) => {
+      let older: unknown;
+      try { older = JSON.parse(this.options.storage.getItem(key + this.options.owner) ?? "null"); } catch { older = null; }
+      const journal = shape.safeParse(older);
+      return journal.success ? journal.data : undefined;
+    };
+    const take = (items: QueuedAction[] = [], done: Record<string, number> = {}) => {
+      for (const item of items) {
+        if (item.sequence <= Math.max(current.legacy[item.clientId] ?? 0, done[item.clientId] ?? 0)) continue;
+        if (current.items.length >= 1024) break;
+        if (!current.items.some(saved => saved.id === item.id)) current.items.push(item);
+        current.legacy[item.clientId] = item.sequence;
+      }
+    };
+    const second = open("kalo-outbox-v2:");
+    take(second?.items);
+    // What the second journal already took over from the first one either sits in it or is done.
+    take(open("kalo-outbox:")?.items, second?.legacy);
     return current;
   }
 

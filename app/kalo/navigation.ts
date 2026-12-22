@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { View } from "./types";
 
 export type Tab = "home" | "sets" | "focus" | "profile";
 export const tabName: Record<Tab, string> = { home: "Home", sets: "Sets", focus: "Fokus", profile: "Profil" };
 const isTab = (view: View): view is Tab => view in tabName;
 /** What each browser history entry remembers about the app. */
-type Entry = { kaloView: View; deckId: string; tab: Tab; prev: View };
+type Entry = { kaloView: View; deckId: string; tab: Tab; prev: View; scroll?: number };
 /** Views that need state that only lives in memory; after a reload their history entries fall back. */
 export type Restorable = { editor: boolean; cards: boolean; duel: boolean };
 
@@ -20,6 +20,11 @@ export function useNavigation({ deckId, setDeckId, onNavigate }: { deckId: strin
   const [view, setView] = useState<View>("home");
   const [tab, setTab] = useState<Tab>("home");
   const restorable = useRef<Restorable>({ editor: false, cards: false, duel: false });
+  /** Where the page being entered was left. Going back returns to that place, anything else starts at the top. */
+  const scroll = useRef(0);
+  const takeScroll = useCallback(() => { const at = scroll.current; scroll.current = 0; return at; }, []);
+
+  useEffect(() => { history.scrollRestoration = "manual"; }, []);
 
   useEffect(() => {
     const pop = (event: PopStateEvent) => {
@@ -30,6 +35,7 @@ export function useNavigation({ deckId, setDeckId, onNavigate }: { deckId: strin
       if (next === "cards" && !ready.cards) next = state?.deckId ? "deck" : "home";
       if (next === "duel" && !ready.duel) next = "home";
       onNavigate();
+      scroll.current = next === state?.kaloView ? state.scroll ?? 0 : 0;
       if (state?.deckId !== undefined) setDeckId(state.deckId);
       setTab(state?.tab ?? "home");
       setView(next);
@@ -51,6 +57,7 @@ export function useNavigation({ deckId, setDeckId, onNavigate }: { deckId: strin
       return;
     }
     onNavigate();
+    history.replaceState({ ...history.state as Partial<Entry> | null, scroll: window.scrollY } satisfies Partial<Entry>, "");
     const nextTab: Tab = isTab(next) ? next : tab;
     history.pushState({ kaloView: next, deckId, tab: nextTab, prev: view } satisfies Entry, "");
     setTab(nextTab);
@@ -63,5 +70,5 @@ export function useNavigation({ deckId, setDeckId, onNavigate }: { deckId: strin
     else navigate(target);
   }
 
-  return { view, setView, tab, navigate, goBack, restorable };
+  return { view, setView, tab, navigate, goBack, restorable, takeScroll };
 }

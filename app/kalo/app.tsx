@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { clearLegacyPreferences } from "../../lib/legacy-preferences";
-import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
+import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type Action, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
 import type { FriendSummary } from "../../lib/social";
 import { dayStats, goalOf, homeDecks, nextStep, recentDecks, streak, type Step } from "../../lib/progress";
 import DuelView from "./duel-view";
@@ -39,7 +39,8 @@ import ExamView from "./exam-view";
 import { badgeText, newBadge } from "../../lib/badges";
 import { syncThemeColor } from "./theme";
 import { takeFirstLoad } from "./first-load";
-import { DurableQueue, WorkspaceProjection, fullWorkspace, isDurableAction, type SyncState } from "../../lib/learning-sync";
+import { keepApp, keepLibrary, savedLibrary } from "./offline";
+import { DurableQueue, WorkspaceProjection, fullWorkspace, isDurableAction, startHere, type SyncState } from "../../lib/learning-sync";
 import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
 
 const DEFAULT_CHAT = "https://chatgpt.com/";
@@ -80,7 +81,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [deckId, setDeckId] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
-  const { view, setView, tab, navigate, goBack, restorable } = useNavigation({ deckId, setDeckId, onNavigate: () => setProblem(null) });
+  const { view, setView, tab, navigate, goBack, restorable, takeScroll } = useNavigation({ deckId, setDeckId, onNavigate: () => setProblem(null) });
   const [editor, setEditor] = useState<Editor | null>(null);
   const [examDateDeckId, setExamDateDeckId] = useState<string | null>(null);
   const [importTarget, setImportTarget] = useState<"new" | "append">("new");
@@ -104,6 +105,8 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const lastRefresh = useRef(0);
   const refreshSequence = useRef(0);
+  const keeping = useRef(0);
+  const [offline, setOffline] = useState(false);
   const failedSorts = useRef(new Set<string>());
   const main = useRef<HTMLElement>(null);
   const reload = useRef(() => undefined as void);
@@ -115,19 +118,24 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const unsavedEditor = useMemo(() => parseStored(storedEditor, isEditor), [storedEditor]);
   const chatLink = storedChat ?? DEFAULT_CHAT;
 
-  const accept = useCallback((next: Data) => {
+  /** `quiet`: catching up after the start. What happened on another device is not celebrated a second time. */
+  const accept = useCallback((next: Data, quiet = false) => {
     const old = dataRef.current;
     const previous = confirmedData.current;
     if (previous && next.revision < previous.revision) return;
     // Mutation replies leave out friends and push key; keep the last known ones.
     const base = { ...next, friends: next.friends === undefined ? previous?.friends : next.friends, pushKey: next.pushKey ?? previous?.pushKey, storage: next.storage ?? previous?.storage };
     confirmedData.current = base;
+    if (next !== previous) {
+      window.clearTimeout(keeping.current);
+      keeping.current = window.setTimeout(() => void keepLibrary(accountId, base), 1_200);
+    }
     const value = { ...base, workspace: projection.current.project(base.workspace, outbox.current?.pendingActions ?? [], base.confirmed) };
     // The queue reports every step; without anything new there is nothing to draw.
     if (old && next === previous && value.workspace === old.workspace) return;
     dataRef.current = value;
     setData(value);
-    if (!old) return;
+    if (!old || quiet) return;
     const badge = newBadge(old.workspace, value.workspace, Date.now());
     if (badge) { setNotice("Neues Abzeichen: " + badgeText(badge)); play("gold"); }
     const today = dayOf(Date.now());
@@ -191,25 +199,36 @@ export default function Kalo({ accountId }: { accountId: string }) {
     if (pending.current || (!force && started - lastRefresh.current < 2_000)) return;
     lastRefresh.current = started;
     const requestNumber = ++refreshSequence.current;
+    const starting = !dataRef.current;
     try {
+      // The copy on this device shows at once; the server then only says what is new.
+      const early = takeFirstLoad();
+      if (starting) {
+        const kept = await savedLibrary(accountId);
+        if (kept && !dataRef.current) { accept(kept); setTime(Date.now()); }
+      }
       const known = dataRef.current?.revision;
-      const result = await (known === undefined && takeFirstLoad() || fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" }));
+      const ask = (known?: number) => fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" });
+      const result = await (early && early.known === (known ?? null) ? early.response : ask(known));
       if (result.status === 401) { setProblem(problemFor(401, undefined, () => undefined)); return; }
       if (!result.ok) throw new Error();
       const next = await result.json() as Data | { unchanged: true; friends?: FriendSummary[] };
       if (requestNumber !== refreshSequence.current) return;
-      if (!("unchanged" in next)) accept(next);
+      if (!("unchanged" in next)) accept(next, starting);
       else if (confirmedData.current && known === confirmedData.current.revision && next.friends !== undefined) accept({ ...confirmedData.current, friends: next.friends });
       setTime(Date.now());
+      setOffline(false);
       setProblem(current => current?.action?.label === "Erneut laden" ? null : current);
     } catch {
       if (requestNumber !== refreshSequence.current) return;
+      // Learning goes on with the state on this device, so a missing connection is a quiet note and not an error.
+      if (dataRef.current) { setOffline(true); return; }
       setProblem({
-        message: dataRef.current ? "Dein Lernstand konnte nicht aktualisiert werden. Prüfe die Verbindung." : "Dein Lernstand konnte nicht geladen werden. Prüfe die Verbindung.",
+        message: "Dein Lernstand konnte nicht geladen werden. Prüfe die Verbindung.",
         action: { label: "Erneut laden", run: () => reload.current() },
       });
     }
-  }, [accept]);
+  }, [accept, accountId]);
 
   useEffect(() => { reload.current = () => void refresh(true); }, [refresh]);
 
@@ -218,12 +237,16 @@ export default function Kalo({ accountId }: { accountId: string }) {
     queueMicrotask(() => void refresh(true));
     const handle = () => { if (!document.hidden) void refresh(); };
     window.addEventListener("focus", handle);
+    const online = () => void refresh(true);
+    window.addEventListener("online", online);
     document.addEventListener("visibilitychange", handle);
     const timer = window.setInterval(handle, POLL_MS);
+    void keepApp();
     clearLegacyPreferences();
     syncThemeColor();
     return () => {
       window.removeEventListener("focus", handle);
+      window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", handle);
       window.clearInterval(timer);
     };
@@ -345,9 +368,9 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }, [view]);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo(0, takeScroll());
     if (view !== "home" && !main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
-  }, [view]);
+  }, [view, takeScroll]);
 
   useEffect(() => { restorable.current = { editor: Boolean(editor), cards: Boolean(cardsStart), duel: Boolean(duelToken) }; });
 
@@ -473,11 +496,15 @@ export default function Kalo({ accountId }: { accountId: string }) {
         return;
       }
     }
-    const result = await mutate({
+    if (!workspace) return;
+    let action: Extract<Action, { type: "start" }> = {
       type: "start", mode, deckId: target.id, direction: side,
       filter: selectedFilter, writing: options ? false : writing, dueOnly: options?.dueOnly,
       ...(options?.mixed?.length ? { mixed: options.mixed } : {}),
-    });
+    };
+    try { action = startHere(workspace, action, Date.now()); }
+    catch (error) { setProblem({ message: error instanceof Error ? error.message : "Diese Runde liess sich nicht starten." }); return; }
+    const result = await mutate(action);
     if (!result) return;
     setDeckId(target.id);
     setDirection(side);
@@ -700,9 +727,9 @@ export default function Kalo({ accountId }: { accountId: string }) {
         {/* While learning, the wordmark stays as a quiet mark in the round's own row and does not lead out of the round. */}
         <button className="brand" onClick={() => navigate("home")} aria-label="Kalo, zu Home" tabIndex={view === "study" ? -1 : undefined} aria-hidden={view === "study" || undefined}>Kalo</button>
         <div className="topbar-right">
-          {data && (sync.pending > 0 || busy) && <span className="sync-status" role="status" aria-live="polite" data-state={sync.phase}>
-            <button className="text-button" onClick={() => void outbox.current?.retry(true)} title={sync.error ?? (sync.pending ? "Auf diesem Gerät gesichert. Wird automatisch übertragen, sobald die Verbindung steht." : "Wird auf dem Server gespeichert.")}>
-              <Icon kind={sync.phase === "waiting" || sync.phase === "blocked" ? "cloudOff" : "repeat"} size="s" /><span>{sync.phase === "waiting" || sync.phase === "blocked" ? "Lokal gesichert" : "Wird gespeichert"}</span><span className="sr-only">{sync.pending} Aktionen ausstehend</span>
+          {data && (sync.pending > 0 || busy || offline) && <span className="sync-status" role="status" aria-live="polite" data-state={sync.phase === "idle" && offline ? "offline" : sync.phase}>
+            <button className="text-button" onClick={() => { void outbox.current?.retry(true); void refresh(true); }} title={sync.error ?? (sync.pending ? "Auf diesem Gerät gesichert. Wird automatisch übertragen, sobald die Verbindung steht." : offline ? "Keine Verbindung. Lernen geht weiter, neue Sets brauchen das Internet." : "Wird auf dem Server gespeichert.")}>
+              <Icon kind={sync.phase === "waiting" || sync.phase === "blocked" || offline ? "cloudOff" : "repeat"} size="s" /><span>{sync.phase === "waiting" || sync.phase === "blocked" ? "Lokal gesichert" : offline ? "Offline" : "Wird gespeichert"}</span>{sync.pending > 0 && <span className="sr-only">{sync.pending} Aktionen ausstehend</span>}
             </button>
           </span>}
         {/* Statistics and settings belong to the profile, like in MyStyle. */}

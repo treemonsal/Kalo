@@ -104,7 +104,9 @@ export const actionShape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addExample"), deckId: key, cardId: key, example: z.string().trim().min(1).max(700) }),
   /** Adds a single card to a set, for example a cloze card made from an example sentence. */
   z.object({ type: z.literal("addCard"), deckId: key, front: z.string().trim().min(1).max(1500), back: z.string().trim().min(1).max(1500) }),
-  z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(80).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional() }),
+  z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(80).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional(),
+    /** The round as the device already built it: its ID and its cards in order. Device and server then ask the same questions. */
+    round: z.object({ id: key, cards: z.array(key).max(400) }).optional() }),
   z.object({ type: z.literal("continueLearn"), sessionId: key, nextSessionId: key.optional(), base: z.string().min(1).max(20).optional() }),
   z.object({ type: z.literal("resumeSession"), sessionId: key }),
   z.object({ type: z.literal("answer"), ...position, round: z.number().int().positive(), answer: z.string().max(3000), self: z.boolean().optional() }),
@@ -579,13 +581,19 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     const deck = state.decks.find(d => d.id === config.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
     const recent = state.mistakes[reviewKey(deck.id, config.direction)] ?? [];
+    const built = action.type === "start" ? action.round : undefined;
+    if (built && (state.session?.id === built.id || state.pausedSessions?.some(s => s.id === built.id))) throw new Error("Die neue Lernrunde braucht eine eigene ID.");
     let cards = finished
       ? deck.cards.filter(c => finished.initial.includes(c.id) && finished.tally[c.id]?.streak < 2)
       : deck.cards.filter(c => config.filter === "all" || (config.filter === "starred" ? c.starred : recent.includes(c.id)));
     // A mixed review interleaves the due cards of several sets, so the answer is not given away by the set it sits in.
     const mixed = action.type === "start" && action.mode === "review" && action.mixed?.length
       ? [...new Set(action.mixed)].filter(id => id !== deck.id && state.decks.some(d => d.id === id)) : undefined;
-    if (action.type === "start" && action.mode === "review" && mixed?.length) {
+    if (built) {
+      const known = new Map([deck, ...(mixed ?? []).map(id => state.decks.find(d => d.id === id)!)].flatMap(item => item.cards.map(card => [card.id, card] as const)));
+      cards = [...new Set(built.cards)].flatMap(id => known.get(id) ?? []);
+      if (cards.length !== built.cards.length) throw new ConflictError("Diese Karten wurden inzwischen bearbeitet. Prüfe die lokal gespeicherte Lernrunde.");
+    } else if (action.type === "start" && action.mode === "review" && mixed?.length) {
       cards = order([deck, ...mixed.map(id => state.decks.find(d => d.id === id)!)]
         .flatMap(item => reviewQueue(state, item.cards, action.direction, now, action.dueOnly))).slice(0, 400);
       // A saved session holds at most 400 cards. The remaining due cards stay available for the next round.
@@ -596,9 +604,9 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     const initial = cards.map(c => c.id);
     const tally = Object.fromEntries(cards.map(c => [c.id, config.mode === "learn"
       ? state.progress[reviewKey(c.id, config.direction)] ?? blank() : blank()]));
-    const queue = config.mode === "learn" ? initial.filter(id => tally[id].streak < 2) : initial;
+    const queue = config.mode === "learn" && !built ? initial.filter(id => tally[id].streak < 2) : initial;
     const mixedDecks = action.type === "start" ? mixed : finished?.mixed;
-    activateSession(state, { id: action.type === "continueLearn" && action.nextSessionId ? action.nextSessionId : crypto.randomUUID(), deckId: deck.id, ...(mixedDecks?.length ? { mixed: mixedDecks } : {}), mode: config.mode,
+    activateSession(state, { id: built?.id ?? (action.type === "continueLearn" && action.nextSessionId || crypto.randomUUID()), deckId: deck.id, ...(mixedDecks?.length ? { mixed: mixedDecks } : {}), mode: config.mode,
       direction: config.direction, filter: config.filter, writing: config.writing, initial, queue, tally,
       cursor: 0, round: 1, done: !queue.length, correct: 0, mistakes: [], combo: 0, best: 0,
       ...(action.type === "start" && action.dueOnly ? { dueOnly: true } : {}) });

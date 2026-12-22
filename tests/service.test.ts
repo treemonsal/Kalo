@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { cardLearningDigest, continuationDigest, deckDigest, question, type Workspace } from "../lib/learning.ts";
-import { fullWorkspace, WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
-import { AccountStore, api, explainApi, mcp } from "../lib/service.ts";
+import { fullWorkspace, isDurableAction, startHere, WorkspaceProjection, type QueuedAction } from "../lib/learning-sync.ts";
+import { ACCOUNT_LIMIT, AccountStore, LEARNING_LIMIT, api, explainApi, mcp } from "../lib/service.ts";
 import type { PairExplanation } from "../lib/explanations.ts";
 import { reminderFor, runReminders, vapidAuthorization } from "../lib/push.ts";
 
@@ -403,8 +403,12 @@ test("Vollständiges Laden meldet den belegten Speicher, Lernantworten nicht", a
   const full = await data<{ storage?: { used: number; limit: number } }>(api(request("alice"), store, now));
   assert.ok(full.storage && full.storage.used > 100 && full.storage.used < full.storage.limit);
   assert.equal(full.storage?.limit, 1_450_000);
-  const reply = await data<{ storage?: unknown }>(api(request("alice", { action: save }), store, now));
-  assert.equal(reply.storage, undefined, "Antworten auf Aktionen messen nicht");
+  const saved = await data<ApiReply & { storage?: { used: number } }>(api(request("alice", { action: save }), store, now));
+  assert.ok(saved.storage!.used > full.storage!.used, "ein neues Set zählt sofort");
+  const deck = saved.workspace.decks[0];
+  const reply = await data<{ storage?: unknown }>(api(request("alice", { requestId: crypto.randomUUID(), clientId: crypto.randomUUID(), sequence: 1, at: now,
+    action: { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: true } }), store, now));
+  assert.equal(reply.storage, undefined, "Lernantworten messen nicht");
 });
 
 test("Kennt das Gerät den Stand, bringt die Antwort nur die Änderungen und ergibt dasselbe wie ganz geladen", async () => {
@@ -431,4 +435,36 @@ test("Kennt das Gerät den Stand, bringt die Antwort nur die Änderungen und erg
   const full = await send(undefined, swipe(3, true));
   assert.equal(full.workspace.decks.length, 1, "ältere App ohne Angabe");
   assert.equal((await send(full.revision, { type: "star", deckId: deck.id, cardId: deck.cards[0].id, starred: true })).workspace.decks[0].cards[0].starred, true, "Markieren ändert das Set");
+});
+
+test("Ein volles Konto nimmt keine neuen Karten mehr auf, das Lernen und Löschen geht weiter", async () => {
+  const { store, request, now } = setup();
+  const big = (count: number) => Array.from({ length: count }, (_, i) => ({ front: "F" + i, back: "B" + i, examples: "x".repeat(3500) }));
+  for (let i = 0; i < 3; i += 1) assert.equal((await api(request("alice", { action: { type: "save", title: "Gross " + i, cards: big(100) } }), store, now)).status, 200);
+  assert.equal((await api(request("alice", { action: { type: "save", title: "Zu viel", cards: big(100) } }), store, now)).status, 400);
+  const account = await store.read("alice");
+  account.drafts = [{ id: crypto.randomUUID(), title: "Füllung", cards: [], created: 0, note: "x".repeat(ACCOUNT_LIMIT - JSON.stringify(account).length) }] as unknown as typeof account.drafts;
+  assert.ok(await store.write("alice", account, LEARNING_LIMIT));
+  const deck = account.workspace.decks[0], clientId = crypto.randomUUID();
+  const swipe = { requestId: crypto.randomUUID(), clientId, sequence: 1, at: now, action: { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: true } };
+  assert.equal((await api(request("alice", swipe), store, now)).status, 200, "Lernen geht auch im vollen Konto");
+  assert.equal((await api(request("alice", { action: { type: "delete", deckId: deck.id } }), store, now)).status, 200, "Löschen schafft Platz");
+});
+
+test("Eine auf dem Gerät gebaute Runde ist auf dem Server dieselbe, auch wenn dort anders gemischt würde", async () => {
+  const { store, request, now } = setup();
+  const cards = Array.from({ length: 30 }, (_, i) => ({ front: "F" + i, back: "B" + i }));
+  const base = await data<ApiReply>(api(request("alice", { action: { ...save, cards } }), store, now));
+  const deck = base.workspace.decks[0], clientId = crypto.randomUUID();
+  for (const [index, mode] of (["learn", "cram", "review"] as const).entries()) {
+    const action = startHere(base.workspace, { type: "start", deckId: deck.id, mode, direction: "front", filter: "all" }, now);
+    assert.ok(isDurableAction(action));
+    const local = new WorkspaceProjection().project(base.workspace, [{ id: crypto.randomUUID(), clientId, sequence: index + 1, at: now, action }]);
+    const reply = await data<ApiReply>(api(request("alice", { requestId: crypto.randomUUID(), clientId, sequence: index + 1, at: now, action }), store, now));
+    assert.deepEqual(reply.workspace.session, local.session, mode);
+    assert.equal((await api(request("alice", { requestId: crypto.randomUUID(), clientId, sequence: index + 2, at: now, action }), store, now)).status, 400, "dieselbe Runde startet nicht zweimal");
+  }
+  const action = startHere(base.workspace, { type: "start", deckId: deck.id, mode: "cram", direction: "front", filter: "all" }, now);
+  await api(request("alice", { action: { ...save, deckId: deck.id, cards: deck.cards.slice(1) } }), store, now);
+  assert.equal((await api(request("alice", { requestId: crypto.randomUUID(), clientId, sequence: 4, at: now, action }), store, now)).status, 409, "eine gelöschte Karte verschiebt keine Antworten");
 });

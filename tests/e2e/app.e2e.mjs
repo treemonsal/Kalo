@@ -186,7 +186,7 @@ await scenario("Offene Karten: sofort offline weiterlernen, Doppeltipp sicher, N
   await page.route("**/api/workspace", offline);
   await page.getByRole("button", { name: "Offene Karten üben" }).evaluate(element => { element.click(); element.click(); });
   await page.locator(".answer-field textarea").waitFor({ timeout: 2000 });
-  const journal = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v2:")))));
+  const journal = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v3:")))));
   assert.equal(journal.items.filter(item => item.action.type === "continueLearn").length, 1, "Doppeltipp erzeugt nur einen Befehl");
   const nextId = journal.items[0].action.nextSessionId;
   assert.notEqual(nextId, sessionId);
@@ -197,7 +197,7 @@ await scenario("Offene Karten: sofort offline weiterlernen, Doppeltipp sicher, N
   }, prompt);
   await page.locator(".answer-field textarea").fill(correct);
   await page.getByRole("button", { name: "Prüfen", exact: true }).click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v2:")))).items.length === 2);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v3:")))).items.length === 2);
   await page.reload(); await page.waitForLoadState("networkidle");
   await page.locator(".continue-card").first().click();
   await page.locator(".answer-field textarea").waitFor();
@@ -208,7 +208,7 @@ await scenario("Offene Karten: sofort offline weiterlernen, Doppeltipp sicher, N
     const { workspace } = await (await fetch("/api/workspace")).json();
     return workspace.session.id === nextId && workspace.session.cursor === 1;
   }, nextId);
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v2:")))).items.length === 0);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v3:")))).items.length === 0);
 });
 
 await scenario("Erster Start: drei Wege und Beispielset", phone, async page => {

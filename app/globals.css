@@ -152,6 +152,8 @@ p { color: var(--muted); }
 .topbar-right { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .sync-status { display: flex; align-items: center; color: var(--known-ink); font-size: var(--fs-caption); }
 .sync-status .text-button { gap: 5px; min-height: 36px; color: var(--muted); font-size: var(--fs-caption); }
+/* Saving is normal and needs no words. Only when it takes noticeably long does the app say so. */
+.sync-status:is([data-state="saving"], [data-state="idle"]) { animation: fade-in var(--t-base) ease 1.2s both; }
 .sync-status[data-state="waiting"], .sync-status[data-state="blocked"] { color: var(--again-ink); }
 .sync-status[data-state="waiting"] .text-button, .sync-status[data-state="blocked"] .text-button { color: inherit; }
 @media (max-width: 380px) { .topbar:has(.topbar-actions) .sync-status .text-button > span:not(.sr-only) { display: none; } }
