@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, dueAt, dueCards, empty, learnable, matches, mixRest, previewIntervals, parseImport, question, reviewQueue, secure, type Action, type Workspace } from "../lib/learning.ts";
+import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, dueAt, dueCards, empty, learnable, matches, mixRest, previewIntervals, parseImport, question, readText, reviewQueue, secure, type Action, type Workspace } from "../lib/learning.ts";
 
 // Keeps the deck order so the scenarios below stay readable. Shuffling has its own test.
 const keep = <T,>(items: T[]) => items;
@@ -654,4 +654,16 @@ test("Wer eine Karte zweimal richtig schreibt, bekommt sie nicht nach zehn Minut
   s = learnAll(s, deck.id, now + 60_000);
   assert.equal(dueCards(s, deck.cards, "front", now + 12 * 3_600_000).length, 0);
   assert.equal(dueCards(s, deck.cards, "front", now + 2 * DAY).length, 4);
+});
+
+test("Eine Liste aus Excel behält ihre Umlaute, auch wenn die Datei nicht in UTF-8 gespeichert ist", () => {
+  const list = "die Prüfung;l’école «à côté»\r\ndas Gehör;öffentlich – 5 €";
+  const cards = [{ front: "die Prüfung", back: "l’école «à côté»" }, { front: "das Gehör", back: "öffentlich – 5 €" }];
+  const read = (bytes: Uint8Array) => parseImport(readText(bytes), ";").cards.map(({ front, back }) => ({ front, back }));
+  const windows: Record<string, number> = { "’": 0x92, "–": 0x96, "€": 0x80 };
+  assert.deepEqual(read(new TextEncoder().encode(list)), cards, "UTF-8");
+  assert.deepEqual(read(new TextEncoder().encode("\uFEFF" + list)), cards, "UTF-8 mit Kennung am Anfang");
+  assert.deepEqual(read(Uint8Array.from(list, letter => windows[letter] ?? letter.charCodeAt(0))), cards, "Excel unter Windows: «CSV (Trennzeichen-getrennt)»");
+  assert.deepEqual(read(new Uint8Array(Buffer.from("\uFEFF" + list, "utf16le"))), cards, "Excel: «Unicode Text»");
+  assert.deepEqual(read(new Uint8Array(Buffer.from("\uFEFF" + list, "utf16le").swap16())), cards, "UTF-16 mit umgekehrter Reihenfolge");
 });

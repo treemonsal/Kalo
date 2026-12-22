@@ -288,6 +288,14 @@ function csvRows(text: string, separator: ";" | ",") {
   return rows;
 }
 
+/** The text of an opened list. Excel saves a plain CSV in Windows-1252 and «Unicode Text» in UTF-16; read as UTF-8, every umlaut is lost. */
+export function readText(bytes: Uint8Array) {
+  const mark = bytes[0] << 8 | bytes[1];
+  if (mark === 0xfffe || mark === 0xfeff) return new TextDecoder(mark === 0xfffe ? "utf-16le" : "utf-16be").decode(bytes);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder("windows-1252").decode(bytes); }
+}
+
 export function parseImport(text: string, separator: ImportSeparator = "\t") {
   const cards: CardInput[] = [];
   const errors: number[] = [];

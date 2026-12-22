@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { parseImport, type CardInput, type ImportSeparator } from "../../lib/learning";
+import { parseImport, readText, type CardInput, type ImportSeparator } from "../../lib/learning";
 import { plural } from "./types";
 
 type Props = { room: number; onAccept: (cards: CardInput[]) => void; onError: (message: string) => void };
@@ -22,10 +22,12 @@ export default function ImportView({ room, onAccept, onError }: Props) {
       <p className="muted">Je eine Karte pro Zeile. Die erste Spalte ist die Vorderseite, die zweite die Rückseite.</p>
       <div className="actions"><label className="button file-button">Textdatei öffnen<input type="file" accept=".txt,.tsv,.csv,text/plain,text/tab-separated-values,text/csv" onChange={async event => {
         const file = event.currentTarget.files?.[0];
+        // Otherwise the same file, corrected in Excel, could not be opened a second time.
+        event.currentTarget.value = "";
         if (!file) return;
         if (file.size > 1_450_000) { onError("Diese Datei ist zu gross."); return; }
         try {
-          const content = await file.text();
+          const content = readText(new Uint8Array(await file.arrayBuffer()));
           setPaste(content);
           if (/\.csv$/i.test(file.name)) setSeparator(content.split(/\r?\n/, 1)[0].includes(";") ? ";" : ",");
           setImported(null);
