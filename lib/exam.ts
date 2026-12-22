@@ -20,7 +20,7 @@ export function buildExam(deck: Deck, cards: Card[], direction: Direction, count
   return order(cards).slice(0, count).map((card, index) => {
     const base = { cardId: card.id, prompt: card[direction], answer: answerOf(card, direction) };
     const options = choices(deck, card, direction, seed + ":" + index);
-    const others = order(deck.cards.map(item => answerOf(item, direction)).filter(text => !accepts(deck.cards, card, direction, text)));
+    const others = order(deck.cards.map(item => answerOf(item, direction)).filter(text => !accepts(deck, card, direction, text)));
     const wanted = kinds[index % kinds.length];
     if (wanted === "choice" && options.length) return { ...base, kind: "choice", options };
     if ((wanted === "truth" || base.answer.length > LONG) && others.length) {
@@ -57,7 +57,7 @@ export function examCorrect(question: ExamQuestion, answer: string | undefined, 
   if (question.kind === "truth") return answer === String(question.holds);
   if (question.kind === "choice") return answer === question.answer;
   const card = deck.cards.find(item => item.id === question.cardId);
-  return Boolean(card && accepts(deck.cards, card, direction, answer));
+  return Boolean(card && accepts(deck, card, direction, answer));
 }
 
 /** The Swiss school grade from 1 to 6 in tenths. 60 percent is exactly a 4, the pass mark. */

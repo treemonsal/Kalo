@@ -263,6 +263,9 @@ legend.setting-label { margin-bottom: var(--space-2); }
 .answer-line[data-result="correct"] .icon-svg { color: var(--known-ink); }
 .answer-line[data-result="incorrect"] .icon-svg { color: var(--wrong-ink); }
 .answer-line[data-result="incorrect"] > span:last-child { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+/* Close, but not right: what was too much stands out above, what was missing below. */
+.answer-line mark { background: none; color: var(--known-ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.answer-line[data-result="incorrect"] mark { color: var(--wrong-ink); text-decoration: line-through; text-decoration-thickness: 1px; }
 .answer-line + .answer-line { animation-delay: calc(60ms * var(--motion-scale)); }
 .answer-line [data-fit] { --step: var(--fs-headline); --beside: 34px; line-height: 1.35; letter-spacing: 0; }
 .answer-line[data-result] { border: 0; background: none; }

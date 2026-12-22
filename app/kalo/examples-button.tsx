@@ -80,7 +80,10 @@ function ExamplesCard({ card, revealed, help, anchor, onClose }: { card: CardHel
     const follow = () => {
       sync();
       const stage = anchor?.closest<HTMLElement>(".card-stage");
-      if (stage && stage.dataset.mode !== "idle") frame = requestAnimationFrame(follow);
+      // A card that still comes in is measured too small, and nothing reports when it has arrived. So keep measuring until then.
+      let moving = Boolean(stage && stage.dataset.mode !== "idle");
+      for (let element = anchor; element && !moving; element = element.parentElement) moving = element.getAnimations().some(item => item.playState === "running");
+      if (moving) frame = requestAnimationFrame(follow);
     };
     sync();
     // Measure the natural height before starting the opening animation.

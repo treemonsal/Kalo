@@ -330,9 +330,10 @@ await scenario("Beispiele: schnell geöffnet, während die Karte noch hereinkomm
   await openDeck(page, "Schnell");
   await page.locator(".mode[data-mode=learn]").click();
   await page.locator(".question").waitFor();
-  // The card still grows, so its width changes between opening the window and the first measurement.
+  // The card still grows, so its width changes after the window was opened. It pauses halfway, as on a busy phone: a
+  // window that only measures again when its own size changed would stop there and stay too small.
   await page.evaluate(() => {
-    document.querySelector(".question").animate([{ transform: "scale(.8)" }, { transform: "scale(1)" }], { duration: 900 });
+    document.querySelector(".question").animate([{ transform: "scale(.8)" }, { transform: "scale(.8)", offset: .6 }, { transform: "scale(1)" }], { duration: 900 });
     document.querySelector(".examples-button").click();
   });
   await page.waitForSelector(".examples-dialog[open]");
@@ -782,6 +783,56 @@ await scenario("Kartenmodus: eine andere Auswahl startet ihren eigenen Durchgang
   await page.locator(".card-star").click();
   await page.getByText("Keine markierten Karten mehr").waitFor();
   assert.equal(await page.locator(".donut").count(), 0, "ohne Karten kein Ergebnis");
+});
+
+await scenario("Korrektur: Tippfehler zählen als richtig und zeigen die Schreibweise, streng nicht", phone, async page => {
+  await save(page, "Korrektur", [{ front: "das Unternehmen", back: "l'entreprise" }]);
+  await openDeck(page, "Korrektur");
+  const cram = async typed => {
+    await page.locator("button.mode", { hasText: "Pauken" }).click();
+    await page.locator(".answer-zone input, .answer-zone textarea").fill(typed);
+    await page.getByRole("button", { name: "Prüfen" }).click();
+  };
+  await cram("lentrprise");
+  const line = page.locator(".answer-line");
+  await line.waitFor();
+  assert.equal(await line.getAttribute("data-result"), "correct");
+  assert.match(await line.innerText(), /l'entreprise/, "steht richtig geschrieben da");
+  assert.deepEqual(await line.locator("mark").allInnerTexts(), ["'", "e"]);
+  await page.waitForTimeout(1500);
+  assert.ok(await line.isVisible(), "länger als bei einer fehlerfreien Antwort, sonst liest es niemand");
+  await page.getByText("1 von 1").first().waitFor();
+  await page.getByRole("button", { name: "Zurück zum Set" }).or(page.getByRole("button", { name: "Zum Set" })).first().click();
+
+  await page.getByRole("button", { name: /^Lernoptionen/ }).click();
+  await page.locator(".switch-row", { hasText: "Streng korrigieren" }).click();
+  await page.waitForFunction(async () => (await (await fetch("/api/workspace")).json()).workspace.decks[0].strict === true);
+  await page.keyboard.press("Escape");
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  await page.reload(); await page.waitForLoadState("networkidle");
+  await openDeck(page, "Korrektur");
+  assert.match(await page.getByRole("button", { name: /^Lernoptionen/ }).innerText(), /streng/);
+  await cram("lentrprise");
+  await page.getByRole("button", { name: "Meine Antwort war sinngemäss richtig" }).waitFor();
+  assert.equal(await page.locator(".answer-line[data-result=incorrect]").count(), 1);
+});
+
+await scenario("Vor der Prüfung kommt alles nochmals, auch was erst später fällig wäre", phone, async page => {
+  await save(page, "Recht", vocabulary);
+  const { workspace } = await page.evaluate(async () => (await fetch("/api/workspace")).json());
+  const deck = workspace.decks[0], day = 864e5, at = offset => new Date(Date.now() + offset * day).toISOString();
+  const inDays = days => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(Date.now() + days * day);
+  const reviews = Object.fromEntries(deck.cards.map(card => [card.id + ":front", { cardId: card.id + ":front", due: at(40), lastReview: at(-9), stability: 40, stabilityFast: 40, difficulty: 5,
+    scheduledDays: 49, scheduleStatus: "review", reps: 3, lapses: 0, state: 2, introduced: "2026-11-03" }]));
+  await post(page, { type: "restore", data: { ...workspace, reviews, decks: [{ ...deck, examDate: inDays(6) }] } });
+  await page.reload(); await page.waitForLoadState("networkidle");
+  assert.equal(await page.locator(".due-alert").count(), 0, "sechs Tage vorher noch nichts");
+  await post(page, { type: "setDeckMeta", deckId: deck.id, examDate: inDays(1) });
+  await page.reload(); await page.waitForLoadState("networkidle");
+  await page.getByText("Vor der Prüfung auffrischen").waitFor();
+  assert.equal(await page.locator(".due-alert-count").innerText(), String(deck.cards.length));
+  await openDeck(page, "Recht");
+  assert.match(await page.locator("button.mode", { hasText: "Wiederholen" }).innerText(), new RegExp(deck.cards.length + " fällig"));
 });
 
 await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben", phone, async page => {

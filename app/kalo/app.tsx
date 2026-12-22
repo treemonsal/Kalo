@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { clearLegacyPreferences } from "../../lib/legacy-preferences";
-import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type Action, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
+import { apply, cardLearningDigest, dayOf, deckDigest, dueAt, dueCards, type Action, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
 import type { FriendSummary } from "../../lib/social";
 import { dayStats, goalOf, hasLearning, homeDecks, nextStep, recentDecks, streak, unusedDecks, type Step } from "../../lib/progress";
 import DuelView from "./duel-view";
@@ -710,9 +710,9 @@ export default function Kalo({ accountId }: { accountId: string }) {
     const homeDueCount = homeDueSets.reduce((total, item) => total + item.count, 0);
     const dueByDeck = new Map<string, number>();
     dueSets.forEach(item => dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count));
-    const nextReview = Object.entries(workspace?.reviews ?? {}).reduce((next, [key, item]) => {
-      if (!homeCardIds.has(key.split(":")[0])) return next;
-      const due = Date.parse(item.due);
+    const nextReview = Object.keys(workspace?.reviews ?? {}).reduce((next, key) => {
+      if (!workspace || !homeCardIds.has(key.split(":")[0])) return next;
+      const due = dueAt(workspace, key, time);
       return due > time ? Math.min(next, due) : next;
     }, Infinity);
     return { homeDueSets, homeDueCount, activeHomeDecks, dueByDeck, nextReview };
@@ -849,6 +849,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
         {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy} from={from}
           direction={direction} filter={filter} writing={writing} onDirection={setDirection} onFilter={setFilter} onWriting={setWriting}
+          onStrict={async strict => Boolean(await mutate({ type: "setDeckMeta", deckId: deck.id, strict }, { queue: true }))}
           onEditCards={editCards} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
           onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
