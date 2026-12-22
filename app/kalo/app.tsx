@@ -1,15 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { clearLegacyPreferences } from "../../lib/legacy-preferences";
-import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
+import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type Action, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
 import type { FriendSummary } from "../../lib/social";
-import { dayStats, goalOf, homeDecks, nextStep, recentDecks, streak, type Step } from "../../lib/progress";
+import { dayStats, goalOf, hasLearning, homeDecks, nextStep, recentDecks, streak, type Step } from "../../lib/progress";
 import DuelView from "./duel-view";
 import { shareLink } from "./progress-ui";
 import { play } from "./sound";
 import CardViewer, { type UndoResult } from "./card-viewer";
 import ChatView from "./chat-view";
+import { DeckMenu } from "./deck-menu";
 import DeckView from "./deck-view";
 import { useAppBadge } from "./device";
 import EditorView from "./editor-view";
@@ -27,8 +28,10 @@ import { HelpContext } from "./examples-button";
 import { tabName, useNavigation } from "./navigation";
 import FocusView from "./focus-view";
 import { SetActionsContext, type SetActions } from "./set-menu";
+import { NO_SETS, SpokenSets } from "./speech-button";
 import SetsView from "./sets-view";
 import TabBar from "./tab-bar";
+import { SyncStatus, TopBar, type Back } from "./top-bar";
 import { growFromPress, motionDuration, trackInput } from "./motion";
 import { SAMPLE_SET } from "../../lib/sample";
 import StatsView from "./stats-view";
@@ -38,8 +41,10 @@ import MatchView from "./match-view";
 import ExamView from "./exam-view";
 import { badgeText, newBadge } from "../../lib/badges";
 import { syncThemeColor } from "./theme";
-import { DurableQueue, WorkspaceProjection, isDurableAction, type SyncState } from "../../lib/learning-sync";
-import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
+import { takeFirstLoad } from "./first-load";
+import { keepApp, keepLibrary, savedLibrary } from "./offline";
+import { DurableQueue, WorkspaceProjection, fullWorkspace, isDurableAction, startHere, type SyncState } from "../../lib/learning-sync";
+import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type EditCards, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
 
 const DEFAULT_CHAT = "https://chatgpt.com/";
 const MAX_CARDS = 400;
@@ -79,7 +84,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [deckId, setDeckId] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
-  const { view, setView, tab, navigate, goBack, restorable } = useNavigation({ deckId, setDeckId, onNavigate: () => setProblem(null) });
+  const { view, from, setView, tab, navigate, goBack, leave, restorable, takeScroll } = useNavigation({ deckId, setDeckId, onNavigate: () => setProblem(null) });
   const [editor, setEditor] = useState<Editor | null>(null);
   const [examDateDeckId, setExamDateDeckId] = useState<string | null>(null);
   const [importTarget, setImportTarget] = useState<"new" | "append">("new");
@@ -103,6 +108,10 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const lastRefresh = useRef(0);
   const refreshSequence = useRef(0);
+  const keeping = useRef(0);
+  /** Writes the newest state to the device. Waits a moment while things change, but never past the app being put away. */
+  const keep = useRef<(() => void) | null>(null);
+  const [offline, setOffline] = useState(false);
   const failedSorts = useRef(new Set<string>());
   const main = useRef<HTMLElement>(null);
   const reload = useRef(() => undefined as void);
@@ -114,17 +123,25 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const unsavedEditor = useMemo(() => parseStored(storedEditor, isEditor), [storedEditor]);
   const chatLink = storedChat ?? DEFAULT_CHAT;
 
-  const accept = useCallback((next: Data) => {
+  /** `quiet`: catching up after the start. What happened on another device is not celebrated a second time. */
+  const accept = useCallback((next: Data, quiet = false) => {
     const old = dataRef.current;
     const previous = confirmedData.current;
     if (previous && next.revision < previous.revision) return;
-    // Mutation replies leave out partner and push key; keep the last known ones.
-    const base = { ...next, friends: next.friends === undefined ? previous?.friends : next.friends, partner: next.partner === undefined ? previous?.partner : next.partner, pushKey: next.pushKey ?? previous?.pushKey, storage: next.storage ?? previous?.storage };
+    // Mutation replies leave out friends and push key; keep the last known ones.
+    const base = { ...next, friends: next.friends === undefined ? previous?.friends : next.friends, pushKey: next.pushKey ?? previous?.pushKey, storage: next.storage ?? previous?.storage };
     confirmedData.current = base;
+    if (next !== previous) {
+      window.clearTimeout(keeping.current);
+      keep.current = () => { window.clearTimeout(keeping.current); keep.current = null; void keepLibrary(accountId, base); };
+      keeping.current = window.setTimeout(() => keep.current?.(), 1_200);
+    }
     const value = { ...base, workspace: projection.current.project(base.workspace, outbox.current?.pendingActions ?? [], base.confirmed) };
+    // The queue reports every step; without anything new there is nothing to draw.
+    if (old && next === previous && value.workspace === old.workspace) return;
     dataRef.current = value;
     setData(value);
-    if (!old) return;
+    if (!old || quiet) return;
     const badge = newBadge(old.workspace, value.workspace, Date.now());
     if (badge) { setNotice("Neues Abzeichen: " + badgeText(badge)); play("gold"); }
     const today = dayOf(Date.now());
@@ -150,12 +167,15 @@ export default function Kalo({ accountId }: { accountId: string }) {
         return await response.json() as MutateResult;
       },
       send: async item => {
+        const base = confirmedData.current;
         const response = await fetch("/api/workspace", {
           method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
-          body: JSON.stringify({ requestId: item.id, clientId: item.clientId, sequence: item.sequence, at: item.at, action: item.action, content: item.content }),
+          body: JSON.stringify({ requestId: item.id, clientId: item.clientId, sequence: item.sequence, at: item.at, action: item.action, content: item.content, known: base?.revision }),
         });
         const result = await response.json() as MutateResult;
         if (response.ok && !result.workspace) throw new Error("Unvollständige Antwort");
+        // At a known revision the server only sends what changed.
+        if (base && result.workspace) result.workspace = fullWorkspace(base.workspace, result.workspace);
         return { status: response.status, result };
       },
       accept: next => { if (next.workspace) accept(next); setTime(Date.now()); },
@@ -185,39 +205,54 @@ export default function Kalo({ accountId }: { accountId: string }) {
     if (pending.current || (!force && started - lastRefresh.current < 2_000)) return;
     lastRefresh.current = started;
     const requestNumber = ++refreshSequence.current;
+    const starting = !dataRef.current;
     try {
+      // The copy on this device shows at once; the server then only says what is new.
+      const early = takeFirstLoad();
+      if (starting) {
+        const kept = await savedLibrary(accountId);
+        if (kept && !dataRef.current) { accept(kept); setTime(Date.now()); }
+      }
       const known = dataRef.current?.revision;
-      const result = await fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" });
+      const ask = (known?: number) => fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" });
+      const result = await (early && early.known === (known ?? null) ? early.response : ask(known));
       if (result.status === 401) { setProblem(problemFor(401, undefined, () => undefined)); return; }
       if (!result.ok) throw new Error();
-      const next = await result.json() as Data | { unchanged: true; friends?: FriendSummary[]; partner?: Data["partner"] };
+      const next = await result.json() as Data | { unchanged: true; friends?: FriendSummary[] };
       if (requestNumber !== refreshSequence.current) return;
-      if (!("unchanged" in next)) accept(next);
-      else if (confirmedData.current && known === confirmedData.current.revision && next.friends !== undefined) accept({ ...confirmedData.current, friends: next.friends, partner: next.partner });
+      if (!("unchanged" in next)) accept(next, starting);
+      else if (confirmedData.current && known === confirmedData.current.revision && next.friends !== undefined) accept({ ...confirmedData.current, friends: next.friends });
       setTime(Date.now());
+      setOffline(false);
       setProblem(current => current?.action?.label === "Erneut laden" ? null : current);
     } catch {
       if (requestNumber !== refreshSequence.current) return;
+      // Learning goes on with the state on this device, so a missing connection is a quiet note and not an error.
+      if (dataRef.current) { setOffline(true); return; }
       setProblem({
-        message: dataRef.current ? "Dein Lernstand konnte nicht aktualisiert werden. Prüfe die Verbindung." : "Dein Lernstand konnte nicht geladen werden. Prüfe die Verbindung.",
+        message: "Dein Lernstand konnte nicht geladen werden. Prüfe die Verbindung.",
         action: { label: "Erneut laden", run: () => reload.current() },
       });
     }
-  }, [accept]);
+  }, [accept, accountId]);
 
   useEffect(() => { reload.current = () => void refresh(true); }, [refresh]);
 
   useEffect(() => {
     // Deferred so the first load never updates state inside the effect itself.
     queueMicrotask(() => void refresh(true));
-    const handle = () => { if (!document.hidden) void refresh(); };
+    const handle = () => { if (document.hidden) keep.current?.(); else void refresh(); };
     window.addEventListener("focus", handle);
+    const online = () => void refresh(true);
+    window.addEventListener("online", online);
     document.addEventListener("visibilitychange", handle);
     const timer = window.setInterval(handle, POLL_MS);
+    void keepApp();
     clearLegacyPreferences();
     syncThemeColor();
     return () => {
       window.removeEventListener("focus", handle);
+      window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", handle);
       window.clearInterval(timer);
     };
@@ -339,9 +374,9 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }, [view]);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    window.scrollTo(0, takeScroll());
     if (view !== "home" && !main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
-  }, [view]);
+  }, [view, takeScroll]);
 
   useEffect(() => { restorable.current = { editor: Boolean(editor), cards: Boolean(cardsStart), duel: Boolean(duelToken) }; });
 
@@ -383,8 +418,12 @@ export default function Kalo({ accountId }: { accountId: string }) {
     event.preventDefault();
     if (!editor) return;
     const complete = editor.cards.filter(item => item.front.trim() || item.back.trim());
-    if (!complete.length || complete.some(item => !item.front.trim() || !item.back.trim())) {
-      setProblem({ message: "Fülle bei jeder Karte beide Seiten aus. Leere Karten werden beim Speichern weggelassen." });
+    // Cards without any text are left out. A half card is named, with the cursor in the empty side.
+    const half = complete.length ? editor.cards.findIndex(item => Boolean(item.front.trim()) !== Boolean(item.back.trim())) : 0;
+    if (half >= 0) {
+      const side = editor.cards[half]?.front.trim() ? 1 : 0;
+      setProblem({ message: complete.length ? "Bei Karte " + (half + 1) + " fehlt die " + (side ? "Rückseite" : "Vorderseite") + "." : "Schreibe mindestens eine Karte mit Vorderseite und Rückseite." });
+      main.current?.querySelectorAll(".edit-card")[half]?.querySelectorAll("textarea")[side]?.focus();
       return;
     }
     const result = await mutate({
@@ -419,7 +458,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
   async function removeDeck() {
     if (!editor?.deckId || !await confirm({
-      title: "Set löschen?", message: "«" + editor.title + "» und sein Lernstand werden endgültig entfernt.", confirm: "Löschen", destructive: true,
+      title: "Set löschen?", message: "«" + editor.title + "» und sein Lernstand werden endgültig entfernt.", confirm: "Löschen", destructive: true, scene: "plead",
     })) return;
     if (await mutate({ type: "delete", deckId: editor.deckId })) {
       writeStored(editorKey, null);
@@ -467,11 +506,15 @@ export default function Kalo({ accountId }: { accountId: string }) {
         return;
       }
     }
-    const result = await mutate({
+    if (!workspace) return;
+    let action: Extract<Action, { type: "start" }> = {
       type: "start", mode, deckId: target.id, direction: side,
       filter: selectedFilter, writing: options ? false : writing, dueOnly: options?.dueOnly,
       ...(options?.mixed?.length ? { mixed: options.mixed } : {}),
-    });
+    };
+    try { action = startHere(workspace, action, Date.now()); }
+    catch (error) { setProblem({ message: error instanceof Error ? error.message : "Diese Runde liess sich nicht starten." }); return; }
+    const result = await mutate(action);
     if (!result) return;
     setDeckId(target.id);
     setDirection(side);
@@ -507,6 +550,21 @@ export default function Kalo({ accountId }: { accountId: string }) {
     }
     navigate("cards");
   }
+
+  /** Changes single cards on the newest known set. If another device was faster, it builds on that set instead of giving up. */
+  const editCards: EditCards = async (id, change) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const target = dataRef.current?.workspace.decks.find(item => item.id === id);
+      const cards = target && change(target);
+      if (!cards) return "changed";
+      let code = 0;
+      const result = await mutate({ type: "save", deckId: id, title: target.title, base: deckDigest(target), cards },
+        { silent: true, queue: true, onDone: (_, status) => { code = status; } });
+      if (result) return "saved";
+      if (code !== 409) return "failed";
+    }
+    return "failed";
+  };
 
   /** Every card of the set counts as new again. Returns whether it happened. */
   async function resetDeck(target: Deck) {
@@ -614,27 +672,32 @@ export default function Kalo({ accountId }: { accountId: string }) {
     }).then((result): UndoResult => result ? "ok" : status === 0 || status >= 500 ? "offline" : "conflict");
   }
 
-  const dueSets: DueSet[] = workspace?.decks.flatMap(item =>
-    (["front", "back"] as const).flatMap(side => {
-      const ready = dueCards(workspace, item.cards, side, time);
-      return ready.length ? [{ deck: item, side, count: ready.length, oldest: ready[0].due }] : [];
-    }),
-  ).sort((a, b) => a.oldest - b.oldest) ?? [];
-  const activeHomeDecks = workspace ? homeDecks(workspace, time) : [];
-  const homeDeckIds = new Set(activeHomeDecks.map(deck => deck.id));
-  const homeCardIds = new Set(activeHomeDecks.flatMap(deck => deck.cards.map(card => card.id)));
-  const homeDueSets = dueSets.filter(item => homeDeckIds.has(item.deck.id));
-  const homeDueCount = homeDueSets.reduce((total, item) => total + item.count, 0);
+  // The library at a glance. It asks about every card, so it is only worked out when the learning state or the time changes.
+  const overview = useMemo(() => {
+    const dueSets: DueSet[] = workspace?.decks.flatMap(item =>
+      (["front", "back"] as const).flatMap(side => {
+        const ready = dueCards(workspace, item.cards, side, time);
+        return ready.length ? [{ deck: item, side, count: ready.length, oldest: ready[0].due }] : [];
+      }),
+    ).sort((a, b) => a.oldest - b.oldest) ?? [];
+    const activeHomeDecks = workspace ? homeDecks(workspace, time) : [];
+    const homeDeckIds = new Set(activeHomeDecks.map(deck => deck.id));
+    const homeCardIds = new Set(activeHomeDecks.flatMap(deck => deck.cards.map(card => card.id)));
+    const homeDueSets = dueSets.filter(item => homeDeckIds.has(item.deck.id));
+    const homeDueCount = homeDueSets.reduce((total, item) => total + item.count, 0);
+    const dueByDeck = new Map<string, number>();
+    dueSets.forEach(item => dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count));
+    const nextReview = Object.entries(workspace?.reviews ?? {}).reduce((next, [key, item]) => {
+      if (!homeCardIds.has(key.split(":")[0])) return next;
+      const due = Date.parse(item.due);
+      return due > time ? Math.min(next, due) : next;
+    }, Infinity);
+    return { homeDueSets, homeDueCount, activeHomeDecks, dueByDeck, nextReview };
+  }, [workspace, time]);
+  const { homeDueSets, homeDueCount, activeHomeDecks, dueByDeck, nextReview } = overview;
   // Keeps sending the in-app reminder for people who switched it on earlier.
   useReminders(accountId, homeDueCount, time);
   useAppBadge(workspace ? homeDueCount : null);
-  const dueByDeck = new Map<string, number>();
-  dueSets.forEach(item => dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count));
-  const nextReview = Object.entries(workspace?.reviews ?? {}).reduce((next, [key, item]) => {
-    if (!homeCardIds.has(key.split(":")[0])) return next;
-    const due = Date.parse(item.due);
-    return due > time ? Math.min(next, due) : next;
-  }, Infinity);
 
   const recentDeck = lastActivity?.mode === "cards" ? activeHomeDecks.find(item => item.id === lastActivity.deckId) : undefined;
   const recentCard = lastActivity?.mode === "cards" ? recentDeck?.cards.find(item => item.id === lastActivity.cardId) : undefined;
@@ -660,7 +723,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   // «Jetzt lernen» from the focus timer does what the main card on Home does.
-  const step = workspace && nextStep(workspace, time, lastActivity?.mode === "cards" ? lastActivity.deckId : undefined, activeHomeDecks);
+  const step = workspace && (view === "home" || view === "focus") ? nextStep(workspace, time, lastActivity?.mode === "cards" ? lastActivity.deckId : undefined, activeHomeDecks) : null;
   const learnNext = recent ? recent.onOpen : step && step.kind !== "done" ? () => runStep(step) : undefined;
   /** Holding a set: the same starts as inside the set, without opening it first. An open round of the set goes on. */
   const setActions: SetActions = {
@@ -676,6 +739,33 @@ export default function Kalo({ accountId }: { accountId: string }) {
   };
   const writingBusy = busy || sync.phase === "blocked";
 
+  /** What the bar at the top shows. Rounds, games and the card mode bring their own row and only leave room for the status. */
+  function pageBar(): { title: string; back?: Back; actions?: ReactNode } {
+    const toTab = { label: "Zurück zu " + tabName[tab], run: () => goBack(tab) };
+    const toProfile = { label: "Zurück zu Profil", run: () => goBack("profile") };
+    if (!data) return { title: "" };
+    if (view === "home" || view === "sets") return { title: tabName[view] };
+    if (view === "profile") return { title: data.profile?.name ?? "Profil", actions: <>
+      <button className="icon-button" aria-label="Profil bearbeiten" title="Profil bearbeiten" onClick={() => navigate("profile-edit")}><Icon kind="edit" /></button>
+      <button className="icon-button" aria-label="Statistik" title="Statistik" onClick={() => navigate("stats")}><Icon kind="pie" /></button>
+      <button className="icon-button" aria-label="Einstellungen" title="Einstellungen" onClick={() => navigate("settings")}><Icon kind="settings" /></button></> };
+    if (view === "deck") return { title: deck?.title ?? "", back: toTab, actions: deck && <>
+      <button className="icon-button" onClick={() => edit(deck)} aria-label="Set bearbeiten" title="Set bearbeiten"><Icon kind="edit" /></button>
+      <DeckMenu key={deck.id} shareToken={data.published?.[deck.id]} canReset={hasLearning(data.workspace, deck)}
+        onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onChat={() => openChat(deck)} onReset={() => void resetDeck(deck)} /></> };
+    if (view === "stats") return { title: "Statistik", back: toProfile };
+    if (view === "profile-edit") return { title: "Profil bearbeiten", back: toProfile };
+    if (view === "settings") return { title: "Einstellungen", back: toTab };
+    if (view === "editor" && editor) return { title: editor.title.trim() || "Neues Set", back: editor.deckId ? { label: "Zurück zum Set", run: returnToDeck } : { label: "Zurück", run: leave },
+      actions: (editor.deckId || editor.draftId) && <>
+        <button className="icon-button" aria-label="Mit ChatGPT erstellen" title="Mit ChatGPT erstellen" disabled={writingBusy} onClick={() => openChat()}><Icon kind="chat" /></button>
+        <button className="icon-button" aria-label="Karten importieren" title="Karten importieren" disabled={writingBusy} onClick={() => importText("append")}><Icon kind="import" /></button></> };
+    if (view === "import") return { title: "Text importieren", back: { label: "Zurück", run: leave } };
+    if (view === "chat") return { title: deck ? "Mit ChatGPT lernen" : "Mit ChatGPT erstellen", back: { label: deck ? "Zurück zu " + deck.title : "Zurück", run: leave } };
+    return { title: "" };
+  }
+  const page = pageBar();
+
   async function discardPending() {
     if (!await confirm({ title: "Lokale Änderungen verwerfen?", message: (sync.error ?? "Diese Änderungen konnten nicht abgeglichen werden.") + " " + sync.pending + " noch nicht bestätigte Aktionen werden von diesem Gerät entfernt. Bereits auf dem Server gespeicherte Bewertungen bleiben erhalten.", confirm: "Verwerfen", destructive: true })) return;
     try { await outbox.current?.discard(); navigate("home"); window.setTimeout(() => void refresh(true), 0); }
@@ -683,25 +773,11 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   return (
-    <SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view}>
+    <SpokenSets value={workspace?.decks ?? NO_SETS}><SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view} data-bar={page.back || page.actions ? "page" : undefined}>
       <a className="skip-link" href="#inhalt">Zum Inhalt</a>
-      <header className="topbar">
-        {/* While learning, the wordmark stays as a quiet mark in the round's own row and does not lead out of the round. */}
-        <button className="brand" onClick={() => navigate("home")} aria-label="Kalo, zu Home" tabIndex={view === "study" ? -1 : undefined} aria-hidden={view === "study" || undefined}>Kalo</button>
-        <div className="topbar-right">
-          {data && (sync.pending > 0 || busy) && <span className="sync-status" role="status" aria-live="polite" data-state={sync.phase}>
-            <button className="text-button" onClick={() => void outbox.current?.retry(true)} title={sync.error ?? (sync.pending ? "Auf diesem Gerät gesichert. Wird automatisch übertragen, sobald die Verbindung steht." : "Wird auf dem Server gespeichert.")}>
-              <Icon kind={sync.phase === "waiting" || sync.phase === "blocked" ? "cloudOff" : "repeat"} size="s" /><span>{sync.phase === "waiting" || sync.phase === "blocked" ? "Lokal gesichert" : "Wird gespeichert"}</span><span className="sr-only">{sync.pending} Aktionen ausstehend</span>
-            </button>
-          </span>}
-        {/* Statistics and settings belong to the profile, like in MyStyle. */}
-        {view === "profile" && <div className="topbar-actions">
-          <button className="icon-button" aria-label="Profil bearbeiten" title="Profil bearbeiten" onClick={() => navigate("profile-edit")}><Icon kind="edit" /></button>
-          <button className="icon-button" aria-label="Statistik" title="Statistik" onClick={() => navigate("stats")}><Icon kind="pie" /></button>
-          <button className="icon-button" aria-label="Einstellungen" title="Einstellungen" onClick={() => navigate("settings")}><Icon kind="settings" /></button>
-        </div>}
-        </div>
-      </header>
+      <TopBar key={view + deckId + Boolean(data)} title={page.title} back={page.back} status={data && (sync.pending > 0 || busy || offline) && <SyncStatus sync={sync} offline={offline} onRetry={() => { void outbox.current?.retry(true); void refresh(true); }} />}>
+        {page.actions}
+      </TopBar>
       <main ref={main} className="main" id="inhalt" tabIndex={-1} aria-busy={writingBusy}>
         {data && problem && <ErrorBanner problem={problem} onDismiss={() => setProblem(null)} />}
         {sync.phase === "blocked" && <div className="banner" role="alert"><p>{sync.error ?? "Deine Anmeldung ist abgelaufen. Die Bewertungen bleiben auf diesem Gerät gesichert."}</p><div className="banner-actions">
@@ -709,7 +785,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
         </div></div>}
         <Toast message={notice} />
         {!data && (problem
-          ? <EmptyState scene="sleep" title="Keine Verbindung" text={problem.message}>
+          ? <EmptyState scene="gloom" title="Keine Verbindung" text={problem.message}>
               {problem.action && <button className="button primary" onClick={problem.action.run}><Icon kind="repeat" /> {problem.action.label}</button>}
               {problem.link && <a className="button primary" href={problem.link.href} target="_top">{problem.link.label}</a>}
             </EmptyState>
@@ -737,19 +813,18 @@ export default function Kalo({ accountId }: { accountId: string }) {
         {data && view === "focus" && <FocusView onLearn={learnNext} />}
 
         {data?.profile && view === "profile-edit" && <ProfileEditor profile={data.profile} friends={data.friends ?? []} busy={writingBusy} mutate={mutate}
-          onBack={() => goBack("profile")} onInvite={() => void inviteFriend()} onRemove={friend => void removeFriend(friend)} onError={message => setProblem({ message })} />}
+          onInvite={() => void inviteFriend()} onRemove={friend => void removeFriend(friend)} onError={message => setProblem({ message })} />}
 
-        {workspace && view === "stats" && <StatsView workspace={workspace} now={time} onBack={() => goBack("profile")} />}
+        {workspace && view === "stats" && <StatsView workspace={workspace} now={time} />}
 
-        {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy}
+        {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy} from={from}
           direction={direction} filter={filter} writing={writing} onDirection={setDirection} onFilter={setFilter} onWriting={setWriting}
-          onHome={() => goBack(tab)} backLabel={tabName[tab]} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
-          onChat={() => openChat(deck)} onResume={session?.deckId === deck.id && !session.done ? resume
+          onEditCards={editCards} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
+          onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
           onResumeSession={saved => void resumeSaved(saved)}
           onStar={(cardId, starred) => void mutate({ type: "star", deckId: deck.id, cardId, starred }, { queue: true })}
-          shareToken={data?.published?.[deck.id]}
-          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onMatch={() => navigate("match")} onExam={() => navigate("exam")} onReset={() => void resetDeck(deck)} />}
+          onMatch={() => navigate("match")} onExam={() => navigate("exam")} />}
 
         {data && view === "exam" && deck && <ExamView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} direction={direction}
           onSort={(cardId, correct) => mutate({ type: "sortCard", deckId: deck.id, cardId, direction, known: correct }, { queue: true }).then(Boolean)}
@@ -758,10 +833,10 @@ export default function Kalo({ accountId }: { accountId: string }) {
         {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} onBack={returnToDeck} />}
 
         {data && view === "editor" && editor && <EditorView editor={editor} busy={writingBusy} subjects={[...new Set(workspace?.decks.map(item => item.subject).filter((item): item is string => Boolean(item)))]} onChange={changeEditor} onSave={save} onImportNew={() => importText("new")} onChat={() => openChat()} onDiscard={() => void discardDraft()}
-          onBack={returnToDeck} onImport={() => importText("append")} onDelete={() => void removeDeck()} />}
+          onImport={() => importText("append")} onDelete={() => void removeDeck()} />}
 
         {data && view === "import" && <ImportView room={importTarget === "append" && editor ? MAX_CARDS - editor.cards.filter(c => c.front.trim() || c.back.trim()).length : MAX_CARDS}
-          onBack={() => navigate(importTarget === "append" && editor ? "editor" : "home")} onAccept={acceptImport}
+          onAccept={acceptImport}
           onError={message => setProblem(message ? { message } : null)} />}
 
         {data && view === "cards" && deck && cardsStart && <HelpContext value={{ chatUrl: safeChatUrl(chatLink), mutate, deckId: deck.id }}><CardViewer key={cardsStart.key} confirm={confirm} deck={deck} start={cardsStart} direction={direction}
@@ -780,12 +855,11 @@ export default function Kalo({ accountId }: { accountId: string }) {
           onShare={(token, title) => void share(location.origin + "/?duel=" + token, "Duell: " + title)} />}
 
         {data && view === "chat" && <ChatView key={deckId + ":" + chatCard} deck={deck} presetCard={chatCard} busy={writingBusy}
-          chatUrl={safeChatUrl(chatLink)} mutate={mutate} copy={text => void copy(text)} onBack={deck ? returnToDeck : () => history.back()}
-          onImport={() => importText("new")} />}
+          chatUrl={safeChatUrl(chatLink)} mutate={mutate} copy={text => void copy(text)} onImport={() => importText("new")} />}
 
         {workspace && view === "settings" && <SettingsView workspace={workspace} busy={writingBusy} chatLink={chatLink}
           mutate={mutate} onError={message => setProblem(message ? { message } : null)} onNotice={setNotice}
-          pushKey={data?.pushKey} push={data?.push} storage={data?.storage} backLabel={tabName[tab]} onBack={() => goBack(tab)}
+          pushKey={data?.pushKey} push={data?.push} storage={data?.storage}
           onChatLink={value => {
             const url = safeChatUrl(value);
             if (url !== value.trim() && value.trim() !== "https://chatgpt.com") return false;
@@ -800,9 +874,9 @@ export default function Kalo({ accountId }: { accountId: string }) {
       </main>
       {/* Outside the top bar: its backdrop filter would otherwise anchor this fixed dock to the bar. */}
       <TabBar tab={tab} root={view === tab} onTab={navigate} onCreate={() => { setDeckId(""); edit(); }} onNotice={setNotice} profile={data?.profile}
-        recent={workspace ? recentDecks(workspace, 3) : []} onOpenDeck={openDeck} onImport={() => importText("new")} onChat={() => { setDeckId(""); openChat(); }} />
+        recent={() => workspace ? recentDecks(workspace, 3) : []} onOpenDeck={openDeck} onImport={() => importText("new")} onChat={() => { setDeckId(""); openChat(); }} />
       {confirmDialog}
       {celebrate && <StreakCelebration previous={celebrate.previous} days={celebrate.streak} onClose={() => setCelebrate(null)} />}
-    </div></SetActionsContext>
+    </div></SetActionsContext></SpokenSets>
   );
 }

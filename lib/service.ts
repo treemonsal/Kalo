@@ -3,7 +3,7 @@ import { applyTracked } from "./badges.ts";
 import { ConflictError, actionShape, cardLearningDigest, deckInput, empty, type Card, type CardInput, type Workspace } from "./learning.ts";
 import type { PushSettings } from "./push.ts";
 import { friendSummaries, notice, publicDuel, runSocial, socialShape, type Duel, type FriendRef, type Share } from "./social.ts";
-import { isDurableAction, actionShuffle } from "./learning-sync.ts";
+import { isDurableAction, actionShuffle, slimWorkspace } from "./learning-sync.ts";
 import { PICTURE_MAX, PICTURE_PREFIX, pictureBytes, pictureKey, pictureUrl, type StoredPicture } from "./picture.ts";
 import { explainPair } from "./explanations.ts";
 
@@ -23,8 +23,10 @@ export type SocialAccount = Pick<Account, "friends" | "partner" | "profile" | "w
 /** Own profile pictures arrive as a small square JPEG data URL, made in the browser, and are stored in their own row (lib/picture.ts). */
 const pictureShape = z.string().max(PICTURE_MAX).refine(value => value.startsWith(PICTURE_PREFIX) && /^[A-Za-z0-9+/]+=*$/.test(value.slice(PICTURE_PREFIX.length)), "Ungültiges Bild.");
 
-/** One account is one database row; a row holds at most this many bytes. */
+/** One account is one database row. New content may fill it up to this many bytes. */
 export const ACCOUNT_LIMIT = 1_450_000;
+/** A learning state grows with every new card. The database takes 2 MB per row, so learning keeps working in a full account. */
+export const LEARNING_LIMIT = 1_900_000;
 
 export class AccountStore {
   private readonly db: D1Database;
@@ -103,10 +105,10 @@ export class AccountStore {
     return rows.results.map(row => row.owner);
   }
 
-  async write(owner: string, account: Account) {
+  async write(owner: string, account: Account, limit = ACCOUNT_LIMIT) {
     const { revision, ...data } = account;
     const payload = JSON.stringify(data);
-    if (new TextEncoder().encode(payload).length > ACCOUNT_LIMIT) {
+    if (new TextEncoder().encode(payload).length > limit) {
       throw new InputError("Deine Sets sind zusammen zu gross. Sichere sie und entferne ungenutzte Karten.");
     }
     const operation = revision === 0
@@ -129,6 +131,8 @@ const mutation = z.object({
   requestId: key.optional(), at: z.number().finite().nonnegative().optional(),
   clientId: key.optional(), sequence: z.number().int().positive().safe().optional(),
   content: z.string().max(20).optional(),
+  /** The library revision whose sets the device already holds; the answer then only brings what changed. */
+  known: z.number().int().nonnegative().optional(),
 });
 const WRITE_ATTEMPTS = 3;
 class InputError extends Error {}
@@ -162,6 +166,10 @@ async function socialVisible(store: AccountStore, account: SocialAccount, owner:
   const first = friends[0];
   const partner = first ? { name: first.name, picture: first.picture, streak: first.streak, shared: first.shared, todayDone: first.todayDone, todayPoints: first.todayPoints, goal: first.goal } : null;
   return { friends, partner };
+}
+/** How full the account is, so the app can warn long before saving fails. Measured on full loads and changed sets, not on every swipe. */
+function storageOf(account: Account) {
+  return { used: new TextEncoder().encode(JSON.stringify({ ...account, revision: undefined })).length, limit: ACCOUNT_LIMIT };
 }
 async function currentVisible(store: AccountStore, account: Account, req: Request, owner: string, now: number) {
   return { ...visible(account, req), ...await socialVisible(store, account, owner, now) };
@@ -281,7 +289,7 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
     if (duelToken) {
       const duel = await store.getRecord<Duel>("duel:" + duelToken);
       if (!duel) return json({ error: "Dieses Duell gibt es nicht mehr." }, 404);
-      return json({ duel: { ...publicDuel(duel.data), played: duel.data.results.some(result => result.id === owner) } });
+      return json({ duel: publicDuel(duel.data, owner) });
     }
     if (params.get("notice")) return json(notice(await store.read(owner), now));
     // Polling sends the known revision. An unchanged library costs one small query instead of the whole payload.
@@ -291,9 +299,7 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
       return json({ unchanged: true, revision: Number(known), ...await socialVisible(store, await store.readSocial(owner), owner, now) });
     }
     const account = await store.read(owner);
-    // How full the account is, so the app can warn long before saving fails. Measured on full loads only, not on every swipe.
-    const storage = { used: new TextEncoder().encode(JSON.stringify({ ...account, revision: undefined })).length, limit: ACCOUNT_LIMIT };
-    return json({ ...visible(account, req), ...await socialVisible(store, account, owner, now), pushKey: options.pushKey ?? null, storage });
+    return json({ ...visible(account, req), ...await socialVisible(store, account, owner, now), pushKey: options.pushKey ?? null, storage: storageOf(account) });
   }
   if (req.method !== "POST") return json({ error: "Methode nicht verfügbar." }, 405);
   if (!trustedOrigin(req)) return json({ error: "Anfrage abgelehnt." }, 403);
@@ -308,17 +314,24 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
     }
     const parsed = mutation.safeParse(input);
     if (!parsed.success) return json({ error: "Prüfe die Felder. Pro Karte sind 1500 Zeichen je Seite erlaubt." }, 400);
-    const { action, requestId, at, content, clientId, sequence } = parsed.data;
+    const { action, requestId, at, content, clientId, sequence, known } = parsed.data;
     if (requestId && (!clientId || !sequence) || !requestId && (clientId || sequence)) return json({ error: "Die lokale Anfrage ist unvollständig." }, 400);
     if (requestId && !isDurableAction(action)) return json({ error: "Diese Aktion kann nicht nachträglich übertragen werden." }, 400);
     // Replies to learning actions (swipes, answers, ratings) leave out friends: the app keeps the last known ones,
     // and a swipe must not read every friend's account. Other changes still bring friends along.
-    const reply = async (account: Account) => isDurableAction(action) ? visible(account, req) : await currentVisible(store, account, req, owner, now);
+    const reply = async (account: Account, before = account.workspace) => {
+      if (!isDurableAction(action)) return { ...await currentVisible(store, account, req, owner, now), storage: storageOf(account) };
+      const full = visible(account, req);
+      // A device that holds exactly this revision only needs what changed, not every card of the account.
+      const slim = known === account.revision ? slimWorkspace(before, account.workspace) : null;
+      return slim ? { ...full, workspace: slim } : full;
+    };
     const picture = action.type === "profile" && action.picture ? crypto.randomUUID() : undefined;
     if (picture && action.type === "profile" && action.picture) await store.putRecord(pictureKey(picture), 0, { owner, data: action.picture } satisfies StoredPicture);
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
       const account = await store.read(owner);
       const previous = account.profile?.picture;
+      const before = account.workspace;
       if (clientId && sequence) {
         const confirmed = account.syncClients?.[clientId] ?? 0;
         if (sequence <= confirmed) return json(await reply(account));
@@ -346,9 +359,10 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
         return json({ ...await reply(account), error: error.message }, error.status);
       }
       if (clientId && sequence) account.syncClients = { ...account.syncClients, [clientId]: sequence };
-      if (await store.write(owner, account)) {
+      // Learning, and making room by deleting, still work above the limit for new content.
+      if (await store.write(owner, account, isDurableAction(action) || ["delete", "discard", "resetDeck"].includes(action.type) ? LEARNING_LIMIT : ACCOUNT_LIMIT)) {
         if (previous && previous !== account.profile?.picture) await store.dropRecord(pictureKey(previous));
-        return json({ ...await reply(account), revision: account.revision + 1, token });
+        return json({ ...await reply(account, before), revision: account.revision + 1, token });
       }
     }
     if (picture) await store.dropRecord(pictureKey(picture));

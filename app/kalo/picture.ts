@@ -15,12 +15,6 @@ export function loadImage(file: Blob) {
   });
 }
 
-/** The middle square, used when nothing else was chosen. */
-export function centerCrop(width: number, height: number): Crop {
-  const side = Math.min(width, height);
-  return { x: (width - side) / 2, y: (height - side) / 2, side };
-}
-
 /**
  * Where the photo sits in a round frame of `frame` pixels: zoom 1 fills the frame, the offset moves the photo.
  * The offset is clamped so the frame never shows anything outside the photo.

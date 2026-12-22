@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { dayOf, type Workspace } from "../../lib/learning";
 import { dayStats, goalOf, levels, streak, week, type Step } from "../../lib/progress";
-import type { PartnerSummary } from "../../lib/social";
 import { Icon } from "./icons";
 import { finePointer } from "./motion";
 
@@ -53,14 +52,6 @@ export function DailyHero({ workspace, now, onGoal }: { workspace: Workspace; no
   </section>;
 }
 
-export function NextStepCard({ step, onStep }: { step: Step; onStep: (step: Step) => void }) {
-  if (step.kind === "done" || step.kind === "review") return null;
-  return <button className="continue-card" onClick={() => onStep(step)}>
-    <span className="continue-copy"><strong>{step.label}</strong><span className="muted">{step.detail}</span></span>
-    <span className="continue-go" aria-hidden="true"><Icon kind="forward" /></span>
-  </button>;
-}
-
 /** The next step in a few words: what and how much, so one more round feels small and concrete. */
 export function stepAction(step: Step) {
   if (step.kind === "learn") return step.count === 1 ? "Nächste Karte lernen" : "Nächste " + step.count + " Karten";
@@ -104,17 +95,6 @@ export function Avatar({ name, picture, size = 40 }: { name: string; picture?: s
     {/* eslint-disable-next-line @next/next/no-img-element */}
     {picture ? <img src={picture} alt="" width={size} height={size} /> : (name.trim()[0] ?? "K").toUpperCase()}
   </span>;
-}
-
-export function PartnerCard({ partner }: { partner: PartnerSummary }) {
-  return <section className="partner-card" aria-label="Lernpartner">
-    <Avatar name={partner.name} picture={partner.picture} />
-    <div className="partner-copy">
-      <strong>{partner.name}</strong>
-      <span className="partner-flame" data-on={partner.shared > 0}><Icon kind="flame" filled={partner.shared > 0} size="s" /> {partner.shared} {partner.shared === 1 ? "Tag" : "Tage"} gemeinsam</span>
-    </div>
-    <span className="partner-today">{partner.todayDone ? <strong className="rating-known"><Icon kind="check" /></strong> : <strong>{Math.min(partner.todayPoints, partner.goal)}/{partner.goal}</strong>}<span>heute</span></span>
-  </section>;
 }
 
 export function SubjectLevels({ workspace }: { workspace: Workspace }) {

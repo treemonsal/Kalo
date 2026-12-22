@@ -33,7 +33,9 @@ export function guessLanguage(raw: string): "de" | "en" {
 
 /** Grammar pointers such as «dative plural of Aktiv» say nothing about the meaning. */
 const FORM_OF = /\b(?:plural|singular|dative|genitive|accusative|nominative|inflection|past tense|participle|comparative|superlative|feminine|masculine|alternative (?:form|spelling)|obsolete (?:form|spelling)|misspelling)\b[^.]{0,40}\bof\b/i;
-const words = (text: string) => new Set(text.toLowerCase().match(/\p{L}{3,}/gu) ?? []);
+/** Words that stand in almost every explanation and therefore say nothing about which one fits. */
+const FILLER = new Set("the and for with from that this which who whom whose when where what one ones any some something someone such other another especially used usually often not but can may into onto upon out off its his her their been being are was were has have had having than then also more most very etc act state quality thing person people done made make making".split(" "));
+const words = (text: string) => new Set((text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter(word => !FILLER.has(word)));
 
 async function explainWord(raw: string, preferred: "en" | "de", lookup: Lookup): Promise<WordExplanation> {
   const term = lookupTerm(raw);
@@ -89,13 +91,17 @@ export async function explainPair(front: string, back: string, lookup: Lookup = 
 }
 
 /**
- * The two sides check each other: a meaning that mentions the other side, or shares words with the other side's
- * meanings («Rechnung: bill, invoice» and «invoice: A bill; …»), comes first. Two meanings are kept.
+ * The two sides check each other: a meaning that names the other side, or shares words with the first meanings of the
+ * other side («Rechnung: bill, invoice» and «invoice: A bill; …»), comes first. Wiktionary lists common meanings first,
+ * so without a clear match its order stays. Two meanings are kept.
  */
 function fitting(word: WordExplanation, other: WordExplanation, otherTerm: string): WordExplanation {
-  const clue = new Set([...words(lookupTerm(otherTerm) ?? otherTerm), ...other.meanings.flatMap(meaning => [...words(meaning.definition)])]);
-  const score = (definition: string) => [...words(definition)].filter(word => clue.has(word)).length;
-  const meanings = word.meanings.map((meaning, index) => ({ meaning, index, score: score(meaning.definition) }))
+  const own = words(lookupTerm(word.term) ?? word.term), clue = new Map<string, number>();
+  const count = (text: string, weight: number) => { for (const item of words(text)) if (!own.has(item)) clue.set(item, Math.max(clue.get(item) ?? 0, weight)); };
+  other.meanings.forEach((meaning, index) => count(meaning.definition, 1 / (1 + index)));
+  count(lookupTerm(otherTerm) ?? otherTerm, 2);
+  const score = (definition: string, index: number) => [...words(definition)].reduce((sum, item) => sum + (clue.get(item) ?? 0), -0.15 * index);
+  const meanings = word.meanings.map((meaning, index) => ({ meaning, index, score: score(meaning.definition, index) }))
     .sort((x, y) => y.score - x.score || x.index - y.index).slice(0, 2).map(item => item.meaning);
   return { ...word, meanings };
 }

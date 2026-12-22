@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { apply as applyShuffled, dayOf, empty, question, type Action, type Workspace } from "../lib/learning.ts";
 import { applyTracked, badges, newBadge, records } from "../lib/badges.ts";
-import { filterSets } from "../lib/sets.ts";
-import { calendar, dayGreeting, dayNote, examIn, examPace, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week } from "../lib/progress.ts";
+import { filterSets, matchesCard } from "../lib/sets.ts";
+import { calendar, dayGreeting, dayNote, daysAway, examIn, examPace, hasLearning, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week, sitting } from "../lib/progress.ts";
 
 const keep = <T,>(items: T[]) => items;
 const apply = (state: Workspace, action: Action, time: number) => applyShuffled(state, action, time, keep);
@@ -22,6 +22,7 @@ test("Jede bearbeitete Karte zählt fürs Tagesziel, Wischen ohne Unterschied", 
   s = apply(s, { type: "sortCard", deckId: d.id, cardId: d.cards[1].id, direction: "front", known: false }, now + 30_000);
   const today = s.stats!.days[dayOf(now)];
   assert.equal(today.cards, 2);
+  assert.deepEqual([hasLearning(s, d), hasLearning(deck(empty(), "B"), deck(empty(), "B").decks[0])], [true, false]);
   assert.equal(today.points, 2);
   assert.equal(today.ms, 30_000, "kurze Pausen zählen als Lernzeit");
   s = apply(s, { type: "sortCard", deckId: d.id, cardId: d.cards[2].id, direction: "front", known: true }, now + 40 * 60_000);
@@ -215,6 +216,10 @@ test("Begrüssung und Satz zum Tag", () => {
   assert.equal(dayNote(withDays({ [day(0)]: 19 }), now), "Noch 1 Punkt bis zum Tagesziel.");
   assert.equal(dayNote(withDays({ [day(-1)]: 20, [day(0)]: 5 }), now), "Noch 15 Punkte für Tag 2 deiner Serie.");
   assert.equal(dayNote(withDays({ [day(-1)]: 20, [day(0)]: 20 }), now), "Tagesziel erreicht, 2 Tage in Folge.");
+  const away = (days: Record<string, number>) => daysAway(withDays(days), now);
+  assert.deepEqual([daysAway(s, now), away({ [day(0)]: 1 }), away({ [day(-1)]: 5 }), away({ [day(-2)]: 5 }), away({ [day(-9)]: 5, [day(-4)]: 1, [day(-1)]: 0 })], [0, 0, 0, 2, 4], "zählt seit der letzten Karte, nie gelernt zählt nicht");
+  assert.equal(dayNote(withDays({ [day(-3)]: 20 }), now), "Kalo hat dich vermisst.");
+  assert.equal(dayNote(withDays({ [day(-3)]: 20, [day(0)]: 1 }), now), "Noch 19 Punkte bis zum Tagesziel.", "eine Karte genügt");
 });
 
 test("Sets-Tab: Suche in Titel, Fach und Karten, Reihenfolge nach Name, Prüfung und Stand", () => {
@@ -230,6 +235,8 @@ test("Sets-Tab: Suche in Titel, Fach und Karten, Reihenfolge nach Name, Prüfung
   assert.deepEqual(titles({ subject: "W&G" }), ["Zins"]);
   assert.deepEqual(titles({ search: "gibt es nicht" }), []);
   assert.equal(s.decks.length, 3, "das Sortieren lässt das Konto unberührt");
+  const card = { ...s.decks[0].cards[0], front: "Zinseszins", back: "compound interest", examples: "Im zweiten Jahr" };
+  assert.deepEqual(["", " ZINS ", "Interest", "zweiten", "Bruch"].map(text => matchesCard(card, text)), [true, true, true, true, false], "Suche im Set liest auch die Beispiele");
 });
 
 test("Lernkalender: fünf ganze Wochen ab Montag, Anteil am Ziel, Zukunft leer", () => {
@@ -253,4 +260,14 @@ test("Abzeichen: auch die erste Aktion eines alten Kontos verliert keinen Bestwe
   const best = records(s, now).cards;
   assert.ok(best > 0 && !s.records, "altes Konto ohne gespeicherte Bestwerte");
   assert.equal(applyTracked(s, { type: "delete", deckId: d.id }, now).records!.cards, best);
+});
+
+test("Die gemerkte Anzahl sitzender Karten folgt jeder Änderung", () => {
+  let s = deck(empty(), "A", 3);
+  const d = s.decks[0];
+  assert.equal(sitting(s, d), 0);
+  for (let i = 0; i < 3; i += 1) s = apply(s, { type: "sortCard", deckId: d.id, cardId: d.cards[0].id, direction: "front", known: true }, now + i * 3 * DAY);
+  assert.equal(sitting(s, s.decks[0]), 1);
+  assert.equal(sitting(apply(s, { type: "resetDeck", deckId: d.id }, now), s.decks[0]), 0);
+  assert.equal(sitting(s, s.decks[0]), 1);
 });

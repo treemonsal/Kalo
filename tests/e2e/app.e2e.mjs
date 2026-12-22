@@ -40,6 +40,12 @@ const post = (page, action) => page.evaluate(async action => {
   return response.json();
 }, action);
 
+/** Like waitForFunction, but for questions to the server: Playwright takes an unfinished promise for a yes. */
+async function until(page, question, message, arg) {
+  for (let i = 0; i < 60; i++) { if (await page.evaluate(question, arg)) return; await page.waitForTimeout(150); }
+  assert.fail(message);
+}
+
 const vocabulary = [
   { front: "die Rechnung", back: "invoice", examples: "Wir haben die Rechnung bezahlt.\nWe have already paid the invoice." },
   { front: "die Frist", back: "deadline", examples: "The deadline is on Friday." },
@@ -51,6 +57,7 @@ async function scenario(name, viewport, run, { colorScheme, cookies } = {}) {
   if (process.env.KALO_ONLY && !new RegExp(process.env.KALO_ONLY).test(name)) return;
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport, colorScheme });
+  page.setDefaultTimeout(Number(process.env.KALO_TIMEOUT ?? 15_000));
   if (cookies) await page.context().addCookies(cookies.map(cookie => ({ ...cookie, url: BASE })));
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -60,6 +67,7 @@ async function scenario(name, viewport, run, { colorScheme, cookies } = {}) {
     assert.deepEqual(errors, [], "keine JavaScript-Fehler");
     results.push(["ok", name]);
   } catch (error) {
+    if (process.env.KALO_SHOTS) await page.screenshot({ path: process.env.KALO_SHOTS + "/fehler-" + (results.length + 1) + ".png" }).catch(() => undefined);
     results.push(["FAIL", name + ": " + (error instanceof Error ? error.message : String(error)).split("\n")[0] + " (Zeile " + (/app\.e2e\.mjs:(\d+)/.exec(error?.stack ?? "")?.[1] ?? "?") + ")"]);
   } finally {
     await browser.close();
@@ -186,7 +194,7 @@ await scenario("Offene Karten: sofort offline weiterlernen, Doppeltipp sicher, N
   await page.route("**/api/workspace", offline);
   await page.getByRole("button", { name: "Offene Karten üben" }).evaluate(element => { element.click(); element.click(); });
   await page.locator(".answer-field textarea").waitFor({ timeout: 2000 });
-  const journal = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v2:")))));
+  const journal = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v3:")))));
   assert.equal(journal.items.filter(item => item.action.type === "continueLearn").length, 1, "Doppeltipp erzeugt nur einen Befehl");
   const nextId = journal.items[0].action.nextSessionId;
   assert.notEqual(nextId, sessionId);
@@ -197,18 +205,18 @@ await scenario("Offene Karten: sofort offline weiterlernen, Doppeltipp sicher, N
   }, prompt);
   await page.locator(".answer-field textarea").fill(correct);
   await page.getByRole("button", { name: "Prüfen", exact: true }).click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v2:")))).items.length === 2);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v3:")))).items.length === 2);
   await page.reload(); await page.waitForLoadState("networkidle");
   await page.locator(".continue-card").first().click();
   await page.locator(".answer-field textarea").waitFor();
   assert.notEqual(await page.locator("#prompt").innerText(), prompt, "die offline gespeicherte Antwort bleibt nach Neustart übernommen");
   await page.unroute("**/api/workspace", offline);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await page.waitForFunction(async nextId => {
+  await until(page, async nextId => {
     const { workspace } = await (await fetch("/api/workspace")).json();
     return workspace.session.id === nextId && workspace.session.cursor === 1;
-  }, nextId);
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v2:")))).items.length === 0);
+  }, "beide Antworten sind im Konto", nextId);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith("kalo-outbox-v3:")))).items.length === 0);
 });
 
 await scenario("Erster Start: drei Wege und Beispielset", phone, async page => {
@@ -493,11 +501,13 @@ await scenario("Vorlesen: erster Tipp klappt trotz spät geladener Stimmen, Spra
   await speak.click();
   assert.deepEqual(await page.evaluate(() => [window.reviewUtterances.length, window.reviewUtterances[0].voice.localService, window.reviewUtterances[0].lang]), [1, true, "en-US"]);
   assert.equal(await page.locator(".preview select, .card-face select").count(), 0, "keine Sprachwahl auf der Karte");
-  await page.locator(".options-panel summary").click();
+  await page.getByRole("button", { name: /^Lernoptionen/ }).click();
   const back = page.getByRole("combobox", { name: "Rückseite vorlesen" });
   assert.equal(await back.locator("option[value=fr-CH]").evaluate(option => option.disabled), true, "keine Remote-Stimme als Ersatz");
   await back.selectOption("de-CH");
   assert.equal(await page.getByRole("combobox", { name: "Vorderseite vorlesen" }).inputValue(), "auto", "gilt nur für diese Seite");
+  await page.locator("dialog[open]").getByRole("button", { name: "Schliessen" }).click();
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
   await speak.click();
   assert.equal(await page.evaluate(() => window.reviewUtterances.at(-1).lang), "de-CH");
   await page.getByRole("button", { name: "Kartenmodus im Vollbild" }).click();
@@ -575,7 +585,7 @@ await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, asyn
   await page.getByRole("heading", { name: "Erste Bestzeit" }).waitFor();
   assert.ok(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("kalo-match-best:"))), "Bestzeit gespeichert");
   await page.getByRole("button", { name: "Zum Set", exact: true }).click();
-  await page.waitForSelector(".mode >> text=Bestzeit");
+  await page.locator(".mode[data-mode=match]", { hasText: /\d\.\d s/ }).waitFor();
 });
 
 // Kalo has one look, Graphit dark: an old saved Indigo design, a Hell/System choice and a light system setting
@@ -618,7 +628,7 @@ for (const [label, viewport, appearance] of [["Handy", phone, "light"], ["Deskto
     await page.getByRole("heading", { name: "Einstellungen" }).waitFor();
     for (const text of ["Darstellung", "Farbschema", "Bisherig", "Design"]) assert.equal(await page.getByText(text, { exact: true }).count(), 0, "keine Wahl " + text);
     assert.equal(await page.locator('input[name="appearance"], input[name="design"]').count(), 0, "keine Design- oder Farbschema-Auswahl");
-    assert.equal(await page.getByRole("heading", { name: "Tagesziel" }).count(), 1, "übrige Einstellungen bleiben");
+    assert.equal(await page.getByRole("heading", { name: "Lernen" }).count(), 1, "übrige Einstellungen bleiben");
     graphite(await look(), "Einstellungen");
     if (process.env.KALO_SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: process.env.KALO_SHOTS + "/settings-" + label + ".png" }); }
   }, { colorScheme: "light", cookies: [{ name: "kalo-appearance", value: appearance }, { name: "kalo-design", value: "classic" }] });
@@ -673,8 +683,14 @@ await scenario("Kartenmodus: eine andere Auswahl startet ihren eigenen Durchgang
   await post(page, { type: "cardPass", deckId: deck.id, direction: "front", filter: "all", order: ids, index: 2, known: ids.slice(0, 2), later: [], done: false });
   await page.reload(); await page.waitForLoadState("networkidle");
   await openDeck(page, "Auswahl");
-  await page.locator(".options-panel summary").click();
-  await page.getByRole("combobox", { name: "Auswahl" }).selectOption("starred");
+  const options = page.getByRole("button", { name: /^Lernoptionen/ });
+  assert.match(await options.innerText(), /Alle Karten · Vorderseite zuerst/, "zeigt die Auswahl schon vor dem Öffnen");
+  await options.click();
+  await page.getByText("Markierte 2", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  assert.ok(await options.evaluate(element => element === document.activeElement), "der Fokus kehrt zum Knopf zurück");
+  assert.match(await options.innerText(), /Markierte Karten/);
   await page.locator("button.mode[data-mode=cards]").click();
   assert.match(await page.locator(".card-position").innerText(), /1 von 2/);
 });
@@ -712,11 +728,11 @@ await scenario("Probeprüfung: gemischte Fragen, Note am Schluss, Fehler üben",
   await page.locator(".exam-grade strong").waitFor();
   assert.equal(await page.locator(".exam-grade strong").innerText(), "5.0");
   assert.equal(await page.locator(".exam-wrong li").count(), 1);
-  await page.waitForFunction(async () => Object.keys((await (await fetch("/api/workspace")).json()).workspace.reviews).length === 5);
+  await until(page, async () => Object.keys((await (await fetch("/api/workspace")).json()).workspace.reviews).length === 5, "alle fünf Antworten sind im Konto");
   await page.getByRole("button", { name: "Fehler üben" }).click();
   await page.getByText("0 von 1 beantwortet").waitFor();
   await page.getByRole("button", { name: "Lernen unterbrechen" }).click();
-  await page.locator(".mode", { hasText: "Letzte Note 5.0" }).waitFor();
+  await page.locator(".mode", { hasText: "Note 5.0" }).waitFor();
 });
 
 await scenario("Leiste: vier Tabs, Finger gleiten, Halten zeigt die letzten Sets", phone, async page => {
@@ -794,7 +810,7 @@ await scenario("Gefühl: Druck sofort sichtbar, Set halten, Fenster wegziehen, a
   // A window follows the finger: a short pull springs back, a long one closes it.
   await page.locator(".bottom-dock nav button", { hasText: "Home" }).click();
   await page.getByRole("button", { name: "Datum eintragen" }).click();
-  const title = page.locator("#exam-date-title");
+  const title = page.getByRole("heading", { name: "Prüfungsdatum" });
   await page.waitForTimeout(400);
   const [x, y] = await centre(title);
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 40, { steps: 5 }); await page.waitForTimeout(120); await page.mouse.move(x, y + 41); await page.mouse.up();
@@ -859,6 +875,183 @@ await scenario("Vorschau: nach einem Wisch mit dem Finger dreht der nächste Tip
   await page.waitForTimeout(500);
   await touch("touchStart", box.x + box.width / 2); await touch("touchEnd");
   await page.waitForFunction(() => document.querySelector(".preview-card")?.dataset.side === "back", null, { timeout: 3000 });
+});
+
+await scenario("Set-Seite: Titel in der Leiste, Karte ändern, hinzufügen, suchen, löschen", phone, async page => {
+  await save(page, "Kartenliste", Array.from({ length: 12 }, (_, i) => ({ front: "Frage " + i, back: "Antwort " + i })));
+  await openDeck(page, "Kartenliste");
+  const title = page.locator(".topbar-title");
+  await page.getByRole("heading", { name: "Kartenliste" }).waitFor();
+  assert.equal(await title.evaluate(element => getComputedStyle(element).opacity), "0", "oben steht der Titel gross");
+  await page.getByRole("heading", { name: "12 Karten" }).evaluate(element => element.scrollIntoView());
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".topbar-title")).opacity === "1");
+  const cards = async () => (await page.evaluate(async () => (await fetch("/api/workspace")).json())).workspace.decks[0].cards;
+  const before = await cards();
+  await page.getByRole("button", { name: "Karte bearbeiten: Frage 1", exact: true }).click();
+  await page.getByLabel("Rückseite").fill("Neue Antwort");
+  // Something is typed in: neither a tap beside the sheet nor a pull throws it away.
+  await page.mouse.click(195, 830);
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByLabel("Rückseite").inputValue(), "Neue Antwort", "Tipp daneben verwirft nichts");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.locator("dialog[open]").waitFor({ state: "detached" });
+  await page.locator(".row-back", { hasText: "Neue Antwort" }).waitFor();
+  await page.getByRole("button", { name: "Karte hinzufügen" }).click();
+  for (const n of [1, 2]) {
+    await page.getByLabel("Vorderseite").fill("Neu " + n);
+    await page.getByLabel("Rückseite").fill("Dazu " + n);
+    await page.getByRole("button", { name: "Hinzufügen", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: n === 1 ? "1 Karte hinzugefügt" : "2 Karten hinzugefügt" }).waitFor();
+    assert.equal(await page.getByLabel("Vorderseite").inputValue(), "", "bereit für die nächste Karte");
+  }
+  await page.locator("dialog[open]").getByRole("button", { name: "Schliessen" }).click();
+  await page.getByRole("heading", { name: "14 Karten" }).waitFor();
+  const after = await cards();
+  assert.deepEqual(after.slice(0, 12).map(card => card.id), before.map(card => card.id), "alle anderen Karten bleiben dieselben");
+  assert.deepEqual([after[1].back, after[12].front, after[13].back], ["Neue Antwort", "Neu 1", "Dazu 2"]);
+  await page.getByRole("button", { name: "Karten durchsuchen" }).click();
+  await page.getByPlaceholder("In diesem Set suchen").fill("dazu");
+  assert.equal(await page.locator(".card-rows li").count(), 2);
+  await page.getByRole("button", { name: "Karte bearbeiten: Neu 2" }).click();
+  await page.getByRole("button", { name: "Karte löschen" }).click();
+  await page.getByRole("heading", { name: "13 Karten" }).waitFor();
+  assert.equal(await page.locator(".card-rows li").count(), 1);
+});
+
+await scenario("Editor: neue Karte mit Cursor, halbe Karte wird benannt, Varianten zugeklappt", phone, async page => {
+  await page.getByRole("button", { name: "Neues Set erstellen" }).click();
+  await page.getByLabel("Setname").fill("Von Hand");
+  const cards = page.locator(".edit-card");
+  const cursor = () => page.evaluate(() => { const field = document.activeElement; const card = field.closest(".edit-card"); return [[...document.querySelectorAll(".edit-card")].indexOf(card), card ? [...card.querySelectorAll("textarea")].indexOf(field) : -1]; });
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByText("Schreibe mindestens eine Karte").waitFor();
+  assert.deepEqual(await cursor(), [0, 0]);
+  await cards.nth(0).locator("textarea").nth(0).fill("Soll");
+  await cards.nth(0).locator("textarea").nth(1).fill("links");
+  await cards.nth(1).locator("textarea").nth(0).fill("Haben");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByText("Bei Karte 2 fehlt die Rückseite.").waitFor();
+  assert.deepEqual(await cursor(), [1, 1], "der Cursor steht dort, wo etwas fehlt");
+  await page.keyboard.type("rechts");
+  await page.getByRole("button", { name: "Karte", exact: true }).click();
+  assert.deepEqual(await cursor(), [2, 0], "die neue Karte ist bereit zum Schreiben");
+  await page.getByText("Beispiele und Varianten").first().click();
+  await page.getByLabel("Varianten zur Rückseite").first().fill("Links \nlinke Seite");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.locator(".study-modes").waitFor();
+  const deck = async () => (await page.evaluate(async () => (await fetch("/api/workspace")).json())).workspace.decks[0];
+  assert.deepEqual([(await deck()).cards.length, (await deck()).cards[0].backAliases], [2, ["Links", "linke Seite"]], "die leere Karte fällt weg");
+  await page.getByRole("button", { name: "Set bearbeiten" }).click();
+  assert.deepEqual(await page.locator(".edit-card details").evaluateAll(all => all.map(item => item.open)), [true, false], "offen nur, wo etwas drinsteht");
+});
+
+await scenario("Computer: Leertaste dreht, 1 und 2 bewerten, Z nimmt zurück", { width: 1280, height: 800 }, async page => {
+  await save(page, "Tasten", vocabulary);
+  await openDeck(page, "Tasten");
+  await page.locator(".mode[data-mode=cards]").click();
+  const counts = () => page.locator(".sort-count").allInnerTexts();
+  await page.locator(".flashcard").waitFor();
+  await page.waitForTimeout(400);
+  await page.keyboard.press("Space");
+  await page.locator('.card-faces[data-flipped="true"]').first().waitFor();
+  await page.keyboard.press("2");
+  await page.waitForFunction(() => document.querySelectorAll(".sort-count")[1].textContent.trim() === "1");
+  await page.keyboard.press("1");
+  await page.waitForFunction(() => document.querySelectorAll(".sort-count")[0].textContent.trim() === "1");
+  await page.keyboard.press("z");
+  await page.waitForFunction(() => document.querySelectorAll(".sort-count")[0].textContent.trim() === "0");
+  assert.equal((await counts())[1].trim(), "1");
+});
+
+await scenario("Zwei Geräte: eine einzelne Karte ändern, während das Set anderswo geändert wurde", phone, async page => {
+  const cards = async () => (await page.evaluate(async () => (await fetch("/api/workspace")).json())).workspace.decks[0].cards;
+  /** Another device writes straight to the account, this page does not know yet. */
+  const elsewhere = change => page.evaluate(async ([index, back]) => {
+    const { workspace } = await (await fetch("/api/workspace")).json();
+    const deck = workspace.decks[0];
+    const list = back === null ? deck.cards.filter((_, i) => i !== index) : deck.cards.map((card, i) => i === index ? { ...card, back } : card);
+    await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: { type: "save", deckId: deck.id, title: deck.title, cards: list } }) });
+  }, change);
+  await save(page, "Gemeinsam", vocabulary);
+  await openDeck(page, "Gemeinsam");
+  const sheet = page.locator("dialog[open]");
+  await page.getByRole("button", { name: "Karte bearbeiten: " + vocabulary[0].front, exact: true }).click();
+  await elsewhere([4, "von dort"]);
+  await page.getByLabel("Rückseite").fill("von hier");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await sheet.waitFor({ state: "detached" });
+  assert.deepEqual((await cards()).map(card => card.back).filter(back => back.startsWith("von")), ["von hier", "von dort"], "beide Änderungen bleiben, ohne Rückfrage");
+  await page.getByRole("button", { name: "Karte bearbeiten: " + vocabulary[1].front, exact: true }).click();
+  await elsewhere([1, "von dort"]);
+  await page.getByLabel("Rückseite").fill("von mir");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByText("Diese Karte wurde inzwischen auf einem anderen Gerät geändert.").waitFor();
+  assert.equal((await cards())[1].back, "von dort", "dieselbe Karte wird nicht still überschrieben");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await sheet.waitFor({ state: "detached" });
+  assert.equal((await cards())[1].back, "von mir");
+  await page.getByRole("button", { name: "Karte bearbeiten: " + vocabulary[2].front, exact: true }).click();
+  await elsewhere([2, null]);
+  await page.getByRole("button", { name: "Karte löschen" }).click();
+  await sheet.waitFor({ state: "detached" });
+  assert.equal((await cards()).length, vocabulary.length - 1, "auf beiden Geräten gelöscht zählt einmal");
+});
+
+await scenario("Kalo ist traurig: angefangene Runde verlassen, Fokus aufgeben, und ein Tipp führt zurück", phone, async page => {
+  await save(page, "Abbruch", vocabulary);
+  await openDeck(page, "Abbruch");
+  const pauken = page.locator("button.mode[data-mode=cram]");
+  await pauken.click();
+  await page.getByRole("button", { name: "Weiss ich nicht" }).waitFor();
+  await page.goBack();
+  await pauken.waitFor();
+  assert.equal(await page.locator(".continue-card .kalo-mascot").count(), 0, "nur hineingeschaut: kein Grund");
+  await page.locator(".continue-card").click();
+  await page.getByRole("button", { name: "Weiss ich nicht" }).click();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await page.goBack();
+  await page.locator('.continue-card [data-scene="sad"]').waitFor();
+  assert.match(await page.locator(".continue-card").innerText(), /Noch 4 Karten/);
+  assert.equal(await page.evaluate(() => scrollY), 0, "er steht im Bild");
+  assert.equal(await page.locator("dialog[open]").count(), 0, "kein Fenster hält auf");
+  await page.locator(".continue-card").click();
+  await page.waitForFunction(() => document.querySelector(".study-progress")?.textContent.includes("1 von 5 beantwortet"));
+  await page.goBack();
+  await page.locator(".bottom-dock nav button", { hasText: "Home" }).click();
+  await openDeck(page, "Abbruch");
+  await page.locator(".continue-card").waitFor();
+  assert.equal(await page.locator(".continue-card .kalo-mascot").count(), 0, "später nicht nochmals");
+  await page.locator(".bottom-dock nav button", { hasText: "Fokus" }).click();
+  await page.getByRole("button", { name: "Starten" }).click();
+  await page.waitForTimeout(1100);
+  await page.getByRole("button", { name: "Anhalten" }).click();
+  await page.locator('.focus-kalo [data-scene="plead"]').waitFor();
+  await page.getByRole("button", { name: "Zurücksetzen" }).click();
+  await page.locator('.focus-kalo [data-scene="sad"]').waitFor();
+  await page.getByRole("button", { name: "Starten" }).click();
+  assert.equal(await page.locator('.focus-kalo [data-scene="sad"]').count(), 0);
+  await page.getByRole("button", { name: "Anhalten" }).click();
+  await page.getByRole("button", { name: "Zurücksetzen" }).click();
+});
+
+await scenario("Ohne Netz: Neustart zeigt die Sets vom Gerät, eine neue Runde startet und gleicht sich später ab", phone, async page => {
+  await save(page, "Tunnel", vocabulary);
+  // The copy on the device follows the account after a moment.
+  await until(page, async () => JSON.parse(localStorage.getItem("kalo-library") ?? "[]")[1] === (await (await fetch("/api/workspace")).json()).revision, "Kopie auf dem Gerät");
+  const blocked = route => route.abort();
+  await page.route("**/api/workspace*", blocked);
+  await page.reload();
+  await page.locator(".learning-primary", { hasText: "Tunnel" }).waitFor();
+  await page.locator(".sync-status", { hasText: "Offline" }).waitFor();
+  await openDeck(page, "Tunnel");
+  await page.locator("button.mode[data-mode=cram]").click();
+  await page.getByRole("button", { name: "Weiss ich nicht" }).click();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector(".study-progress")?.textContent.includes("1 von 5 beantwortet"));
+  await page.unroute("**/api/workspace*", blocked);
+  await page.evaluate(() => dispatchEvent(new Event("online")));
+  await until(page, async () => (await (await fetch("/api/workspace")).json()).workspace.session?.cursor === 1, "die Antwort kommt beim Konto an");
+  await page.locator(".sync-status").waitFor({ state: "detached" });
 });
 
 for (const [state, text] of results) console.log((state === "ok" ? "ok   " : "FAIL ") + text);

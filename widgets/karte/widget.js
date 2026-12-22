@@ -66,25 +66,31 @@ const icon = (name, label, known, ink, ground) => Button({ action: "rate", args:
 const draw = s => s.match(/[MLQCZ][^MLQCZ]*/g).map(c => [c[0], ...(c.slice(1).match(/-?[\d.]+/g) ?? []).map((n, i) => (i % 2 ? (n - 1) / 92 : (n - 9) / 78))]);
 const oval = (x, y, a, b = a) => { const p = a * 0.55, q = b * 0.55; return `M${x} ${y - b}C${x - p} ${y - b} ${x - a} ${y - q} ${x - a} ${y}C${x - a} ${y + q} ${x - p} ${y + b} ${x} ${y + b}C${x + p} ${y + b} ${x + a} ${y + q} ${x + a} ${y}C${x + a} ${y - q} ${x + p} ${y - b} ${x} ${y - b}Z`; };
 const smile = (x, y, r, deep) => `M${x - r} ${y}Q${x} ${y + deep} ${x + r} ${y}L${x + r - 1.6} ${y - 1.4}Q${x} ${y + deep - 4.6} ${x - r + 1.6} ${y - 1.4}Z`;
-const eye = (x, look) => (look === "happy" ? `M${x - 3.6} 59.5Q${x} 53.5 ${x + 3.6} 59.5L${x + 5.4} 57.8Q${x} 48.5 ${x - 5.4} 57.8Z` : look === "closed" ? smile(x, 56, 5.4, 7) : look === "down" ? oval(x, 59.5, 3.8, 4) : oval(x, 56, 3.8, 5.4));
+// Traurig: Brauen, die zur Mitte steigen, und ein Mund nach unten. Beides als Löcher, damit es ohne Farbe lesbar bleibt.
+const frown = (x, y, r, deep) => `M${x + r} ${y}Q${x} ${y - deep} ${x - r} ${y}L${x - r + 1.6} ${y + 1.4}Q${x} ${y - deep + 4.6} ${x + r - 1.6} ${y + 1.4}Z`;
+const BROWS = "M41 45.4L32.8 49.2L33.8 51.6L42 47.8ZM63.2 49.2L55 45.4L54 47.8L62.2 51.6Z", TEAR = "M34 63C36.4 66.3 37.6 68 37.6 69.8C37.6 71.8 36 73.4 34 73.4C32 73.4 30.4 71.8 30.4 69.8C30.4 68 31.6 66.3 34 63Z";
+const eye = (x, look) => (look === "happy" ? `M${x - 3.6} 59.5Q${x} 53.5 ${x + 3.6} 59.5L${x + 5.4} 57.8Q${x} 48.5 ${x - 5.4} 57.8Z` : look === "closed" ? smile(x, 56, 5.4, 7) : look === "down" ? oval(x, 58.5, 3.8, 4) : oval(x, 56, 3.8, 5.4));
 // growth: 0 Knospe, 1 Blatt, 2 zwei Blätter, 3 Blüte, wie in der App.
 function kalo(mood, h, growth) {
-  const sleep = mood === "sleep", up = mood === "cheer", music = mood === "music", look = up || music || mood === "happy" ? "happy" : sleep ? "closed" : mood === "down" ? "down" : "open", w = Math.round(h * 78 / 92);
-  const part = (fill, ...d) => Path({ d: d.flatMap(draw), fill, width: w, height: h }), line = (stroke, size, d) => Path({ d: draw(d), stroke, lineWidth: size * w / 78, width: w, height: h }), hand = up ? 47 : sleep ? 78 : 67;
-  return ZStack({ align: "topLeading", width: w, height: h, label: { sleep: "Kalo schläft", cheer: "Kalo jubelt", music: "Kalo hört Musik", happy: "Kalo freut sich", down: "Kalo schaut zu Boden" }[mood] ?? "Kalo wartet" },
+  const sleep = mood === "sleep", sad = mood === "sad", low = sad || mood === "down", up = mood === "cheer", music = mood === "music", look = up || music || mood === "happy" ? "happy" : sleep ? "closed" : low ? "down" : "open", w = Math.round(h * 78 / 92);
+  const part = (fill, ...d) => Path({ d: d.flatMap(draw), fill, width: w, height: h }), line = (stroke, size, d) => Path({ d: draw(d), stroke, lineWidth: size * w / 78, width: w, height: h }), hand = up ? 47 : sleep ? 78 : low ? 76 : 67;
+  return ZStack({ align: "topLeading", width: w, height: h, label: { sleep: "Kalo schläft", cheer: "Kalo jubelt", music: "Kalo hört Musik", happy: "Kalo freut sich", down: "Kalo schaut zu Boden", sad: "Kalo ist traurig" }[mood] ?? "Kalo wartet" },
     line("#6EAB2A", 3.5, growth ? "M48 38Q48 28 52 23" + (growth > 1 ? "M47 37Q46 29 40 25" : "") : "M48 38Q48 32 49 28"),
     growth > 1 ? part("#6EAB2A", "M40 25C45.9 20.4 42.1 12.2 34.5 11.9C27.7 12 21.5 14.9 17.2 17.5C21.1 23.2 23.9 29.4 29.2 31.3C35.2 33.5 41.1 31.4 40 25Z") : null, part("#9BD94A", growth ? "M52 23C44.2 17.7 48.2 7.2 57.7 6.2C66.2 5.7 74.1 8.8 79.8 11.7C75.5 19.1 72.4 27 66 29.9C58.7 33.1 51.2 31 52 23Z" : "M49 31C42 28 43 18 52 14C57 21 56 28 49 31Z"),
     growth > 2 ? part("#FF7BD5", ...[0, 1, 2, 3, 4].map(i => oval(47 + 5 * Math.sin(i * 1.2566), 11 - 5 * Math.cos(i * 1.2566), 4.2))) : null, growth > 2 ? part("#FF8A5C", oval(47, 11, 3)) : null,
     part("#E5A62C", oval(37, 88, 7.5, 4.5), oval(59, 88, 7.5, 4.5), oval(sleep ? 23 : 18, hand, 6, 5), oval(sleep ? 73 : 78, hand, 6, 5)),
-    part(BRAND, "M48 33C61 33 70 42 75 56C81 74 72 88 48 88C24 88 15 74 21 56C26 42 35 33 48 33Z", eye(38, look), eye(58, look), up ? "M43.5 62.5C43.5 69 52.5 69 52.5 62.5Z" : smile(48, 63.5, 4, 5)),
+    part(BRAND, "M48 33C61 33 70 42 75 56C81 74 72 88 48 88C24 88 15 74 21 56C26 42 35 33 48 33Z", eye(38, look), eye(58, look), ...(sad ? [BROWS] : []), up ? "M43.5 62.5C43.5 69 52.5 69 52.5 62.5Z" : low ? frown(48, 67.5, 4, 5) : smile(48, 63.5, 4, 5)),
     h < 40 ? null : part("#FFE3A0", "M27 53C29.5 46 34 41 39.5 39L41 41.5C36 43.5 32 48 30 54Z"), part("#FF8A5C", oval(29.5, 65, 4, 2.6), oval(66.5, 65, 4, 2.6)),
+    sad ? part("#8FD0F5", TEAR) : null,
     music ? line("#A39C90", 4, "M20 56C18 20 78 20 76 56") : null, music ? part("#FBF3E6", oval(19, 58, 6, 9.5), oval(77, 58, 6, 9.5)) : null,
     sleep ? line("#A39C90", 2.6, "M76 34L85 34L76 43L85 43") : null);
 }
 const hourOf = ctx => +formatOf("en-US", { timeZone: ctx.timeZone, hour: "numeric", hourCycle: "h23" }).format(new Date(ctx.now));
-// Was Kalo gerade macht: nach «Kann ich» jubeln, nachts schlafen, nach dem Tagesziel Musik hören.
-const mood = ctx => { const s = ctx.state, u = s.undo; return !s.back && u?.day === today(ctx) && s.cards[u.card]?.box > 0 && s.cards[u.card].at === s.total && doneToday(ctx) !== GOAL && hourOf(ctx) >= 6 && hourOf(ctx) < 22 ? "cheer"
-  : hourOf(ctx) >= 22 || hourOf(ctx) < 6 ? "sleep" : doneToday(ctx) >= GOAL ? "music" : "open"; };
+// Was Kalo gerade macht: jubeln nach «Kann ich», zu Boden schauen nach «Noch nicht», nachts schlafen, nach dem Tagesziel Musik hören.
+// Nach drei Tagen ohne eine Karte ist er traurig, bis zur ersten Karte.
+const pause = ctx => { const last = Math.max(...Object.keys(ctx.state.log).map(Number)); return Number.isFinite(last) ? today(ctx) - last : 0; };
+const mood = ctx => { const s = ctx.state, u = s.undo, hour = hourOf(ctx), rated = !s.back && u?.day === today(ctx) && s.cards[u.card]?.at === s.total && doneToday(ctx) !== GOAL;
+  return hour >= 22 || hour < 6 ? "sleep" : rated ? (s.cards[u.card].box > 0 ? "cheer" : "down") : doneToday(ctx) >= GOAL ? "music" : pause(ctx) >= 3 ? "sad" : "open"; };
 
 const grown = ctx => { const n = doneToday(ctx); return n >= GOAL ? 3 : n * 2 >= GOAL ? 2 : n ? 1 : 0; };
 
@@ -98,14 +104,14 @@ function stack(ctx, w, h, size) {
 }
 const goalLine = ctx => { const n = doneToday(ctx); return n >= GOAL ? "Ziel erreicht" : "Heute " + n + " von " + GOAL; };
 const goalShort = ctx => { const n = doneToday(ctx); return n >= GOAL ? "Geschafft" : "Heute " + n + "/" + GOAL; };
-const goalBar = (ctx, w) => ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: BRAND, width: Math.min(1, doneToday(ctx) / GOAL) * w, height: 8, accentable: true }));
+const goalBar = (ctx, w) => ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: doneToday(ctx) >= GOAL ? GREEN : INK, width: Math.min(1, doneToday(ctx) / GOAL) * w, height: 8, accentable: true }));
 const serieLine = ctx => { const n = serie(ctx); return n ? n + (n === 1 ? " Tag Serie" : " Tage Serie") : "Serie startet heute"; };
-// Die Woche: jeder Tag ein Punkt, der mit den gelernten Karten zur Säule wächst.
+// Die Woche: jeder Tag ein Punkt, der mit den gelernten Karten zur Säule wächst. Grün heisst Ziel erreicht.
 function week(ctx, w) {
   const now = today(ctx), cell = Math.floor(w / 7);
   const days = weekOf(now, 1).filter(day => ctx.state.log[day] > 0).length;
   return ZStack({ width: w, label: days + (days === 1 ? " Lerntag" : " Lerntage") + " diese Woche" }, HStack({ spacing: 0, width: w }, weekOf(now, 1).map((day, i) => { const n = Math.min(ctx.state.log[day] ?? 0, GOAL);
-    return VStack({ spacing: 4, width: cell }, ZStack({ align: "bottom", width: 14, height: 30 }, Capsule({ width: 14, height: Math.max(14, n / GOAL * 30), fill: n ? BRAND : "#EFE9DE33" })),
+    return VStack({ spacing: 4, width: cell }, ZStack({ align: "bottom", width: 14, height: 30 }, Capsule({ width: 14, height: Math.max(14, n / GOAL * 30), fill: n >= GOAL ? GREEN : n ? INK : "#EFE9DE33" })),
       t("MDMDFSS"[i], 13, { color: day === now ? INK : GRAY, weight: day === now ? "bold" : "regular" })); })));
 }
 const topics = (s, w) => VStack({ align: "leading", spacing: 12, width: w }, Object.entries(TOPICS).map(([name, list]) => VStack({ align: "leading", spacing: 6 },

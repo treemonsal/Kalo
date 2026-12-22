@@ -146,9 +146,11 @@ async function updateRecord<T>(store: AccountStore, recordKey: string, change: (
   throw new Refusal("Gerade wird gleichzeitig gespeichert. Versuche es erneut.", 409);
 }
 
-/** What the people in a duel see: the questions and everyone's result. */
-export function publicDuel(duel: Duel) {
-  return { title: duel.title, ownerName: duel.ownerName, questions: duel.questions, results: [...duel.results].sort((a, b) => b.correct - a.correct || a.ms - b.ms) };
+/** What the people in a duel see: the questions, everyone's result without account ids, and which of them is their own. */
+export function publicDuel(duel: Duel, me: string) {
+  const ranked = [...duel.results].sort((a, b) => b.correct - a.correct || a.ms - b.ms);
+  const place = ranked.findIndex(result => result.id === me);
+  return { title: duel.title, ownerName: duel.ownerName, questions: duel.questions, results: ranked.map(({ name, correct, ms }) => ({ name, correct, ms })), place: place < 0 ? null : place, played: place >= 0 };
 }
 
 export async function runSocial(store: AccountStore, me: Me, action: SocialAction, now: number): Promise<SocialReply> {
@@ -208,7 +210,7 @@ export async function runSocial(store: AccountStore, me: Me, action: SocialActio
         const correct = data.questions.filter((question, i) => action.answers[i] === question.answer).length;
         return { ...data, results: [...data.results, { id: me.id, name: myName, correct, ms: action.ms, at: now }] };
       });
-      return { status: 200, body: { duel: publicDuel(duel) } };
+      return { status: 200, body: { duel: publicDuel(duel, me.id) } };
     }
     if (action.type === "pushSubscribe") {
       const account = await updateAccount(store, me.id, current => {
@@ -250,13 +252,6 @@ export async function friendSummaries(store: AccountStore, account: SocialAccoun
       streak: own.days, shared: sharedStreak(account.workspace, theirs.workspace, now).days,
       todayDone: own.todayDone, todayPoints: today.points, goal: goalOf(theirs.workspace) }];
   });
-}
-
-export async function partnerSummary(store: AccountStore, account: Account, myId: string, now: number): Promise<PartnerSummary | null> {
-  const first = (await friendSummaries(store, account, myId, now))[0];
-  if (!first) return null;
-  return { name: first.name, picture: first.picture, streak: first.streak, shared: first.shared,
-    todayDone: first.todayDone, todayPoints: first.todayPoints, goal: first.goal };
 }
 
 export function dueTotal(account: Account, now: number) {

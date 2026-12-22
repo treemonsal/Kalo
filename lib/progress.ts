@@ -1,4 +1,5 @@
 import { DEFAULT_GOAL, LEARN_UNIT, dayOf, dueCards, secure, type Day, type Deck, type Direction, type Workspace } from "./learning.ts";
+import { MISSED_DAYS } from "./mascot.ts";
 
 const DAY = 86_400_000;
 /** Cards that sit, needed for each subject level. Level 1 starts at zero. */
@@ -20,6 +21,13 @@ function shift(key: string, days: number) {
 function weekOf(key: string) {
   const date = new Date(key + "T12:00:00Z");
   return Math.floor((date.getTime() / DAY + 3) / 7);
+}
+
+/** Days since the last learned card, 0 as long as there is something from today or yesterday or nothing was ever learned. */
+export function daysAway(state: Workspace, now: number) {
+  const last = Object.entries(state.stats?.days ?? {}).reduce((latest, [key, day]) => day.points > 0 && key > latest ? key : latest, "");
+  const days = last ? Math.round((Date.parse(dayOf(now) + "T12:00:00Z") - Date.parse(last + "T12:00:00Z")) / DAY) : 0;
+  return days > 1 ? days : 0;
 }
 
 export type Streak = { days: number; todayDone: boolean; atRisk: boolean; restDays: string[] };
@@ -103,7 +111,26 @@ export type Level = { subject: string; secure: number; level: number; toNext: nu
 
 /** Cards of a set that sit in at least one direction. The one rule for tiles, profile, statistics and levels. */
 export function sitting(state: Workspace, deck: Deck) {
-  return deck.cards.filter(card => secure(state, card.id, "front") || secure(state, card.id, "back")).length;
+  const ids = securedIds(state);
+  return deck.cards.reduce((sum, card) => sum + Number(ids.has(card.id)), 0);
+}
+
+const secured = new WeakMap<Workspace["reviews"], { progress: Workspace["progress"]; ids: Set<string> }>();
+/** Cards that sit in at least one direction. Collected once per learning state, because tiles, badges and levels all ask; states never change in place. */
+function securedIds({ reviews, progress }: Workspace) {
+  const known = secured.get(reviews);
+  if (known?.progress === progress) return known.ids;
+  const ids = new Set<string>();
+  const add = (key: string) => ids.add(key.slice(0, key.lastIndexOf(":")));
+  for (const key in reviews) if (reviews[key].state === 2) add(key);
+  for (const key in progress) if (progress[key].streak === 2) add(key);
+  secured.set(reviews, { progress, ids });
+  return ids;
+}
+
+/** Whether anything about the cards of a set has been learned yet; only then it can start over. */
+export function hasLearning(state: Workspace, deck: Deck) {
+  return deck.cards.some(card => (["front", "back"] as const).some(side => state.reviews[card.id + ":" + side] || state.progress[card.id + ":" + side]));
 }
 
 export function levels(state: Workspace): Level[] {
@@ -219,6 +246,7 @@ export function dayNote(state: Workspace, now: number) {
   const left = goalOf(state) - dayStats(state, dayOf(now)).points;
   const current = streak(state, now);
   if (!state.decks.length) return "Schön, dass du da bist.";
+  if (daysAway(state, now) >= MISSED_DAYS) return "Kalo hat dich vermisst.";
   if (left <= 0) return current.days > 1 ? "Tagesziel erreicht, " + current.days + " Tage in Folge." : "Tagesziel erreicht.";
   const points = left + (left === 1 ? " Punkt" : " Punkte");
   if (current.atRisk) return "Noch " + points + " für Tag " + (current.days + 1) + " deiner Serie.";

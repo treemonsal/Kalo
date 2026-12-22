@@ -75,7 +75,7 @@ export function finePointer() {
   return typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
 }
 
-const PRESSABLE = "button, .button, .chip, .first-way, summary, .appearance label, .file-button";
+const PRESSABLE = "button, .button, .chip, .first-way, .row-button, summary, .appearance label, .file-button";
 /** A quick tap is over before the eye notices it, so the pressed look stays at least this long. */
 const PRESS_MS = 110;
 

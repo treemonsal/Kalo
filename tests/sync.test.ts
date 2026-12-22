@@ -154,6 +154,21 @@ test("Alte offene Bewertungen bleiben erhalten, neue Befehle sind vor alten Tabs
   assert.equal(disk.getItem("kalo-outbox:alice"), JSON.stringify(legacy), "das alte Journal wird niemals überschrieben");
 });
 
+test("Offene Bewertungen aus beiden älteren Journalen werden einmal übernommen", async () => {
+  const disk = storage(), v1 = crypto.randomUUID(), v2 = crypto.randomUUID();
+  const item = (clientId: string, sequence: number): QueuedAction => ({ id: crypto.randomUUID(), clientId, sequence, at: 1000 + sequence, action });
+  const done = item(v1, 1), copied = item(v1, 2), late = item(v1, 3), own = item(v2, 1);
+  // The second journal took over two entries of the first one; one is still open there. A third came later.
+  disk.setItem("kalo-outbox:alice", JSON.stringify({ owner: "alice", clientId: v1, sequence: 3, items: [done, copied, late] }));
+  disk.setItem("kalo-outbox-v2:alice", JSON.stringify({ owner: "alice", clientId: v2, sequence: 1, items: [copied, own], legacy: { [v1]: 2 } }));
+  const sent: string[] = [];
+  const options = { owner: "alice", storage: disk, send: async (next: QueuedAction) => { sent.push(next.id); return { status: 200, result: { revision: 1 } }; }, accept() {}, changed() {} };
+  const queue = new DurableQueue(options);
+  await queue.retry();
+  assert.deepEqual(sent, [copied.id, own.id, late.id]);
+  assert.equal(new DurableQueue(options).pendingActions.length, 0);
+});
+
 test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselben Session-ID neu aufgebaut", async () => {
   const now = Date.now();
   let finished = applyTracked(empty(), { type: "save", title: "Weiter", cards: [{ front: "A", back: "B" }, { front: "C", back: "D" }] }, now);

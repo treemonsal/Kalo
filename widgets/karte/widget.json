@@ -1,15 +1,15 @@
 {
- "skill": "0c962cd2.3465448c",
+ "skill": "0c962cd2.fc05f422",
  "harness": "1.1",
  "name": "Kalo Karte",
- "prompt": "Widgets für meine Karteikarten-App Kalo mit Sachen, die Quizlet oder Duolingo auch haben, in der Farbpalette von Kalo und mit einer Schrift ähnlich wie in der Claude-App. Was genau und wie das Design aussieht, entscheidest du. Dazu Kalo, das Maskottchen der App, ein gelber Taro-Keimling mit mehreren Posen, der beim Lernen wächst und blüht.",
+ "prompt": "Widgets für meine Karteikarten-App Kalo mit Sachen, die Quizlet oder Duolingo auch haben, in der Farbpalette von Kalo und mit einer Schrift ähnlich wie in der Claude-App. Was genau und wie das Design aussieht, entscheidest du. Dazu Kalo, das Maskottchen der App, ein gelber Taro-Keimling mit mehreren Posen, der beim Lernen wächst und blüht. Er soll auch traurig sein können, zum Beispiel wenn man aufhört zu lernen. Das Gelb des Maskottchens nur sparsam, nicht für Balken.",
  "look": {
   "level": 4,
   "style": "Kartenstapel",
   "idea": "Eine Karte lernen, Tagesziel und Serie sehen",
   "hero": "Das Wort auf der obersten Karte des Stapels",
   "archetype": "tiles",
-  "palette": "Steingrau #242321, Karte #383633, Warmweiss #EFE9DE, Sonnengelb #FFC94D für Kalo und Tagesziel, Grün und Orange nur für die Bewertung",
+  "palette": "Steingrau #242321, Karte #45423D, Warmweiss #EFE9DE auch für Balken, Gelb #FFC94D nur für Kalo, Grün für «Kann ich» und erreichte Tage, Orange für «Noch nicht»",
   "type": "default, das Wort in Serif"
  },
  "hosts": [],

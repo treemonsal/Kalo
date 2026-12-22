@@ -55,3 +55,14 @@ test("Artikel werden abgeschnitten, Grammatik-Verweise aussortiert und die passe
   assert.ok(result.front.meanings.every(meaning => !/plural of/.test(meaning.definition)), "kein Grammatik-Verweis");
   assert.equal(result.front.meanings.length, 2);
 });
+
+test("ohne klaren Treffer bleibt die häufigste Bedeutung vorne, Füllwörter zählen nicht", async () => {
+  const replies: Record<string, unknown> = {
+    house: { en: [{ definitions: [{ definition: "A structure built or serving as an abode of human beings." }, { definition: "A container; a thing which houses another." },
+      { definition: "A place of public accommodation or entertainment, especially a public house, an inn, a restaurant, a theatre, or a casino; or the management thereof." }] }] },
+    Haus: { de: [{ definitions: [{ definition: "house" }, { definition: "home" }, { definition: "building" }, { definition: "a theatre or the audience of a theatre, especially the whole of it" }] }] },
+  };
+  const result = await explainPair("house", "Haus", async input => Response.json(replies[decodeURIComponent(new URL(String(input)).pathname.split("/").at(-1)!)]));
+  assert.match(result.front.meanings[0].definition, /abode of human beings/);
+  assert.equal(result.back.meanings[0].definition, "house");
+});

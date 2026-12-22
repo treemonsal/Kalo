@@ -8,7 +8,7 @@ import { MasteryRing, SubjectLevels } from "./progress-ui";
 const weekday = new Intl.DateTimeFormat("de-CH", { weekday: "short", timeZone: "Europe/Zurich" });
 
 /** Everything measured in one place, opened from the profile. */
-export default function StatsView({ workspace, now, onBack }: { workspace: Workspace; now: number; onBack: () => void }) {
+export default function StatsView({ workspace, now }: { workspace: Workspace; now: number }) {
   const summary = week(workspace, now);
   const current = streak(workspace, now);
   const goal = goalOf(workspace);
@@ -19,7 +19,6 @@ export default function StatsView({ workspace, now, onBack }: { workspace: Works
   const accuracy = summary.graded ? Math.round((summary.gradedCorrect / summary.graded) * 100) : null;
 
   return <>
-    <div className="view-bar"><button className="icon-button" aria-label="Zurück zum Profil" onClick={onBack}><Icon kind="back" /></button></div>
     <header className="page-head"><h1>Statistik</h1></header>
 
     <div className="stat-grid">

@@ -475,3 +475,35 @@ test("«Set neu starten» löscht den Lernstand dieses Sets und lässt alles and
   assert.deepEqual(s.stats, points, "Punkte und Serie bleiben");
   assert.throws(() => apply(s, { type: "resetDeck", deckId: "weg" }, 3000));
 });
+
+test("Keine Aktion verändert den vorherigen Stand, obwohl sie die Kartentexte mit ihm teilt", () => {
+  const freeze = <T,>(value: T): T => {
+    if (value && typeof value === "object" && !Object.isFrozen(value)) { Object.freeze(value); Object.values(value).forEach(freeze); }
+    return value;
+  };
+  let state = setup(6).state;
+  const deck = state.decks[0], [a, b] = deck.cards, sortId = crypto.randomUUID();
+  // A frozen state throws as soon as anything writes into it.
+  const run = (action: Action) => { const before = JSON.stringify(freeze(state)), previous = state; state = apply(state, action, now); assert.equal(JSON.stringify(previous), before, action.type); };
+  run({ type: "sortCard", deckId: deck.id, cardId: a.id, direction: "front", known: false, sortId });
+  run({ type: "undoSort", sortId });
+  run({ type: "sortCard", deckId: deck.id, cardId: b.id, direction: "front", known: true });
+  run({ type: "cardPass", deckId: deck.id, direction: "front", filter: "all", order: deck.cards.map(card => card.id), index: 1, known: [b.id], later: [], done: false });
+  const shared = state.decks;
+  run({ type: "start", deckId: deck.id, mode: "learn", direction: "front", filter: "all" });
+  while (!state.session!.done) {
+    const current = state.session!, asked = question(state)!;
+    run({ type: "answer", sessionId: current.id, cursor: current.cursor, round: current.round, answer: asked.answer });
+  }
+  run({ type: "start", deckId: deck.id, mode: "review", direction: "front", filter: "all" });
+  if (!state.session!.done) run({ type: "rate", sessionId: state.session!.id, cursor: 0, grade: 3 });
+  assert.equal(state.decks, shared, "Lernen kopiert keine Kartentexte");
+  run({ type: "star", deckId: deck.id, cardId: a.id, starred: true });
+  run({ type: "addExample", deckId: deck.id, cardId: a.id, example: "Satz" });
+  run({ type: "addCard", deckId: deck.id, front: "neu", back: "new" });
+  run({ type: "setDeckMeta", deckId: deck.id, subject: "Deutsch" });
+  run({ type: "save", deckId: deck.id, title: "Neu", cards: state.decks[0].cards.map(card => ({ ...card, back: card.back + "!" })) });
+  run({ type: "resetDeck", deckId: deck.id });
+  run({ type: "setGoal", goal: 30 });
+  run({ type: "delete", deckId: deck.id });
+});
