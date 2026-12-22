@@ -8,7 +8,7 @@ const browser = await chromium.launch();
 await Promise.all(SCREENS.map(async screen => {
   const [width, height, deviceScaleFactor] = screen;
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor });
-  await page.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:#242321"><div style="width:168px;height:168px">${icon}</div></body>`);
+  await page.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:#161513"><div style="width:168px;height:168px">${icon}</div></body>`);
   await page.screenshot({ path: "public" + startImage(screen).url });
   await page.close();
 }));

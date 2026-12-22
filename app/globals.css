@@ -10,20 +10,21 @@
   /* Kalo is dark only: no light or system scheme. */
   color-scheme: dark;
 
-  /* Colour: warm white on stone grey. Three even steps up from the page, so surfaces read without heavy borders. */
-  --page: #242321;
-  --paper: #2d2c29;
-  --raised: #383633;
-  --soft: #1c1b1a;
+  /* Colour: warm white on graphite. One tone for every surface that carries text; only the card being learned, buttons and
+     menus sit one step higher. */
+  --page: #161513;
+  --paper: #211f1d;
+  --raised: #2b2926;
+  --soft: #0f0e0d;
   --ink: #efe9de;
   --muted: #b5afa4;
   --faint: #a69f95;
-  --line: #3d3b38;
-  --line-strong: #5b5853;
+  --line: #32302c;
+  --line-strong: #4c4842;
   --accent: #efe9de;
   --primary: #efe9de;
   --primary-hover: #fffaf0;
-  --on-primary: #242321;
+  --on-primary: #161513;
   /* Kalo's own colours, taken from the mascot. Yellow is rare on purpose: besides the figure itself it marks one thing per
      page, the button that starts or continues learning. Everything else stays warm white; orange, green and red judge. */
   --brand: #ffc94d;
@@ -37,14 +38,14 @@
   --mark: #ff8f2e;
   --focus: #efe9de;
   --known-ink: #74dcae;
-  --known-bg: #203b33;
-  --known-line: #387a66;
+  --known-bg: #17322b;
+  --known-line: #2f6e5a;
   --again-ink: #ff8f2e;
-  --again-bg: #3f301a;
-  --again-line: #8a6022;
+  --again-bg: #33260f;
+  --again-line: #7d5519;
   --wrong-ink: #ff8fa0;
-  --wrong-bg: #42282b;
-  --wrong-line: #8a414c;
+  --wrong-bg: #371f22;
+  --wrong-line: #803b46;
   --danger: #ff7b8e;
   --badge: #ff6b81;
 

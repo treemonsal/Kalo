@@ -202,6 +202,21 @@ export function examIn(deck: Deck, now: number) {
   return days >= 0 ? days : null;
 }
 
+/** The exam in words, for every page that names it. */
+export const examLabel = (days: number) => days === 0 ? "Prüfung heute" : days === 1 ? "Prüfung morgen" : "Prüfung in " + days + " Tagen";
+
+const zurich = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", ...options });
+const timeOf = zurich({ hour: "2-digit", minute: "2-digit" }), weekdayOf = zurich({ weekday: "long" }), dateOf = zurich({ day: "numeric", month: "long" });
+
+/** When the next card comes back, as one would say it. A time only helps today; cards refreshed before an exam come at midnight. */
+export function nextReviewLabel(at: number, now: number) {
+  const days = Math.round((Date.parse(dayOf(at) + "T12:00:00Z") - Date.parse(dayOf(now) + "T12:00:00Z")) / DAY);
+  return days <= 0 ? "heute um " + timeOf.format(at) : days === 1 ? "morgen" : days < 7 ? "am " + weekdayOf.format(at) : "am " + dateOf.format(at);
+}
+
+/** Learning time in words: 48 min, 1 h 12 min. */
+export const learningTime = (minutes: number) => minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h" + (minutes % 60 ? " " + minutes % 60 + " min" : "");
+
 export type Step =
   | { kind: "resume"; deckId: string; label: string; detail: string }
   | { kind: "review"; deckId: string; direction: Direction; count: number; label: string; detail: string }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BACKUP_LIMIT } from "../../lib/storage-limits";
 import { workspaceShape, type Workspace } from "../../lib/learning";
 import { goalOf } from "../../lib/progress";
+import { REMINDER_TIMES } from "../../lib/reminder-calendar";
 import { Icon, RowIcon } from "./icons";
 import { Sheet } from "./sheet";
 import { SOUND_KEY, play } from "./sound";
@@ -23,13 +24,15 @@ type Props = {
 };
 
 const GOALS = [10, 20, 30, 50];
-const TIMES = ["06:15", "06:45", "07:15", "12:00", "16:30", "18:00", "19:30", "20:30", "21:30"];
+const REMINDER_KEY = "kalo-reminder-time";
 const bytes = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4)), c => c.charCodeAt(0));
 
 export default function SettingsView({ workspace, busy, chatLink, mutate, onChatLink, onError, onNotice, pushKey, push, storage, onStorage }: Props) {
   const sound = useStored(SOUND_KEY) !== "off";
   const morning = push?.morning ?? "06:45";
   const evening = push?.evening ?? "19:30";
+  const kept = useStored(REMINDER_KEY);
+  const remindAt = kept && REMINDER_TIMES.includes(kept) ? kept : "19:30";
 
   async function enablePush() {
     if (!pushKey) return;
@@ -92,15 +95,20 @@ export default function SettingsView({ workspace, busy, chatLink, mutate, onChat
         <label className="switch-row"><span>Töne beim Lernen</span><input type="checkbox" className="switch" checked={sound} onChange={event => { writeStored(SOUND_KEY, event.target.checked ? "on" : "off"); if (event.target.checked) play("correct"); }} /></label>
       </div></section>
 
-    {pushKey && <section className="settings-group" aria-labelledby="set-push"><h2 id="set-push">Erinnerungen</h2>
-      <div className="panel rows">
+    <section className="settings-group" aria-labelledby="set-push"><h2 id="set-push">Erinnerung</h2>
+      {pushKey ? <div className="panel rows">
         <label className="switch-row"><span>Mitteilungen<small>Morgens bei fälligen Karten, abends nur für deinen Streak</small></span>
           <input type="checkbox" className="switch" checked={Boolean(push?.enabled)} disabled={busy} onChange={event => event.target.checked ? void reminderAction(enablePush) : void mutate({ type: "pushUnsubscribe" })} /></label>
         {push?.enabled && <div className="two">
-          <label>Morgens<select value={morning} onChange={event => void mutate({ type: "pushTimes", morning: event.target.value, evening })}>{TIMES.map(t => <option key={t}>{t}</option>)}</select></label>
-          <label>Abends<select value={evening} onChange={event => void mutate({ type: "pushTimes", morning, evening: event.target.value })}>{TIMES.map(t => <option key={t}>{t}</option>)}</select></label>
+          <label>Morgens<select value={morning} onChange={event => void mutate({ type: "pushTimes", morning: event.target.value, evening })}>{REMINDER_TIMES.map(t => <option key={t}>{t}</option>)}</select></label>
+          <label>Abends<select value={evening} onChange={event => void mutate({ type: "pushTimes", morning, evening: event.target.value })}>{REMINDER_TIMES.map(t => <option key={t}>{t}</option>)}</select></label>
         </div>}
-      </div></section>}
+      </div>
+      /* Without push the calendar of the phone rings. It needs no server and works with Kalo closed. */
+      : <div className="panel rows">
+        <label className="switch-row reminder-time"><span>Täglich um</span><select value={remindAt} onChange={event => writeStored(REMINDER_KEY, event.target.value)}>{REMINDER_TIMES.map(t => <option key={t}>{t}</option>)}</select></label>
+        <a className="row-button" href={"/api/calendar?time=" + remindAt}><RowIcon kind="calendar" /><span>In den Kalender eintragen<small>Dein Handy erinnert dich, auch wenn Kalo zu ist. Ändern oder löschen kannst du den Eintrag im Kalender.</small></span><Icon kind="chevronRight" size="s" /></a>
+      </div>}</section>
 
     <section className="settings-group" aria-labelledby="set-data"><h2 id="set-data">Daten</h2>
       <div className="panel rows">

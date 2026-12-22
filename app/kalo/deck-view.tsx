@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { dayOf, dueAt, dueCards, learnable, reviewQueue, type Card, type Deck, type Direction, type Filter, type Workspace } from "../../lib/learning";
-import { examIn, examPace, sitting } from "../../lib/progress";
+import { examIn, examLabel, examPace, openCards, sitting } from "../../lib/progress";
 import { Icon, RowIcon, type IconKind } from "./icons";
 import ProgressLine from "./progress-beam";
 import DeckPreview from "./deck-preview";
@@ -15,7 +15,7 @@ import { lastGrade } from "./exam-grade";
 import { matchesCard } from "../../lib/sets";
 import { leftScene } from "../../lib/mascot";
 import { Mascot } from "./mascot";
-import type { EditCards, View } from "./types";
+import { plural, type EditCards, type View } from "./types";
 
 type Props = {
   workspace: Workspace; deck: Deck; time: number; busy: boolean;
@@ -54,6 +54,7 @@ export default function DeckView(props: Props) {
   const exam = examIn(deck, time);
   const live = workspace.session?.deckId === deck.id && !workspace.session.done ? workspace.session : null;
   const pace = examPace(workspace, deck, time);
+  const unlearned = openCards(workspace, deck).length;
   // Only a round that was really begun counts as left; a look inside or the break between two rounds does not.
   const left = props.from === "study" && live && live.cursor > 0 ? live.queue.length - live.cursor
     : props.from === "cards" && resume ? visible.length - resume.index : 0;
@@ -87,6 +88,8 @@ export default function DeckView(props: Props) {
           <span aria-label={done + " von " + deck.cards.length + " Karten gelernt"}>{done}/{deck.cards.length}</span>
           {due > 0 && <span className="due-badge" aria-label={due + " fällig"}><Icon kind="repeat" size="s" />{due}</span>}
         </div>
+        {exam !== null && <p className="deck-exam" data-soon={exam <= 3}><Icon kind="calendar" size="s" />{examLabel(exam)} · {
+          pace ? plural(pace.perDay, "Karte", "Karten") + " pro Tag" : unlearned ? plural(unlearned, "Karte", "Karten") + " offen" : "alles sitzt"}</p>}
       </div>
     </header>
 
@@ -109,8 +112,6 @@ export default function DeckView(props: Props) {
         <RowIcon kind={item.icon} /><strong>{item.title}</strong><small>{item.text}</small>
       </button>)}
     </div>
-
-    {exam !== null && pace && <p className="deck-exam" data-soon={exam <= 3}><Icon kind="calendar" /> {pace.perDay} {pace.perDay === 1 ? "Karte" : "Karten"} pro Tag bis zur Prüfung</p>}
 
     {/* The choice applies to every mode above, so it reads like a sentence and opens a sheet. */}
     <button className="chip options-pill" aria-haspopup="dialog" onClick={() => setOptions(true)}><Icon kind="sliders" size="s" /><span className="sr-only">Lernoptionen: </span>

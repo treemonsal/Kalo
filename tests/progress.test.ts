@@ -3,7 +3,7 @@ import test from "node:test";
 import { apply as applyShuffled, dayOf, empty, question, type Action, type Workspace } from "../lib/learning.ts";
 import { applyTracked, badgeDay, badges, newBadge, records } from "../lib/badges.ts";
 import { filterSets, matchesCard } from "../lib/sets.ts";
-import { calendar, dayGreeting, dayNote, daysAway, examIn, examPace, hasLearning, homeDecks, levels, recentDecks, nextStep, streak, streakOf, week, sitting, unusedDecks } from "../lib/progress.ts";
+import { calendar, dayGreeting, dayNote, daysAway, examIn, examLabel, examPace, hasLearning, homeDecks, learningTime, levels, recentDecks, nextReviewLabel, nextStep, streak, streakOf, week, sitting, unusedDecks } from "../lib/progress.ts";
 
 const keep = <T,>(items: T[]) => items;
 const apply = (state: Workspace, action: Action, time: number) => applyShuffled(state, action, time, keep);
@@ -87,8 +87,22 @@ test("Diese Woche ist Montag bis Sonntag in Zürich, Karten und Punkte bleiben g
   assert.equal(summary.days[2].cards, 2);
   assert.equal(summary.days[2].points, 3);
   assert.equal(summary.previousCards, 14);
+  assert.equal(summary.minutes, 3, "Lernzeit nur von dieser Woche");
   const sunday = week(s, Date.parse("2026-11-01T23:30:00Z")); // Montag in Zürich
   assert.equal(sunday.days[0].key, "2026-11-02");
+});
+
+test("Prüfung und Lernzeit in Worten", () => {
+  assert.deepEqual([0, 1, 9].map(examLabel), ["Prüfung heute", "Prüfung morgen", "Prüfung in 9 Tagen"]);
+  assert.deepEqual([1, 59, 60, 72, 121].map(learningTime), ["1 min", "59 min", "1 h", "1 h 12 min", "2 h 1 min"]);
+});
+
+test("Nächste Wiederholung in Worten, Mitternacht zählt zum neuen Tag", () => {
+  const at = (text: string) => nextReviewLabel(Date.parse(text), now);
+  assert.equal(at("2026-11-04T21:40:00+01:00"), "heute um 21:40");
+  assert.equal(at("2026-11-05T00:00:00+01:00"), "morgen");
+  assert.equal(at("2026-11-08T00:00:00+01:00"), "am Sonntag");
+  assert.equal(at("2026-11-11T09:00:00+01:00"), "am 11. November", "ab einer Woche mit Datum, sonst wäre der Tag doppeldeutig");
 });
 
 test("Trefferquote zählt beantwortete Fragen, nicht das Durchblättern oder Wischen", () => {

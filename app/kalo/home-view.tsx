@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { dayOf, refreshing, type Deck, type Direction, type Workspace } from "../../lib/learning";
-import { dayGreeting, dayNote, dayStats, daysAway, examIn, examPace, goalOf, hourOf, openCards, recentDecks, streak, type Step } from "../../lib/progress";
+import { dayGreeting, dayNote, dayStats, daysAway, examIn, examLabel, examPace, goalOf, hourOf, nextReviewLabel, openCards, recentDecks, streak, type Step } from "../../lib/progress";
 import { growthOf, homeScene, nextScene, SCENES, type Growth, type Scene } from "../../lib/mascot";
 import { DeckTile } from "./deck-tile";
 import { DailyHero, stepAction } from "./progress-ui";
 import { Icon, RowIcon } from "./icons";
 import { Mascot } from "./mascot";
 import { haptic } from "./motion";
-import { dateFormat, plural, type Draft } from "./types";
+import { plural, type Draft } from "./types";
 
 export type DueSet = { deck: Deck; side: Direction; count: number; oldest: number };
 export type Recent = { deckId: string; title: string; mode: string; detail: string; progress: number; onOpen: () => void };
@@ -46,7 +46,6 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
   const primaryDeck = primary && workspace.decks.find(deck => deck.id === primary.deckId);
   const primaryExam = primaryDeck ? examIn(primaryDeck, now) : null;
   const primaryPace = primaryDeck ? examPace(workspace, primaryDeck, now) : null;
-  const inDays = (days: number) => days === 0 ? "Prüfung heute" : "Prüfung in " + days + (days === 1 ? " Tag" : " Tagen");
   const nextExam = exam && exam.deck.id !== primaryDeck?.id ? exam : null;
   // Every set appears once: in the main card, in the exam line or here.
   const others = (decks.length ? decks : workspace.decks).filter(deck => deck.id !== primaryDeck?.id && deck.id !== nextExam?.deck.id);
@@ -86,10 +85,10 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       </button>
         {/* The exam belongs to this set, so it sits on the same card. The line opens the set, the card itself starts. */}
         {primaryDeck && <button className="primary-foot" onClick={() => onOpenDeck(primaryDeck)}>
-          {primaryExam !== null ? <><Icon kind="calendar" size="s" /><span>{inDays(primaryExam)}{primaryPace ? " · " + primaryPace.perDay + " pro Tag" : ""}</span></> : <><Icon kind="cards" size="s" /><span>{plural(primaryDeck.cards.length, "Karte", "Karten")}</span></>}
+          {primaryExam !== null ? <><Icon kind="calendar" size="s" /><span>{examLabel(primaryExam)}{primaryPace ? " · " + primaryPace.perDay + " pro Tag" : ""}</span></> : <><Icon kind="cards" size="s" /><span>{plural(primaryDeck.cards.length, "Karte", "Karten")}</span></>}
           <span className="primary-open">Set öffnen</span><Icon kind="chevronRight" size="s" /></button>}
       </div> : <div className="daily-done"><Icon kind="check" />{decks.length === 0 ? <div><strong>Keine offenen Prüfungen</strong><p>Deine letzten Sets bleiben hier zum Auffrischen.</p></div>
-        : <div><strong>Alles für heute geschafft</strong>{Number.isFinite(nextReview) && <p>Nächste Wiederholung {dateFormat.format(nextReview)}</p>}</div>}</div>}
+        : <div><strong>Alles für heute geschafft</strong>{Number.isFinite(nextReview) && <p>Nächste Wiederholung {nextReviewLabel(nextReview, now)}</p>}</div>}</div>}
       <DailyHero workspace={workspace} now={now} onGoal={onGoal} />
     </>}
 
@@ -111,7 +110,7 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       </details>}
     </section>}
 
-    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><RowIcon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{inDays(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
+    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><RowIcon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{examLabel(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
     {paces.length > 1 && <p className="exam-pace"><Icon kind="target" size="s" /> Für alle Prüfungen: {perDay} Karten pro Tag</p>}
 
     {others.length > 0 && <section aria-labelledby="recent" className="sets">

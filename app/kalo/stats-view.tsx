@@ -1,7 +1,7 @@
 "use client";
 
 import { dayOf, type Deck, type Workspace } from "../../lib/learning";
-import { goalOf, sitting, streak, week } from "../../lib/progress";
+import { goalOf, learningTime, sitting, streak, week } from "../../lib/progress";
 import { Icon } from "./icons";
 import { MasteryRing, SubjectLevels } from "./progress-ui";
 
@@ -29,7 +29,8 @@ export default function StatsView({ workspace, now, onOpenDeck }: { workspace: W
     </div>
 
     <section className="panel flow" aria-labelledby="week-title">
-      <div className="section-head"><h2 id="week-title">Diese Woche</h2></div>
+      <div className="section-head"><h2 id="week-title">Diese Woche</h2>
+        {summary.minutes > 0 && <span className="learning-time"><Icon kind="clock" size="s" />{learningTime(summary.minutes)} gelernt</span>}</div>
       <div className="week-bars" role="img" aria-label={"Punkte von Montag bis Sonntag: " + summary.days.map(item => item.points).join(", ") + ". Tagesziel " + goal + " Punkte."}>
         <span className="goal-mark" style={{ bottom: "calc(22px + (100% - 22px) * " + goal / top + ")" }} aria-hidden="true"><span className="goal-number">{goal}</span></span>
         {summary.days.map(item => <span key={item.key} className="week-bar" data-reached={item.reached} data-today={item.key === dayOf(now)}>

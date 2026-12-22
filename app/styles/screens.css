@@ -173,7 +173,7 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 
 
 /* Exam shown on the set only when it is set */
-.deck-exam { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); font-weight: 600; color: var(--muted); }
+.deck-exam { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; }
 .deck-exam[data-soon="true"] { color: var(--again-ink); }
 
 /* A compact date reminder uses the regular app surface; only the calendar is orange. */
@@ -207,7 +207,7 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .chat-main { display: grid; gap: var(--space-3); }
 
 .due-sets { margin-top: var(--space-2); }
-.due-sets > summary { color: var(--muted); font-size: var(--fs-footnote); }
+.due-sets > summary { gap: 6px; color: var(--muted); font-size: var(--fs-footnote); }
 .due-list li { flex-wrap: nowrap !important; }
 
 /* One clear next step, with the daily goal kept secondary. */
@@ -463,11 +463,11 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .home-kalo > span[data-turn] { animation: kalo-plop calc(420ms * var(--motion-scale)) ease-out both; transform-origin: 50% 92%; }
 @keyframes kalo-plop { 0% { transform: scale(1.14, .78); } 38% { transform: scale(.93, 1.09); } 66% { transform: scale(1.04, .97); } 100% { transform: none; } }
 .learning-primary {
-  margin-bottom: calc(var(--space-4) + 8px); border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--raised);
-  box-shadow: 0 6px 0 -4px var(--paper), 0 6px 0 -3px var(--line-strong), 0 12px 0 -8px var(--paper), 0 12px 0 -7px var(--line), var(--shadow-raised);
+  margin-bottom: calc(var(--space-4) + 8px); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--paper);
+  box-shadow: 0 6px 0 -4px var(--soft), 0 6px 0 -3px var(--line), 0 12px 0 -8px var(--soft), 0 12px 0 -7px var(--line), var(--shadow-raised);
 }
 .learning-primary .continue-card { width: 100%; min-height: 128px; margin: 0; padding: var(--space-6); border: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; background: none; box-shadow: none; }
-.primary-foot { display: flex; align-items: center; gap: var(--space-2); width: calc(100% - 2 * var(--space-6)); min-height: 48px; margin: 0 var(--space-6); padding: 0; border: 0; border-top: 1px solid var(--line-strong); background: none; color: var(--muted); font-size: var(--fs-footnote); text-align: left; font-variant-numeric: tabular-nums; }
+.primary-foot { display: flex; align-items: center; gap: var(--space-2); width: calc(100% - 2 * var(--space-6)); min-height: 48px; margin: 0 var(--space-6); padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-size: var(--fs-footnote); text-align: left; font-variant-numeric: tabular-nums; }
 .primary-foot > span:not(.primary-open) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .primary-open { flex: none; margin-left: auto; color: var(--ink); font-weight: 600; }
 .hero.compact { max-width: 100%; }
@@ -547,6 +547,8 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .settings-group > h2 { margin: 0 0 var(--space-2) var(--space-1); color: var(--muted); font-size: var(--fs-callout); font-weight: 600; letter-spacing: 0; }
 .rows { display: grid; padding: 0 var(--space-4); }
 .settings-group .rows { margin: 0; }
+.reminder-time select { width: auto; min-width: 108px; }
+.learning-time { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; }
 .rows > * { padding-block: var(--space-3); }
 .rows > * + * { border-top: 1px solid var(--line); }
 .row-button { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 60px; padding-inline: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-body); font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
