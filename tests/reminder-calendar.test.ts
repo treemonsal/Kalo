@@ -32,3 +32,12 @@ test("Kalender-Erinnerung: gültige Datei, spätere Einträge ersetzen frühere"
   for (const time of REMINDER_TIMES) assert.ok(reminderCalendar(time, home, now), time);
   for (const time of ["", "24:00", "7:15", "19:60", "19:30\r\nX:1"]) assert.equal(reminderCalendar(time, home, now), null, JSON.stringify(time));
 });
+
+test("Am Vorabend der Sommerzeit bleibt der nächste Kalendertag erhalten", () => {
+  const late = Date.parse("2027-03-27T23:45:00+01:00");
+  const next = reminderCalendar("06:45", home, late)!;
+  assert.equal(field(next, "DTSTART"), "20270328T064500");
+  const changed = reminderCalendar("07:15", home, late + 5000)!;
+  assert.equal(field(next, "UID"), field(changed, "UID"));
+  assert.ok(Number(field(changed, "SEQUENCE")) > Number(field(next, "SEQUENCE")));
+});

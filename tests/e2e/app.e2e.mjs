@@ -817,6 +817,18 @@ await scenario("Korrektur: Tippfehler zählen als richtig und zeigen die Schreib
   assert.equal(await page.locator(".answer-line[data-result=incorrect]").count(), 1);
 });
 
+await scenario("Korrektur zeigt die passende alternative Schreibweise", phone, async page => {
+  await save(page, "Alternativen", [{ front: "die Frist", back: "time limit", backAliases: ["deadline"] }]);
+  await openDeck(page, "Alternativen");
+  await page.locator("button.mode", { hasText: "Pauken" }).click();
+  await page.locator(".answer-zone textarea").fill("deadlin");
+  await page.getByRole("button", { name: "Prüfen" }).click();
+  const line = page.locator(".answer-line[data-result=correct]");
+  assert.match(await line.innerText(), /deadline/);
+  assert.equal(await line.locator("mark").innerText(), "e");
+  assert.match(await page.locator(".answer-note").innerText(), /time limit/);
+});
+
 await scenario("Vor der Prüfung kommt alles nochmals, auch was erst später fällig wäre", phone, async page => {
   await save(page, "Recht", vocabulary);
   const { workspace } = await page.evaluate(async () => (await fetch("/api/workspace")).json());

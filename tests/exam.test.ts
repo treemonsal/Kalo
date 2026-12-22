@@ -62,3 +62,20 @@ test("Eine abgegebene Prüfung lässt sich nur ansehen, wenn zu jeder Aufgabe ei
   for (const broken of [null, "x", {}, { ...result, questions: [] }, { ...result, marks: [true] }, { ...result, answers: null }, { ...result, questions: [question, { ...question, kind: "neu" }] }])
     assert.equal(isExamResult(broken), false, JSON.stringify(broken));
 });
+
+test("Eine grosse Probeprüfung liest die Fragen nicht für jede mögliche Antwort neu", () => {
+  let reads = 0;
+  const cards = Array.from({ length: 400 }, (_, i) => ({ id: crypto.randomUUID(),
+    get front() { reads++; return "Frage " + i; }, back: "Antwort " + i,
+    frontAliases: [], backAliases: [], starred: false }));
+  const exam = buildExam({ id: crypto.randomUUID(), title: "Test", cards }, cards, "front", 40, "s");
+  assert.equal(exam.length, 40);
+  assert.ok(reads < 5 * cards.length * exam.length, "Fragen wurden " + reads + "-mal gelesen");
+});
+
+test("Auch ohne Ablenkantwort muss niemand lange Lösungen abtippen", () => {
+  const back = "Eine lange Beispielantwort. ".repeat(6);
+  const deck = deckOf(Array.from({ length: 4 }, (_, i) => ({ front: "Frage " + i, back })));
+  const exam = buildExam(deck, deck.cards, "front", 4, "s");
+  assert.ok(exam.every(item => item.kind === "truth" && item.holds && item.statement === back.trim()));
+});

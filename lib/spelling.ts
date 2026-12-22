@@ -15,7 +15,11 @@ export function canon(text: string) {
 const NOTE = /(^|\s|\p{L}{2})[([]([\p{L}\p{M}\p{N}\s.,'’§/-]*\p{L}{2}[\p{L}\p{M}\p{N}\s.,'’§/-]*)[)\]]/gu;
 
 /** What counts for one answer of a card: «la matière (école)» is also right without the note, with or without its brackets. */
-const variants = (text: string) => [text, text.replace(NOTE, "$1").trim(), text.replace(NOTE, "$1$2").trim()];
+function variants(text: string) {
+  // A spreadsheet expression or the unit of a quantity is part of the answer.
+  if (/^(?:=|[+-]?[\d.,’' ]+[(\[])/.test(text.trim())) return [text];
+  return [...new Set([text, text.replace(NOTE, "$1").trim(), text.replace(NOTE, "$1$2").trim()])];
+}
 export const forms = (text: string) => new Set(variants(text).map(canon).filter(Boolean));
 
 const UMLAUTS: Record<string, string> = { ä: "ae", ö: "oe", ü: "ue", æ: "ae", œ: "oe", ø: "oe", ß: "ss" };
@@ -69,6 +73,9 @@ function slips(typed: string, word: string) {
 export function misses(typed: string, answer: string) {
   const own = canon(typed), right = canon(answer);
   if (own === right) return 0;
+  // In algebra, removing a minus or a fraction bar changes the answer. Keep ordinary hyphenated words flexible.
+  const algebra = /(?:^|[^\p{L}])\p{L}\s*[-/]\s*\p{L}(?!\p{L})/u;
+  if (algebra.test(own) || algebra.test(right)) return own.replace(/\s/g, "") === right.replace(/\s/g, "") ? 0.5 : Infinity;
   return Math.min(...READINGS.map(read => {
     const a = read(own), b = read(right);
     // Figures and signs are never a slip: 1291 is not 1292, and a + b is not a - b.

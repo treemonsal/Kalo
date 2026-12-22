@@ -1,5 +1,6 @@
 /** «Probeprüfung»: which questions are asked and how they are graded, shared by the view and the tests. */
-import { accepts, choices, shuffle, type Card, type Deck, type Direction, type Shuffle } from "./learning.ts";
+import { canon } from "./spelling.ts";
+import { acceptedForms, accepts, choices, shuffle, type Card, type Deck, type Direction, type Shuffle } from "./learning.ts";
 
 export const EXAM_MIN_CARDS = 4;
 export const EXAM_SIZES = [10, 20, 40] as const;
@@ -19,13 +20,21 @@ export function buildExam(deck: Deck, cards: Card[], direction: Direction, count
   const kinds = ["choice", "write", "truth"] as const;
   return order(cards).slice(0, count).map((card, index) => {
     const base = { cardId: card.id, prompt: card[direction], answer: answerOf(card, direction) };
-    const options = choices(deck, card, direction, seed + ":" + index);
-    const others = order(deck.cards.map(item => answerOf(item, direction)).filter(text => !accepts(deck, card, direction, text)));
     const wanted = kinds[index % kinds.length];
-    if (wanted === "choice" && options.length) return { ...base, kind: "choice", options };
-    if ((wanted === "truth" || base.answer.length > LONG) && others.length) {
+    if (wanted === "choice" && base.answer.length <= LONG) {
+      const options = choices(deck, card, direction, seed + ":" + index);
+      if (options.length) return { ...base, kind: "choice", options };
+    }
+    if (wanted === "truth" || base.answer.length > LONG) {
       const holds = order([true, false])[0];
-      return { ...base, kind: "truth", holds, statement: holds ? base.answer : options.find(option => option !== base.answer) ?? others[0] };
+      // Keep plausible alternatives when available. Long cards and small sets need a fallback.
+      let alternative = choices(deck, card, direction, seed + ":" + index).find(option => option !== base.answer);
+      if (!alternative) {
+        const accepted = acceptedForms(deck, card, direction);
+        alternative = order(deck.cards).map(item => answerOf(item, direction)).find(text => !accepted.has(canon(text)));
+      }
+      if (alternative) return { ...base, kind: "truth", holds, statement: holds ? base.answer : alternative };
+      if (base.answer.length > LONG) return { ...base, kind: "truth", holds: true, statement: base.answer };
     }
     return { ...base, kind: "write" };
   });

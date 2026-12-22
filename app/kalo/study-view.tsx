@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
-import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, learnable, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
+import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, closestAnswer, continuationDigest, learnable, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
-import { canon, closest, spelling } from "../../lib/spelling";
+import { canon, spelling } from "../../lib/spelling";
 import LearnScreen, { LearnPanel } from "./learn-screen";
 import { GoalBanner, nextDock } from "./progress-ui";
 import { play } from "./sound";
@@ -21,7 +21,7 @@ import ProgressLine from "./progress-beam";
 type Session = NonNullable<Workspace["session"]>;
 type Question = NonNullable<ReturnType<typeof question>>;
 /** The visible result of an answer. It appears at once and stays until "Weiter", even after the session moved on. */
-type Result = { q: Question; submitted: string; correct: boolean; from: string; to: string | null };
+type Result = { q: Question; correction?: string; submitted: string; correct: boolean; from: string; to: string | null };
 
 const modeTitle = { learn: "Lernen", cram: "Pauken", review: "Wiederholen" };
 // One vocabulary everywhere: «Noch nicht» (orange) and «Kann ich» (green); the review adds two steps in between.
@@ -134,7 +134,12 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     const from = current;
     const correct = self ?? (value !== "" && (q.kind === "choice" ? value === q.answer : accepts(q.deck, q.card, session.direction, value)));
     // Sound and colour on the same frame, before the server answers.
-    if (show) { setResult({ q, submitted: value, correct, from, to: null }); play(correct ? (q.gold ? "gold" : "correct") : "wrong"); }
+    if (show) {
+      const match = correct && q.kind === "write" ? closestAnswer(q.deck, q.card, session.direction, value) : null;
+      const correction = match && slipped(match.off) ? match.text : undefined;
+      setResult({ q, submitted: value, correct, correction, from, to: null });
+      play(correct ? (q.gold ? "gold" : "correct") : "wrong");
+    }
     const wasSecure = secure(workspace, q.card.id, session.direction);
     const saved = await mutate({ type: "answer", sessionId: session.id, cursor: session.cursor, round: session.round, answer: value, self });
     if (!saved) submitted.current = "";
@@ -156,7 +161,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
 
   // A correct answer moves on by itself once it is saved; only mistakes wait for «Weiter», because that is where learning happens.
   const autoKey = shown?.correct && shown.to ? shown.from : "";
-  const pause = shown?.correct && shown.q.kind === "write" && slipped(closest(shown.submitted, shown.q.answer).off) ? SPELLING_MS : AUTO_ADVANCE_MS;
+  const pause = shown?.correction ? SPELLING_MS : AUTO_ADVANCE_MS;
   useEffect(() => {
     if (!autoKey) return;
     // Someone who opened the examples is reading: then «Weiter» waits for them.
@@ -206,7 +211,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     // example takes the same place, so nothing above has to move.
     more: !shown ? <button type="button" className="text-button" disabled={busy} onClick={() => void submit("")}>Weiss ich nicht</button>
       : !shown.correct && <ExampleHint examples={view.card.examples} answer={view.answer} />,
-  } : shown ? { zone: <CorrectAnswer submitted={shown.submitted} answer={view.answer} />, main: next }
+  } : shown ? { zone: <CorrectAnswer submitted={shown.submitted} answer={view.answer} correction={shown.correction} />, main: next }
     : answering(q?.kind === "rate" ? previewIntervals(workspace, q.card.id, session.direction, now) : undefined);
 
   return <LearnScreen {...screen} main={parts.main} more={parts.more}>
@@ -287,12 +292,11 @@ function AnswerLine({ correct, text, label, other }: { correct: boolean; text: s
     <span {...fitText(text)}>{pieces ? pieces.map((piece, i) => piece.missed ? <mark key={i}>{piece.text}</mark> : piece.text) : text}</span></p>;
 }
 
-function CorrectAnswer({ submitted, answer }: { submitted: string; answer: string }) {
-  const { text, off } = closest(submitted, answer);
+function CorrectAnswer({ submitted, answer, correction }: { submitted: string; answer: string; correction?: string }) {
   // A slip is forgiven, but the line shows the right spelling with the corrected letters marked.
-  const line = slipped(off) ? text : submitted;
+  const line = correction ?? submitted;
   return <>
-    {slipped(off) ? <AnswerLine correct text={text} other={submitted} label="Richtig, genau geschrieben" /> : <AnswerLine correct text={submitted} label="Richtig" />}
+    {correction ? <AnswerLine correct text={correction} other={submitted} label="Richtig, genau geschrieben" /> : <AnswerLine correct text={submitted} label="Richtig" />}
     {canon(line) !== canon(answer) && <p className="answer-note">Musterantwort: {answer}</p>}
   </>;
 }
