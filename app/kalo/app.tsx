@@ -28,6 +28,7 @@ import { HelpContext } from "./examples-button";
 import { tabName, useNavigation } from "./navigation";
 import FocusView from "./focus-view";
 import { SetActionsContext, type SetActions } from "./set-menu";
+import { NO_SETS, SpokenSets } from "./speech-button";
 import SetsView from "./sets-view";
 import TabBar from "./tab-bar";
 import { SyncStatus, TopBar, type Back } from "./top-bar";
@@ -772,7 +773,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   return (
-    <SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view} data-bar={page.back || page.actions ? "page" : undefined}>
+    <SpokenSets value={workspace?.decks ?? NO_SETS}><SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view} data-bar={page.back || page.actions ? "page" : undefined}>
       <a className="skip-link" href="#inhalt">Zum Inhalt</a>
       <TopBar key={view + deckId + Boolean(data)} title={page.title} back={page.back} status={data && (sync.pending > 0 || busy || offline) && <SyncStatus sync={sync} offline={offline} onRetry={() => { void outbox.current?.retry(true); void refresh(true); }} />}>
         {page.actions}
@@ -876,6 +877,6 @@ export default function Kalo({ accountId }: { accountId: string }) {
         recent={() => workspace ? recentDecks(workspace, 3) : []} onOpenDeck={openDeck} onImport={() => importText("new")} onChat={() => { setDeckId(""); openChat(); }} />
       {confirmDialog}
       {celebrate && <StreakCelebration previous={celebrate.previous} days={celebrate.streak} onClose={() => setCelebrate(null)} />}
-    </div></SetActionsContext>
+    </div></SetActionsContext></SpokenSets>
   );
 }

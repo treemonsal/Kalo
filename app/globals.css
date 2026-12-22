@@ -135,7 +135,6 @@ p.lead { margin-top: var(--space-2); font-size: var(--fs-callout); }
 .skip-link:focus { position: fixed; top: var(--space-3); left: var(--space-3); z-index: 20; padding: var(--space-2) var(--space-4); background: var(--paper); border-radius: var(--radius-control); }
 .icon-svg { width: 20px; height: 20px; flex: none; }
 .icon-s { width: 16px; height: 16px; }
-.icon-l { width: 28px; height: 28px; }
 
 /* Shell */
 /* minmax(0, …): wide content such as a row of chips scrolls inside and never widens the page. */

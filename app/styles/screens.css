@@ -298,8 +298,7 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .explain-term li p { margin: 0; line-height: 1.5; }
 .explain-term blockquote { margin: var(--space-2) 0 0; padding-left: var(--space-3); border-left: 2px solid var(--line); color: var(--muted); font-size: var(--fs-footnote); line-height: 1.5; }
 .explain-term blockquote span { display: block; margin-top: 3px; font-style: italic; }
-.explain-source { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-2); font-size: var(--fs-caption); }
-.explain-source a { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.explain-source { display: inline-flex; align-items: center; gap: 4px; margin-top: var(--space-2); color: var(--muted); font-size: var(--fs-caption); }
 .explain-missing { margin: 0; color: var(--muted); font-size: var(--fs-footnote); }
 .paused-rounds { margin-bottom: var(--space-4); color: var(--muted); }
 .paused-rounds > summary { gap: var(--space-2); }
@@ -340,7 +339,6 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .examples-copy .explain-term { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .examples-copy .explain-term + .explain-term { margin-top: var(--space-3); }
 .examples-copy .explain-term p { margin: 0; line-height: 1.5; }
-.examples-copy .explain-source { display: inline-flex; align-items: center; gap: 4px; color: var(--faint); font-size: var(--fs-caption); }
 .examples-card .text-button.small { min-height: 32px; padding: 2px 0; font-size: var(--fs-footnote); }
 .answer-example { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--fs-footnote); line-height: 1.45; }
 

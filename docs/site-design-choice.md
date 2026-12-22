@@ -72,6 +72,9 @@ Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbol
 - **Ohne Netz:** Kalo öffnet sofort mit der Kopie vom Gerät (`offline.ts`, Cache und `kalo-library`) und fragt den Server nur nach Neuerungen. Neue Lernrunden starten auf dem Gerät (`start` mit `round`) und gleichen sich später ab. Neue Sets, Teilen und Duelle brauchen weiterhin das Internet. Das geht erst nach einem Besuch mit Netz.
 - **Tempo:** Der Server schickt nach einer Lernaktion nur, was sich geändert hat (Feld `known`), die Seite fragt den Lernstand schon beim Laden an (`first-load.ts`), weit entfernte Zeilen der Kartenliste werden erst beim Scrollen gezeichnet.
 - **Startbilder** (`public/start/`, `start-images.ts`, erzeugt mit `scripts/start-images.mjs`): Die installierte App zeigt auf iPhone und iPad beim Öffnen sofort ein Bild statt einer leeren Fläche. Der Ladezustand hat die Umrisse von Home.
+- **Vorlesen:** «Sprache erkennen» schaut auf die ganze Kartenseite und zur Not auf den Titel, nicht nur auf das eine Wort. «house» im Set «Englisch» klingt darum englisch (`cardLanguage` in `lib/speech.ts`).
+- **Wörterbuch:** Füllwörter zählen bei der Wahl der passenden Bedeutung nicht mehr mit. Ohne klaren Treffer bleibt die häufigste Bedeutung vorne.
+- **Widgets:** Kalo ist nach drei Tagen Pause traurig, im Quiz auch, wenn eine Serie ab drei Treffern reisst. Balken sind warmweiss, erreichte Tage grün, Gelb bleibt Kalo.
 - **Grenze:** Ein Konto nimmt Lernaktionen bis 1,9 MB an (`LEARNING_LIMIT`), neue Inhalte bis 1,45 MB (`ACCOUNT_LIMIT`). So blockiert ein volles Konto nie das Lernen.
 
 ## 02.12.2026: Ein Gerüst für alle Lernscreens

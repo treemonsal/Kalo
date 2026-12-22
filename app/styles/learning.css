@@ -77,7 +77,6 @@
 .swipe-stamp.known { color: var(--known-ink); opacity: var(--known); transform: translate(-50%, -50%) scale(calc(.78 + .22 * var(--known))) rotate(-4deg); }
 .swipe-stamp.again { color: var(--again-ink); opacity: var(--again); transform: translate(-50%, -50%) scale(calc(.78 + .22 * var(--again))) rotate(4deg); }
 
-.rating-known { color: var(--known-ink); }
 /* The two ratings are the main controls: large, centred and easy to reach with the thumb. */
 
 .button.rate-known, .button.rate-again { border: 0; background: transparent; box-shadow: none; }
