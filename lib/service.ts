@@ -276,6 +276,9 @@ export async function api(req: Request, store: AccountStore, now = Date.now(), o
   }
   const owner = ownerOf(req);
   if (!owner) return json({ error: "Melde dich mit ChatGPT an." }, 401);
+  // A cached page or an old tab may still belong to the account used before a sign-in change.
+  const expectedOwner = req.headers.get("X-Kalo-Account");
+  if (expectedOwner !== null && expectedOwner !== owner) return json({ error: "Das Konto hat gewechselt. Öffne Kalo erneut." }, 401);
   if (req.method === "GET") {
     const params = new URL(req.url).searchParams;
     const shareToken = params.get("share");

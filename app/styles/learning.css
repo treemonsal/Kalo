@@ -341,3 +341,5 @@ legend.setting-label { margin-bottom: var(--space-2); }
 .card-copy, .preview-copy, .prompt, .exam-statement { font-family: var(--font-read); font-weight: 380; letter-spacing: -.012em; }
 :is(.card-copy, .preview-copy, .prompt, .exam-statement):is([data-size="m"], [data-size="s"]) { font-weight: 400; letter-spacing: 0; }
 .milestone-body > .kalo-mascot { justify-self: center; margin-bottom: var(--space-2); }
+
+.card-toolbar .card-star[aria-pressed="true"] { color: var(--mark); }

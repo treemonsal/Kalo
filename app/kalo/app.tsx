@@ -164,14 +164,14 @@ export default function Kalo({ accountId }: { accountId: string }) {
       storage: { getItem: key => { try { return localStorage.getItem(key); } catch { return null; } }, setItem: (key, value) => localStorage.setItem(key, value) },
       lock: work => navigator.locks ? navigator.locks.request("kalo-outbox:" + accountId, work) : Promise.resolve(work()),
       read: async () => {
-        const response = await fetch("/api/workspace", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+        const response = await fetch("/api/workspace", { cache: "no-store", headers: { "X-Kalo-Account": accountId }, signal: AbortSignal.timeout(15_000) });
         if (!response.ok) throw new Error("Laden ging nicht");
         return await response.json() as MutateResult;
       },
       send: async item => {
         const base = confirmedData.current;
         const response = await fetch("/api/workspace", {
-          method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
+          method: "POST", headers: { "Content-Type": "application/json", "X-Kalo-Account": accountId }, signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({ requestId: item.id, clientId: item.clientId, sequence: item.sequence, at: item.at, action: item.action, content: item.content, known: base?.revision }),
         });
         const result = await response.json() as MutateResult;
@@ -216,7 +216,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
         if (kept && !dataRef.current) { accept(kept); setTime(Date.now()); }
       }
       const known = dataRef.current?.revision;
-      const ask = (known?: number) => fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" });
+      const ask = (known?: number) => fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store", headers: { "X-Kalo-Account": accountId } });
       // Asked without a copy, the early answer is complete and fits any state. Otherwise it only fits the copy it asked about.
       const fits = early && (early.known === null || early.known === known);
       if (early && !fits) void early.response.then(response => response.body?.cancel()).catch(() => undefined);
@@ -317,7 +317,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
         }
         if (options.skip?.()) { options.onDone?.(true, 200); return dataRef.current as MutateResult; }
         const response = await fetch("/api/workspace", {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          method: "POST", headers: { "Content-Type": "application/json", "X-Kalo-Account": accountId },
           body: JSON.stringify({ revision: dataRef.current?.revision, action }),
         });
         status = response.status;
@@ -343,7 +343,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
     const task = chain.current.then(run);
     chain.current = task.catch(() => undefined);
     return task;
-  }, [accept]);
+  }, [accept, accountId]);
 
   // Links from other people: ?set= (shared set), ?partner= (invite), ?duel= (challenge).
   const linkHandled = useRef(false);
@@ -549,12 +549,13 @@ export default function Kalo({ accountId }: { accountId: string }) {
     const continues = saved && !saved.done && (fallback || saved.filter === selection);
     const ids = cardsIn(target, side, continues ? saved.filter : selection);
     if (continues) {
-      const order = saved.order.filter(id => ids.includes(id) || target.cards.some(card => card.id === id));
+      const order = saved.order.filter(id => saved.filter === "starred" ? ids.includes(id) : target.cards.some(card => card.id === id));
       for (const id of ids) if (!order.includes(id)) order.push(id);
       const pass = Object.fromEntries([...saved.known.map(id => [id, true]), ...saved.later.map(id => [id, false])]);
+      for (const id of Object.keys(pass)) if (!order.includes(id)) delete pass[id];
       adoptFilter(target.id, saved.filter);
       // From the preview: open on the card that was just shown, inside the running pass.
-      const at = atCard ? order.indexOf(atCard) : -1;
+      const at = order.indexOf(atCard ?? saved.order[saved.index]);
       setCardsStart({ key: crypto.randomUUID(), order, index: at >= 0 ? at : Math.min(saved.index, Math.max(0, order.length - 1)), flipped: false, filter: saved.filter, pass });
     } else {
       const at = atCard ? ids.indexOf(atCard) : -1;
@@ -668,8 +669,8 @@ export default function Kalo({ accountId }: { accountId: string }) {
     navigate(deck || (view === "study" && session) ? "deck" : "home");
   }
 
-  function sortCard(target: Deck, cardId: string, known: boolean, sortId: string) {
-    return mutate({ type: "sortCard", deckId: target.id, cardId, direction, known, sortId }, {
+  function sortCard(target: Deck, cardId: string, known: boolean, sortId: string, previousSortId?: string) {
+    return mutate({ type: "sortCard", deckId: target.id, cardId, direction, known, sortId, previousSortId }, {
       queue: true, silent: true, onDone: ok => { if (!ok) failedSorts.current.add(sortId); },
     }).then(Boolean);
   }
@@ -853,10 +854,11 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
         {data && view === "cards" && deck && cardsStart && <HelpContext value={{ chatUrl: safeChatUrl(chatLink), mutate, deckId: deck.id }}><CardViewer key={cardsStart.key} confirm={confirm} deck={deck} start={cardsStart} direction={direction}
           workspace={workspace!} now={time} onStep={runStep}
-          onSort={(cardId, known, sortId) => sortCard(deck, cardId, known, sortId)} onUndo={undoSort} onProblem={setProblem}
+          onStar={async (cardId, starred) => Boolean(await mutate({ type: "star", deckId: deck.id, cardId, starred }, { queue: true }))}
+          onSort={(cardId, known, sortId, previous) => sortCard(deck, cardId, known, sortId, previous)} onUndo={undoSort} onProblem={setProblem}
           problem={problem ?? (sync.phase === "blocked" ? { message: sync.error ?? "Deine Bewertungen sind lokal gesichert. Prüfe die Verbindung zum Konto.", action: { label: "Zum Set", run: returnToDeck } } : null)}
           onBack={returnToDeck} onHome={() => navigate("home")} onReset={() => void restartCards(deck, direction)}
-          onBookmark={activity => writeStored(bookmarkKey, JSON.stringify(activity))}
+          onBookmark={activity => writeStored(bookmarkKey, activity ? JSON.stringify(activity) : null)}
           onProgress={snapshot => saveProgress(deck, direction, cardsStart.filter, snapshot)} /></HelpContext>}
 
         {workspace && view === "study" && session && <HelpContext value={{ chatUrl: safeChatUrl(chatLink), mutate, deckId: session.deckId }}><StudyView key={session.id} workspace={workspace} session={session} busy={writingBusy} mutate={mutate} draftKey={"kalo-answer:" + accountId}
