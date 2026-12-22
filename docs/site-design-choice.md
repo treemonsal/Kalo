@@ -184,3 +184,4 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 ## Zweite Nachprüfung vom 22.12.2026
 
 - Französische Umkehrfragen («Quel âge a-t-il ?») sind keine Formeln: Akzente und kleine Tippfehler zählen dort wie überall nicht. Bei Buchstabenpaaren wie «A/B» oder «x - y» bleibt nur das Zeichen dazwischen fest, die Wörter daneben werden locker korrigiert.
+- Eine Notiz hinter einer Zahl muss niemand mitschreiben: Bei «1848 (Bundesverfassung)» genügt «1848». Eine Einheit gehört zur Antwort, ihre Klammern nicht: Bei «4 (kg)» zählt «4 kg», «4» allein nicht.
