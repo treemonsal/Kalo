@@ -221,9 +221,10 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
           this.notify(temporary ? "waiting" : "blocked", reply.status, reply.result.error);
           return;
         }
+        // First the new state, then out of the journal: the other way round the action would be missing from both for a moment.
+        this.options.accept(reply.result);
         try { await this.locked(() => this.save(this.read().filter(pending => pending.id !== item.id))); }
         catch { this.notify("waiting", 0, "Dein Browser konnte den Speicherstand nicht aktualisieren."); return; }
-        this.options.accept(reply.result);
         this.waiters.get(item.id)?.(reply.result);
         this.waiters.delete(item.id);
       }

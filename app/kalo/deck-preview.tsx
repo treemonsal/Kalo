@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { Card, Direction } from "../../lib/learning";
 import { Icon } from "./icons";
-import { motionDuration, prefersReducedMotion, textSize } from "./motion";
+import { motionDuration, prefersReducedMotion, rolling, TAP_MS, textSize } from "./motion";
 import SpeechButton from "./speech-button";
 
 type Props = { deckId: string; cards: Card[]; direction: Direction; onExpand: (cardId: string) => void };
@@ -17,12 +17,14 @@ export default function DeckPreview({ deckId, cards, direction, onExpand }: Prop
   const [flipped, setFlipped] = useState(false);
   const [touched, setTouched] = useState(false);
   const face = useRef<HTMLButtonElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null);
+  const drag = useRef<{ id: number; down: number; tap: boolean; x: number; y: number; dx: number; dy: number; moved: boolean } | null>(null);
   // Every gesture starts a new generation; older animations stop where they are, so no tap is ever swallowed.
   const generation = useRef(0);
   // Where browsing is heading; the shown card follows once the old one has left. Quick taps add up here.
   const heading = useRef(0);
   const dragged = useRef(false);
+  /** When a finger last turned the card. The click that may follow is the same tap. */
+  const tapped = useRef(-Infinity);
   useEffect(() => {
     const element = face.current;
     return () => {
@@ -85,7 +87,7 @@ export default function DeckPreview({ deckId, cards, direction, onExpand }: Prop
     if (!event.isPrimary) return;
     // Phones send no click after a swipe, so the marker of the last swipe must not swallow this tap.
     dragged.current = false;
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false };
+    drag.current = { id: event.pointerId, down: event.timeStamp, tap: event.pointerType === "touch" && !rolling(event.timeStamp), x: event.clientX, y: event.clientY, dx: 0, dy: 0, moved: false };
   }
   function move(event: PointerEvent<HTMLButtonElement>) {
     const current = drag.current;
@@ -107,7 +109,8 @@ export default function DeckPreview({ deckId, cards, direction, onExpand }: Prop
     drag.current = null;
     if (!current || current.id !== event.pointerId || !face.current) return;
     face.current.style.transform = "";
-    if (!current.moved) return;
+    // A busy phone sometimes sends no click after a tap, but letting go always arrives.
+    if (!current.moved) { if (current.tap && event.timeStamp - current.down < TAP_MS) { tapped.current = event.timeStamp; void flip(); } return; }
     // A swipe ends with a click event; it must not also turn the card.
     dragged.current = true;
     if (Math.abs(current.dx) > 56) void go(current.dx < 0 ? 1 : -1, current.dx, current.dy);
@@ -119,7 +122,7 @@ export default function DeckPreview({ deckId, cards, direction, onExpand }: Prop
       <button ref={face} type="button" className="preview-card" data-side={flipped ? "back" : "front"}
         aria-label={(flipped ? "Antwort: " : "Frage: ") + text + ". Zum Umdrehen tippen."}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; if (face.current) face.current.style.transform = ""; }}
-        onClick={() => { if (dragged.current) { dragged.current = false; return; } void flip(); }}
+        onClick={event => { if (event.detail && event.timeStamp - tapped.current < TAP_MS) return; if (dragged.current) { dragged.current = false; return; } void flip(); }}
         onKeyDown={event => {
           if (event.key === "ArrowRight") { event.preventDefault(); void go(1); }
           if (event.key === "ArrowLeft") { event.preventDefault(); void go(-1); }

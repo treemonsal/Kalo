@@ -162,7 +162,8 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
     });
   }
 
-  useEffect(() => {
+  // Renewed together with the picture, not after it: a key pressed right after a rating would otherwise take back the one before.
+  useLayoutEffect(() => {
     const key = (event: KeyboardEvent) => {
       // Native modals make the background inert for pointer input; shortcuts must follow that rule too.
       if ([...document.querySelectorAll("dialog[open]")].some(element => element !== dialog.current)) return;

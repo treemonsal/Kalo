@@ -76,6 +76,8 @@ export function finePointer() {
 }
 
 const PRESSABLE = "button, .button, .chip, .first-way, .row-button, summary, .appearance label, .file-button";
+/** A finger that lets go within this time has tapped; a click that arrives this soon after it belongs to the same tap. */
+export const TAP_MS = 500;
 /** A quick tap is over before the eye notices it, so the pressed look stays at least this long. */
 const PRESS_MS = 110;
 
@@ -121,6 +123,10 @@ function trackPress() {
 }
 
 let press = { x: 0, y: 0, at: -Infinity };
+let scrolled = -Infinity;
+
+/** Whether something was still rolling at that moment. A finger that comes down then only stops it; browsers send no click for that on purpose. */
+export const rolling = (time: number) => time - scrolled < 120;
 
 /**
  * Remembers where the last press happened, so what it opens can grow out of that point, and whether the keyboard
@@ -130,10 +136,12 @@ export function trackInput() {
   const root = document.documentElement;
   const pointer = (event: PointerEvent) => { press = { x: event.clientX, y: event.clientY, at: performance.now() }; delete root.dataset.keyboard; };
   const key = (event: KeyboardEvent) => { if (["Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " "].includes(event.key)) root.dataset.keyboard = "true"; };
+  const scroll = () => { scrolled = performance.now(); };
+  addEventListener("scroll", scroll, { capture: true, passive: true });
   addEventListener("pointerdown", pointer, { capture: true, passive: true });
   addEventListener("keydown", key, { capture: true });
   const stopPress = trackPress();
-  return () => { stopPress(); removeEventListener("pointerdown", pointer, { capture: true }); removeEventListener("keydown", key, { capture: true }); };
+  return () => { stopPress(); removeEventListener("scroll", scroll, { capture: true }); removeEventListener("pointerdown", pointer, { capture: true }); removeEventListener("keydown", key, { capture: true }); };
 }
 
 /**

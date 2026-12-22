@@ -106,6 +106,8 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const projection = useRef(new WorkspaceProjection());
   const pending = useRef(0);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  /** Actions that are saved on this device first, one after the other. */
+  const localChain = useRef<Promise<unknown>>(Promise.resolve());
   const lastRefresh = useRef(0);
   const refreshSequence = useRef(0);
   const keeping = useRef(0);
@@ -215,7 +217,10 @@ export default function Kalo({ accountId }: { accountId: string }) {
       }
       const known = dataRef.current?.revision;
       const ask = (known?: number) => fetch("/api/workspace" + (known === undefined ? "" : "?known=" + known), { cache: "no-store" });
-      const result = await (early && early.known === (known ?? null) ? early.response : ask(known));
+      // Asked without a copy, the early answer is complete and fits any state. Otherwise it only fits the copy it asked about.
+      const fits = early && (early.known === null || early.known === known);
+      if (early && !fits) void early.response.then(response => response.body?.cancel()).catch(() => undefined);
+      const result = await (fits ? early.response : ask(known));
       if (result.status === 401) { setProblem(problemFor(401, undefined, () => undefined)); return; }
       if (!result.ok) throw new Error();
       const next = await result.json() as Data | { unchanged: true; friends?: FriendSummary[] };
@@ -275,22 +280,28 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const mutate = useCallback<Mutate>(async function mutate(action, options = {}) {
     if (!dataRef.current) return null;
     if (isDurableAction(action)) {
-      try {
-        if (!options.silent) setProblem(null);
-        if (options.skip?.()) { options.onDone?.(true, 200); return dataRef.current as MutateResult; }
-        if (!outbox.current) throw new Error("Dein Lernstand wird noch geladen.");
-        apply(dataRef.current.workspace, action, Date.now()); // Reject invalid actions before saving them to the outbox.
-        const card = action.type === "sortCard" ? dataRef.current.workspace.decks.find(deck => deck.id === action.deckId)?.cards.find(card => card.id === action.cardId) : undefined;
-        await outbox.current.enqueue(action, undefined, card ? cardLearningDigest(card) : undefined);
-        if (confirmedData.current) accept(confirmedData.current);
-        setTime(Date.now());
-        options.onDone?.(true, 200);
-        return dataRef.current as MutateResult;
-      } catch (error) {
-        options.onDone?.(false, 400);
-        setProblem({ message: error instanceof Error ? error.message : "Die Bewertung konnte nicht gesichert werden." });
-        return null;
-      }
+      const keepAction = async () => {
+        try {
+          if (!options.silent) setProblem(null);
+          if (options.skip?.()) { options.onDone?.(true, 200); return dataRef.current as MutateResult; }
+          if (!outbox.current || !dataRef.current) throw new Error("Dein Lernstand wird noch geladen.");
+          apply(dataRef.current.workspace, action, Date.now()); // Reject invalid actions before saving them to the outbox.
+          const card = action.type === "sortCard" ? dataRef.current.workspace.decks.find(deck => deck.id === action.deckId)?.cards.find(card => card.id === action.cardId) : undefined;
+          await outbox.current.enqueue(action, undefined, card ? cardLearningDigest(card) : undefined);
+          if (confirmedData.current) accept(confirmedData.current);
+          setTime(Date.now());
+          options.onDone?.(true, 200);
+          return dataRef.current as MutateResult;
+        } catch (error) {
+          options.onDone?.(false, 400);
+          setProblem({ message: error instanceof Error ? error.message : "Die Bewertung konnte nicht gesichert werden." });
+          return null;
+        }
+      };
+      // One after the other: «Rückgängig» right after a rating is checked against the state that already holds this rating.
+      const kept = localChain.current.then(keepAction);
+      localChain.current = kept;
+      return kept;
     }
     if (pending.current && !options.queue) return null;
     pending.current += 1;
@@ -299,6 +310,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
     const run = async (): Promise<MutateResult | null> => {
       let status = 0;
       try {
+        await localChain.current;
         if (outbox.current?.state.pending) {
           await outbox.current.retry();
           if (outbox.current.state.pending) throw new Error("Deine Bewertungen sind auf diesem Gerät gesichert. Verbinde Kalo mit dem Internet, bevor du diese Änderung speicherst.");

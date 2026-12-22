@@ -4,10 +4,10 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type MouseEven
 import { dragOffset, sideways, swipeIntent, swipeStep, throwSlope } from "../../lib/swipe";
 import { Icon } from "./icons";
 import CardFace from "./card-face";
-import { haptic, motionDuration, prefersReducedMotion, springs, stepSpring, textSize, toss, type Spring } from "./motion";
+import { haptic, motionDuration, prefersReducedMotion, rolling, springs, stepSpring, TAP_MS, textSize, toss, type Spring } from "./motion";
 
 type Sample = { x: number; y: number; time: number };
-type Drag = { id: number; x: number; y: number; offset: number; offsetY: number; width: number; intent: "pending" | "horizontal" | "vertical"; samples: Sample[] };
+type Drag = { id: number; down: number; tap: boolean; x: number; y: number; offset: number; offsetY: number; width: number; intent: "pending" | "horizontal" | "vertical"; samples: Sample[] };
 type Mode = "idle" | "drag" | "settle" | "toss";
 export type FlashcardHandle = { fling: (known: boolean) => void };
 export type CardContent = { key: string; question: string; answer: string; examples?: string; questionSide?: "front" | "back"; answerSide?: "front" | "back" };
@@ -40,6 +40,8 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
   const drag = useRef<Drag | null>(null);
   const motion = useRef({ x: 0, y: 0, velocity: 0, velocityY: 0, frame: 0, mode: "idle" as Mode, swapping: false, fallback: 0, queued: [] as boolean[] });
   const suppressClick = useRef(false);
+  /** When a finger last turned the card. The click that may follow is the same tap. */
+  const tapped = useRef(-Infinity);
   /** How steep each card left, so taking it back brings it in along the same path. */
   const exits = useRef(new Map<string, number>());
 
@@ -240,7 +242,8 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     }
     setMode("drag");
     drag.current = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, offset: state.x, offsetY: state.y, width: event.currentTarget.offsetWidth || width(),
+      id: event.pointerId, down: event.timeStamp, x: event.clientX, y: event.clientY, offset: state.x, offsetY: state.y, width: event.currentTarget.offsetWidth || width(),
+      tap: event.pointerType === "touch" && !rolling(event.timeStamp) && event.target instanceof Element && event.target.closest(".card-flip") !== null,
       intent: moved ? "horizontal" : "pending", samples: [{ x: event.clientX, y: event.clientY, time: event.timeStamp }],
     };
     const target = event.target instanceof HTMLElement ? event.target.closest("button") ?? event.currentTarget : event.currentTarget;
@@ -282,6 +285,8 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     const travelled = horizontal ? current.offset + dx : motion.current.x;
     if (horizontal) paint(travelled, current.offsetY + dy);
     const step = horizontal ? swipeStep(sideways(travelled, motion.current.y), sideways(bounded, boundedY), current.width, true, true) : 0;
+    // A busy phone sometimes sends no click after a tap, but letting go always arrives.
+    if (current.tap && current.intent === "pending" && !suppressClick.current && event.timeStamp - current.down < TAP_MS) { tapped.current = event.timeStamp; onFlip(); }
     if (step) throwCard(step < 0, bounded * 1000, boundedY * 1000);
     else if (current.intent === "pending" && Math.hypot(travelled, motion.current.y) < 1) setMode("idle");
     else settle(horizontal ? bounded * 1000 : 0, springs.release, horizontal ? boundedY * 1000 : 0);
@@ -308,6 +313,7 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
 
   function flip(event: MouseEvent<HTMLButtonElement>) {
     const state = motion.current;
+    if (event.detail && event.timeStamp - tapped.current < TAP_MS) return;
     if (state.swapping || state.mode === "toss" || (event.detail && suppressClick.current)) { suppressClick.current = false; return; }
     onFlip();
   }

@@ -24,7 +24,7 @@ function maskForm(text: string, form: string) {
 }
 
 export function exampleLines(examples: string | undefined) {
-  return (examples ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+  return [...new Set((examples ?? "").split("\n").map(line => line.trim()).filter(Boolean))];
 }
 
 /** A cloze card from an example line, or null when the line does not contain the answer. */
