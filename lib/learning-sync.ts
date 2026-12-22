@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { actionShape, apply, type Action, type Shuffle, type Workspace } from "./learning.ts";
+import { applyTracked } from "./badges.ts";
+import { actionShape, type Action, type Shuffle, type Workspace } from "./learning.ts";
 
 type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardPass" | "continueLearn";
 export type DurableAction = Extract<Action, { type: DurableType }>;
@@ -40,7 +41,7 @@ export class WorkspaceProjection {
     let value = append ? this.value! : base;
     const ids = append ? [...this.ids] : [];
     for (const item of pending.slice(ids.length)) {
-      try { value = apply(value, item.action, item.at, actionShuffle(item.id)); ids.push(item.id); }
+      try { value = applyTracked(value, item.action, item.at, actionShuffle(item.id)); ids.push(item.id); }
       catch { break; } // A conflicting action stays in the journal for review; later work never jumps over it.
     }
     this.base = base; this.ids = ids; this.value = value;

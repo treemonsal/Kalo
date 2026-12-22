@@ -4,13 +4,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { clearLegacyPreferences } from "../../lib/legacy-preferences";
 import { apply, cardLearningDigest, dayOf, deckDigest, dueCards, type CardInput, type Deck, type Direction, type Filter, type Mode, type Session } from "../../lib/learning";
 import type { FriendSummary } from "../../lib/social";
-import { dayStats, goalOf, homeDecks, nextStep, streak, type Step } from "../../lib/progress";
+import { dayStats, goalOf, homeDecks, nextStep, recentDecks, streak, type Step } from "../../lib/progress";
 import DuelView from "./duel-view";
-import { Avatar, shareLink } from "./progress-ui";
+import { shareLink } from "./progress-ui";
 import { play } from "./sound";
 import CardViewer, { type UndoResult } from "./card-viewer";
 import ChatView from "./chat-view";
 import DeckView from "./deck-view";
+import { useAppBadge } from "./device";
 import EditorView from "./editor-view";
 import ExamDateDialog from "./exam-date-dialog";
 import { EmptyState, ErrorBanner, LibrarySkeleton, Toast, useConfirm, type Problem } from "./feedback";
@@ -23,13 +24,19 @@ import ProfileView from "./profile-view";
 import ProfileEditor from "./profile-editor";
 import StreakCelebration from "./streak-celebration";
 import { HelpContext } from "./examples-button";
-import { useNavigation } from "./navigation";
+import { tabName, useNavigation } from "./navigation";
+import FocusView from "./focus-view";
+import { SetActionsContext, type SetActions } from "./set-menu";
+import SetsView from "./sets-view";
+import TabBar from "./tab-bar";
 import { growFromPress, motionDuration, trackInput } from "./motion";
 import { SAMPLE_SET } from "../../lib/sample";
 import StatsView from "./stats-view";
 import { parseStored, readStored, useStored, writeStored } from "./storage";
 import StudyView from "./study-view";
 import MatchView from "./match-view";
+import ExamView from "./exam-view";
+import { badgeText, newBadge } from "../../lib/badges";
 import { syncThemeColor } from "./theme";
 import { DurableQueue, WorkspaceProjection, isDurableAction, type SyncState } from "../../lib/learning-sync";
 import { freshEditor, row, type PassSnapshot, type CardsStart, type Data, type Draft, type Editor, type LastActivity, type Mutate, type MutateResult } from "./types";
@@ -118,6 +125,8 @@ export default function Kalo({ accountId }: { accountId: string }) {
     dataRef.current = value;
     setData(value);
     if (!old) return;
+    const badge = newBadge(old.workspace, value.workspace, Date.now());
+    if (badge) { setNotice("Neues Abzeichen: " + badgeText(badge)); play("gold"); }
     const today = dayOf(Date.now());
     const goal = goalOf(value.workspace);
     const before = dayStats(old.workspace, today).points;
@@ -424,11 +433,16 @@ export default function Kalo({ accountId }: { accountId: string }) {
     writeStored(bookmarkKey, JSON.stringify({ mode: "study", sessionId } satisfies LastActivity));
   }
 
+  /** The options follow a round, except «Letzte Fehler»: practising a few errors must not shrink the set afterwards. */
+  function adoptFilter(targetId: string, used: Filter) {
+    setFilter(current => used !== "mistakes" ? used : targetId === deckId ? current : "all");
+  }
+
   function resume() {
     if (!session) return;
     setDeckId(session.deckId);
     setDirection(session.direction);
-    setFilter(session.filter);
+    adoptFilter(session.deckId, session.filter);
     setWriting(session.writing);
     bookmarkStudy(session.id);
     navigate("study");
@@ -437,15 +451,15 @@ export default function Kalo({ accountId }: { accountId: string }) {
   async function resumeSaved(saved: Session) {
     const result = await mutate({ type: "resumeSession", sessionId: saved.id });
     if (!result?.workspace.session) return;
-    setDeckId(saved.deckId); setDirection(saved.direction); setFilter(saved.filter); setWriting(saved.writing);
+    setDeckId(saved.deckId); setDirection(saved.direction); adoptFilter(saved.deckId, saved.filter); setWriting(saved.writing);
     bookmarkStudy(saved.id); navigate("study");
   }
 
-  async function start(mode: Mode, options?: { target: Deck; side: Direction; dueOnly?: true; mixed?: string[] }, override?: Filter) {
+  async function start(mode: Mode, options?: { target: Deck; side: Direction; dueOnly?: true; mixed?: string[]; filter?: Filter }, override?: Filter) {
     const target = options?.target ?? deck;
     if (!target) return;
     const side = options?.side ?? direction;
-    const selectedFilter = options ? "all" : override ?? filter;
+    const selectedFilter = options ? options.filter ?? "all" : override ?? filter;
     if (session && !session.done) {
       if (!options && !override && session.deckId === target.id && session.mode === mode && session.direction === side
           && session.filter === selectedFilter && session.writing === writing) {
@@ -461,7 +475,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
     if (!result) return;
     setDeckId(target.id);
     setDirection(side);
-    setFilter(selectedFilter);
+    adoptFilter(target.id, selectedFilter);
     if (result.workspace.session) bookmarkStudy(result.workspace.session.id);
     navigate("study");
   }
@@ -476,12 +490,14 @@ export default function Kalo({ accountId }: { accountId: string }) {
   /** Opens the card mode and continues an unfinished pass of this set, direction and selection. */
   function openCards(target: Deck, side: Direction, selection: Filter, fallback?: { order: string[]; index: number; flipped: boolean }, atCard?: string) {
     const saved = workspace?.passes?.[target.id + ":" + side];
-    const ids = cardsIn(target, side, saved && !saved.done && !fallback ? saved.filter : selection);
-    if (saved && !saved.done && (fallback || saved.filter === selection)) {
+    // An unfinished pass only continues for its own selection. Another selection starts its own pass.
+    const continues = saved && !saved.done && (fallback || saved.filter === selection);
+    const ids = cardsIn(target, side, continues ? saved.filter : selection);
+    if (continues) {
       const order = saved.order.filter(id => ids.includes(id) || target.cards.some(card => card.id === id));
       for (const id of ids) if (!order.includes(id)) order.push(id);
       const pass = Object.fromEntries([...saved.known.map(id => [id, true]), ...saved.later.map(id => [id, false])]);
-      setFilter(saved.filter);
+      adoptFilter(target.id, saved.filter);
       // From the preview: open on the card that was just shown, inside the running pass.
       const at = atCard ? order.indexOf(atCard) : -1;
       setCardsStart({ key: crypto.randomUUID(), order, index: at >= 0 ? at : Math.min(saved.index, Math.max(0, order.length - 1)), flipped: false, filter: saved.filter, pass });
@@ -490,6 +506,22 @@ export default function Kalo({ accountId }: { accountId: string }) {
       setCardsStart({ key: crypto.randomUUID(), order: fallback?.order ?? ids, index: at >= 0 ? at : fallback?.index ?? 0, flipped: fallback?.flipped ?? false, filter: selection, pass: {} });
     }
     navigate("cards");
+  }
+
+  /** Every card of the set counts as new again. Returns whether it happened. */
+  async function resetDeck(target: Deck) {
+    if (!await confirm({ title: "Set neu starten?", message: "Alle " + target.cards.length + " Karten gelten wieder als neu, auch beim Lernen und Wiederholen. Punkte, Serie und Markierungen bleiben.", confirm: "Neu starten", destructive: true })) return false;
+    if (!await mutate({ type: "resetDeck", deckId: target.id }, { queue: true })) return false;
+    setFilter("all");
+    setNotice("Set neu gestartet");
+    return true;
+  }
+
+  /** After a finished card pass: wipe the set and begin right away with its first card. */
+  async function restartCards(target: Deck, side: Direction) {
+    if (!await resetDeck(target)) return;
+    setCardsStart({ key: crypto.randomUUID(), order: target.cards.map(card => card.id), index: 0, flipped: false, filter: "all", pass: {} });
+    writeStored(bookmarkKey, JSON.stringify({ mode: "cards", deckId: target.id, cardId: target.cards[0].id, order: target.cards.map(card => card.id), direction: side, flipped: false } satisfies LastActivity));
   }
 
   const saveProgress = useCallback((target: Deck, side: Direction, selection: Filter, snapshot: PassSnapshot) => {
@@ -533,7 +565,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
     setDeckId(target.id);
     if (step.kind === "review") void start("review", { target, side: step.direction, dueOnly: true });
     else if (step.kind === "learn") void start("learn", { target, side: "front" });
-    else void start("cram", undefined, "mistakes");
+    else void start("cram", { target, side: step.direction, filter: "mistakes" });
   }
 
   async function share(url: string, title: string) {
@@ -595,6 +627,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   const homeDueCount = homeDueSets.reduce((total, item) => total + item.count, 0);
   // Keeps sending the in-app reminder for people who switched it on earlier.
   useReminders(accountId, homeDueCount, time);
+  useAppBadge(workspace ? homeDueCount : null);
   const dueByDeck = new Map<string, number>();
   dueSets.forEach(item => dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count));
   const nextReview = Object.entries(workspace?.reviews ?? {}).reduce((next, [key, item]) => {
@@ -614,21 +647,33 @@ export default function Kalo({ accountId }: { accountId: string }) {
     // Each card needs two correct recalls, so the bar also moves for the first one.
     const steps = session.initial.reduce((total, id) => total + Math.min(2, session.tally[id]?.streak ?? 0), 0);
     recent = session.mode === "learn"
-      ? { title: studyDeck.title, mode: modeName.learn, progress: steps / Math.max(1, session.initial.length * 2), detail: learned + " von " + session.initial.length + " sitzen · Runde " + session.round, onOpen: resume }
-      : { title: studyDeck.title, mode: modeName[session.mode], progress: session.cursor / Math.max(1, session.queue.length), detail: session.cursor + " von " + session.queue.length + " beantwortet", onOpen: resume };
+      ? { deckId: studyDeck.id, title: studyDeck.title, mode: modeName.learn, progress: steps / Math.max(1, session.initial.length * 2), detail: learned + " von " + session.initial.length + " sitzen · Runde " + session.round, onOpen: resume }
+      : { deckId: studyDeck.id, title: studyDeck.title, mode: modeName[session.mode], progress: session.cursor / Math.max(1, session.queue.length), detail: session.cursor + " von " + session.queue.length + " beantwortet", onOpen: resume };
   } else if (recentDeck && recentCard && lastActivity?.mode === "cards") {
     const order = lastActivity.order.filter(id => recentDeck.cards.some(item => item.id === id));
     if (!order.includes(recentCard.id)) order.push(recentCard.id);
     const at = order.indexOf(recentCard.id);
     recent = {
-      title: recentDeck.title, mode: "Karten", progress: (at + 1) / order.length, detail: "Karte " + (at + 1) + " von " + order.length,
+      deckId: recentDeck.id, title: recentDeck.title, mode: "Karten", progress: (at + 1) / order.length, detail: "Karte " + (at + 1) + " von " + order.length,
       onOpen: () => { setDeckId(recentDeck.id); setDirection(lastActivity.direction); openCards(recentDeck, lastActivity.direction, "all", { order, index: at, flipped: lastActivity.flipped }); },
     };
   }
 
-  const profileView = tab === "profile";
-  const homeView = tab === "home";
-  const creating = view === "editor" || view === "import";
+  // «Jetzt lernen» from the focus timer does what the main card on Home does.
+  const step = workspace && nextStep(workspace, time, lastActivity?.mode === "cards" ? lastActivity.deckId : undefined, activeHomeDecks);
+  const learnNext = recent ? recent.onOpen : step && step.kind !== "done" ? () => runStep(step) : undefined;
+  /** Holding a set: the same starts as inside the set, without opening it first. An open round of the set goes on. */
+  const setActions: SetActions = {
+    learn: target => {
+      const paused = workspace?.pausedSessions?.find(item => item.deckId === target.id);
+      if (session && !session.done && session.deckId === target.id) resume();
+      else if (paused) void resumeSaved(paused);
+      else void start("learn", { target, side: "front" });
+    },
+    cards: target => { setDeckId(target.id); setDirection("front"); openCards(target, "front", "all"); },
+    exam: target => { setDeckId(target.id); setDirection("front"); setFilter("all"); navigate("exam"); },
+    edit: target => { setDeckId(target.id); edit(target); },
+  };
   const writingBusy = busy || sync.phase === "blocked";
 
   async function discardPending() {
@@ -638,7 +683,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   return (
-    <div className="shell" data-view={view}>
+    <SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view}>
       <a className="skip-link" href="#inhalt">Zum Inhalt</a>
       <header className="topbar">
         {/* While learning, the wordmark stays as a quiet mark in the round's own row and does not lead out of the round. */}
@@ -664,15 +709,15 @@ export default function Kalo({ accountId }: { accountId: string }) {
         </div></div>}
         <Toast message={notice} />
         {!data && (problem
-          ? <EmptyState icon="cloudOff" title="Keine Verbindung" text={problem.message}>
+          ? <EmptyState scene="sleep" title="Keine Verbindung" text={problem.message}>
               {problem.action && <button className="button primary" onClick={problem.action.run}><Icon kind="repeat" /> {problem.action.label}</button>}
               {problem.link && <a className="button primary" href={problem.link.href} target="_top">{problem.link.label}</a>}
             </EmptyState>
           : <LibrarySkeleton />)}
 
         {workspace && view === "home" && <HomeView workspace={workspace} decks={activeHomeDecks} busy={writingBusy} dueSets={homeDueSets} dueCount={homeDueCount} dueByDeck={dueByDeck} storageFull={data?.storage ? data.storage.used / data.storage.limit : 0} nextReview={nextReview}
-          recent={recent} now={time} step={nextStep(workspace, time, lastActivity?.mode === "cards" ? lastActivity.deckId : undefined, activeHomeDecks)}
-          drafts={data?.drafts ?? []} onDraft={draft => edit(undefined, draft)} onProfile={() => navigate("profile")} onStep={runStep} onGoal={() => navigate("settings")}
+          name={data?.profile && data.profile.name !== "Du" ? data.profile.name.trim().split(/\s+/)[0] : undefined} recent={recent} now={time} step={step!}
+          drafts={data?.drafts ?? []} onDraft={draft => edit(undefined, draft)} onSets={() => navigate("sets")} onStep={runStep} onGoal={() => navigate("settings")}
           unsaved={unsavedEditor ? { title: unsavedEditor.title, onOpen: () => { setEditor(unsavedEditor); navigate("editor"); }, onDiscard: () => writeStored(editorKey, null) } : undefined}
           // Everything due at once, interleaved across sets of the same side, as questions come in an exam.
           onReview={item => void start("review", { target: item.deck, side: item.side, dueOnly: true,
@@ -685,8 +730,11 @@ export default function Kalo({ accountId }: { accountId: string }) {
         }} />}
 
         {workspace && view === "profile" && <ProfileView workspace={workspace} now={time}
-          profile={data?.profile ?? { name: "Du", picture: null, custom: false }} friends={data?.friends ?? []} dueByDeck={dueByDeck}
-          onOpenDeck={openDeck} onCreate={() => edit()} />}
+          profile={data?.profile ?? { name: "Du", picture: null, custom: false }} friends={data?.friends ?? []} onSets={() => navigate("sets")} />}
+
+        {workspace && view === "sets" && <SetsView workspace={workspace} now={time} dueByDeck={dueByDeck} onOpenDeck={openDeck} onCreate={() => { setDeckId(""); edit(); }} />}
+
+        {data && view === "focus" && <FocusView onLearn={learnNext} />}
 
         {data?.profile && view === "profile-edit" && <ProfileEditor profile={data.profile} friends={data.friends ?? []} busy={writingBusy} mutate={mutate}
           onBack={() => goBack("profile")} onInvite={() => void inviteFriend()} onRemove={friend => void removeFriend(friend)} onError={message => setProblem({ message })} />}
@@ -695,13 +743,17 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
         {workspace && view === "deck" && deck && <DeckView workspace={workspace} deck={deck} time={time} busy={writingBusy}
           direction={direction} filter={filter} writing={writing} onDirection={setDirection} onFilter={setFilter} onWriting={setWriting}
-          onHome={() => goBack(tab)} backLabel={tab === "profile" ? "Profil" : "Home"} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
+          onHome={() => goBack(tab)} backLabel={tabName[tab]} onEdit={() => edit(deck)} onCards={() => openCards(deck, direction, filter)} onCardsAt={cardId => openCards(deck, direction, filter, undefined, cardId)} onStart={mode => void start(mode)}
           onChat={() => openChat(deck)} onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
           onResumeSession={saved => void resumeSaved(saved)}
           onStar={(cardId, starred) => void mutate({ type: "star", deckId: deck.id, cardId, starred }, { queue: true })}
           shareToken={data?.published?.[deck.id]}
-          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onMatch={() => navigate("match")} />}
+          onShare={() => void publish(deck)} onDuel={() => void createDuel(deck)} onMatch={() => navigate("match")} onExam={() => navigate("exam")} onReset={() => void resetDeck(deck)} />}
+
+        {data && view === "exam" && deck && <ExamView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} direction={direction}
+          onSort={(cardId, correct) => mutate({ type: "sortCard", deckId: deck.id, cardId, direction, known: correct }, { queue: true }).then(Boolean)}
+          onLeave={returnToDeck} onPractise={() => void start("cram", { target: deck, side: direction, filter: "mistakes" })} />}
 
         {data && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={selected(deck, direction, filter)} onBack={returnToDeck} />}
 
@@ -716,7 +768,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
           workspace={workspace!} now={time} onStep={runStep}
           onSort={(cardId, known, sortId) => sortCard(deck, cardId, known, sortId)} onUndo={undoSort} onProblem={setProblem}
           problem={problem ?? (sync.phase === "blocked" ? { message: sync.error ?? "Deine Bewertungen sind lokal gesichert. Prüfe die Verbindung zum Konto.", action: { label: "Zum Set", run: returnToDeck } } : null)}
-          onBack={returnToDeck} onHome={() => navigate("home")}
+          onBack={returnToDeck} onHome={() => navigate("home")} onReset={() => void restartCards(deck, direction)}
           onBookmark={activity => writeStored(bookmarkKey, JSON.stringify(activity))}
           onProgress={snapshot => saveProgress(deck, direction, cardsStart.filter, snapshot)} /></HelpContext>}
 
@@ -733,7 +785,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
         {workspace && view === "settings" && <SettingsView workspace={workspace} busy={writingBusy} chatLink={chatLink}
           mutate={mutate} onError={message => setProblem(message ? { message } : null)} onNotice={setNotice}
-          pushKey={data?.pushKey} push={data?.push} storage={data?.storage} backLabel={tab === "profile" ? "Profil" : "Home"} onBack={() => goBack(tab)}
+          pushKey={data?.pushKey} push={data?.push} storage={data?.storage} backLabel={tabName[tab]} onBack={() => goBack(tab)}
           onChatLink={value => {
             const url = safeChatUrl(value);
             if (url !== value.trim() && value.trim() !== "https://chatgpt.com") return false;
@@ -741,26 +793,16 @@ export default function Kalo({ accountId }: { accountId: string }) {
             return true;
           }} />}
 
-        {data && ["deck", "cards", "match"].includes(view) && !deck && <EmptyState icon="cards" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
+        {data && ["deck", "cards", "match", "exam"].includes(view) && !deck && <EmptyState scene="search" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
           <button className="button primary" onClick={() => navigate("home")}>Zu Home</button></EmptyState>}
-        {data && view === "study" && !session && <EmptyState icon="target" title="Keine offene Runde" text="Diese Runde wurde beendet, vielleicht auf einem anderen Gerät.">
+        {data && view === "study" && !session && <EmptyState scene="think" title="Keine offene Runde" text="Diese Runde wurde beendet, vielleicht auf einem anderen Gerät.">
           <button className="button primary" onClick={returnToDeck}>Zurück</button></EmptyState>}
       </main>
       {/* Outside the top bar: its backdrop filter would otherwise anchor this fixed dock to the bar. */}
-      <div className="bottom-dock">
-        <nav aria-label="Hauptmenü">
-          <button aria-current={homeView ? "page" : undefined} aria-label="Home" title="Home" onClick={() => navigate("home")}><Icon kind="home" filled={homeView} /></button>
-          <button aria-current={profileView ? "page" : undefined} aria-label="Profil" onClick={() => navigate("profile")}>
-            {data?.profile?.picture ? <Avatar name={data.profile.name} picture={data.profile.picture} size={24} /> : <Icon kind="person" filled={profileView} />}</button>
-        </nav>
-          <button className="nav-create" data-open={creating || undefined} aria-label={creating ? "Bearbeiten schliessen" : "Neues Set erstellen"} title={creating ? "Schliessen" : "Neues Set"}
-            onClick={() => { if (creating) history.back(); else { setDeckId(""); edit(); } }}>
-            {/* Plus turns into minus while an editor is open: the vertical stroke folds away. */}
-            <svg className="icon-svg plus-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M5 12h14" /><path className="pm-vertical" d="M12 5v14" /></svg>
-          </button>
-      </div>
+      <TabBar tab={tab} root={view === tab} onTab={navigate} onCreate={() => { setDeckId(""); edit(); }} onNotice={setNotice} profile={data?.profile}
+        recent={workspace ? recentDecks(workspace, 3) : []} onOpenDeck={openDeck} onImport={() => importText("new")} onChat={() => { setDeckId(""); openChat(); }} />
       {confirmDialog}
       {celebrate && <StreakCelebration previous={celebrate.previous} days={celebrate.streak} onClose={() => setCelebrate(null)} />}
-    </div>
+    </div></SetActionsContext>
   );
 }

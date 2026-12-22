@@ -1,0 +1,20 @@
+{
+ "skill": "0c962cd2.e1214df5",
+ "harness": "1.1",
+ "name": "Kalo Quiz",
+ "prompt": "Widgets für meine Karteikarten-App Kalo mit Sachen, die Quizlet oder Duolingo auch haben, in der Farbpalette von Kalo und mit einer Schrift ähnlich wie in der Claude-App. Was genau und wie das Design aussieht, entscheidest du. Dazu Kalo, das Maskottchen der App, ein gelber Taro-Keimling mit mehreren Posen, der beim Lernen wächst und blüht.",
+ "look": {
+  "level": 4,
+  "style": "Antwortfelder",
+  "idea": "Eine Frage beantworten, Treffer in Folge sammeln",
+  "hero": "Die Frage in Serif über ihren Antwortfeldern",
+  "archetype": "tiles",
+  "palette": "Steingrau #242321, Felder #45423D, Warmweiss #EFE9DE, Sonnengelb #FFC94D für Kalo und Serie, Grün richtig, Rot falsch",
+  "type": "default, die Frage in Serif"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": []
+}

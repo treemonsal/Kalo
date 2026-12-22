@@ -6,8 +6,11 @@ import { examIn, examPace, sitting } from "../../lib/progress";
 import { Icon, type IconKind } from "./icons";
 import ProgressLine from "./progress-beam";
 import DeckPreview from "./deck-preview";
+import { SpeechLanguageSelect } from "./speech-button";
 import { bestTime } from "./match-best";
 import { seconds } from "../../lib/match";
+import { EXAM_MIN_CARDS, gradeText } from "../../lib/exam";
+import { lastGrade } from "./exam-grade";
 
 type Props = {
   workspace: Workspace; deck: Deck; time: number; busy: boolean;
@@ -16,7 +19,7 @@ type Props = {
   onHome: () => void; backLabel: string; onEdit: () => void; onCards: () => void; onCardsAt: (cardId: string) => void; onStart: (mode: "learn" | "cram" | "review") => void;
   onChat: () => void; onResume?: () => void; onStar: (cardId: string, starred: boolean) => void;
   onResumeSession: (session: Session) => void;
-  shareToken?: string; onShare: () => void; onDuel: () => void; onMatch: () => void;
+  shareToken?: string; onShare: () => void; onDuel: () => void; onMatch: () => void; onExam: () => void; onReset: () => void;
 };
 
 /** When nothing is due: «später» (today), «ab morgen» or «in 3 Tagen», by calendar day in Zurich. Short enough for one line in the tile. */
@@ -42,12 +45,15 @@ export default function DeckView(props: Props) {
   const starred = deck.cards.filter(card => card.starred).length;
   const saved = workspace.passes?.[deck.id + ":" + direction];
   const resume = saved && !saved.done && saved.filter === filter && saved.index > 0 ? saved : null;
+  // Only a set with a learning state can start over.
+  const started = deck.cards.some(card => (["front", "back"] as const).some(side => workspace.reviews[card.id + ":" + side] || workspace.progress[card.id + ":" + side]));
   const exam = examIn(deck, time);
   const live = workspace.session?.deckId === deck.id && !workspace.session.done ? workspace.session : null;
   const pace = examPace(workspace, deck, time);
   const [imports, setImports] = useState<number | null>(null);
   const [best, setBest] = useState<number | null>(null);
-  useEffect(() => { queueMicrotask(() => setBest(bestTime(deck.id))); }, [deck.id]);
+  const [grade, setGrade] = useState<number | null>(null);
+  useEffect(() => { queueMicrotask(() => { setBest(bestTime(deck.id)); setGrade(lastGrade(deck.id)); }); }, [deck.id]);
   const menu = useRef<HTMLDetailsElement>(null);
   const closeMenu = () => menu.current?.removeAttribute("open");
   // The menu closes on a tap outside or Escape, like a native menu.
@@ -65,12 +71,13 @@ export default function DeckView(props: Props) {
       .then(body => { if (active && body?.share) setImports(body.share.imports); }).catch(() => undefined);
     return () => { active = false; };
   }, [props.shareToken]);
-  const allModes: { mode: "cards" | "learn" | "cram" | "review" | "match"; icon: IconKind; title: string; text: string }[] = [
-    { mode: "learn", icon: "target", title: "Lernen", text: open > 8 ? "8 von " + open + " offen" : open + " offen" },
+  const allModes: { mode: "cards" | "learn" | "cram" | "review" | "match" | "exam"; icon: IconKind; title: string; text: string }[] = [
+    { mode: "learn", icon: "target", title: "Lernen", text: open + " offen" },
     { mode: "review", icon: "repeat", title: "Wiederholen", text: due ? due + " fällig" : Number.isFinite(next) ? whenDue(next, time) : "0 fällig" },
     { mode: "cards", icon: "cards", title: "Karten", text: resume ? "weiter bei " + (resume.index + 1) + " von " + visible.length : String(visible.length) },
     { mode: "cram", icon: "bolt", title: "Pauken", text: String(visible.length) },
     { mode: "match", icon: "match", title: "Zuordnen", text: visible.length < 2 ? "ab 2 Karten" : best ? "Bestzeit " + seconds(best) : "auf Zeit" },
+    { mode: "exam", icon: "exam", title: "Probeprüfung", text: visible.length < EXAM_MIN_CARDS ? "ab " + EXAM_MIN_CARDS + " Karten" : grade ? "Letzte Note " + gradeText(grade) : "mit Note" },
   ];
   // Eine Hauptaktion: neue Karten lernen, sonst fällige wiederholen. Die übrigen Modi stehen kleiner darunter.
   const lead = !open && (due || ready) ? "review" : "learn";
@@ -88,6 +95,7 @@ export default function DeckView(props: Props) {
             <button role="menuitem" onClick={() => { closeMenu(); props.onShare(); }}><Icon kind="share" /><span>Teilen{imports ? <small>{imports + (imports === 1 ? " nutzt es" : " nutzen es")}</small> : null}</span></button>
             <button role="menuitem" onClick={() => { closeMenu(); props.onDuel(); }}><Icon kind="swords" /><span>Duell</span></button>
             <button role="menuitem" onClick={() => { closeMenu(); props.onChat(); }}><Icon kind="chat" /><span>Mit ChatGPT lernen</span></button>
+            {started && <button role="menuitem" onClick={() => { closeMenu(); props.onReset(); }}><Icon kind="restart" /><span>Set neu starten</span></button>}
           </div>
         </details>
       </div>
@@ -96,7 +104,6 @@ export default function DeckView(props: Props) {
       <div>
         <h1>{deck.title}</h1>
         <div className="deck-summary">
-          {/* The same line as in the card mode: green for cards that sit, orange for cards marked «Noch nicht». */}
           <ProgressLine progress={done / Math.max(1, deck.cards.length)} />
           <span aria-label={done + " von " + deck.cards.length + " Karten gelernt"}>{done}/{deck.cards.length}</span>
           {due > 0 && <span className="due-badge" aria-label={due + " fällig"}><Icon kind="repeat" size="s" />{due}</span>}
@@ -104,7 +111,7 @@ export default function DeckView(props: Props) {
       </div>
     </header>
 
-    {visible.length > 0 && <DeckPreview key={deck.id + ":" + direction + ":" + filter} cards={visible} direction={direction} onExpand={props.onCardsAt} />}
+    {visible.length > 0 && <DeckPreview key={deck.id + ":" + direction + ":" + filter} deckId={deck.id} cards={visible} direction={direction} onExpand={props.onCardsAt} />}
 
     {props.onResume && <button className="continue-card compact" onClick={props.onResume}>
       {/* Says what continues and where, so the choice between resuming and starting anew is clear. */}
@@ -126,8 +133,8 @@ export default function DeckView(props: Props) {
     </details>}
 
     <div className="study-modes">
-      {modes.map(item => <button key={item.mode} className={item.mode === lead ? "mode lead" : "mode"} data-mode={item.mode} data-quiet={item.mode === lead && props.onResume ? true : undefined} disabled={item.mode === "match" ? visible.length < 2 : !visible.length || (busy && item.mode !== "cards")}
-        onClick={() => item.mode === "cards" ? props.onCards() : item.mode === "match" ? props.onMatch() : props.onStart(item.mode)}>
+      {modes.map(item => <button key={item.mode} className={item.mode === lead ? "mode lead" : "mode"} data-mode={item.mode} data-quiet={item.mode === lead && props.onResume ? true : undefined} disabled={item.mode === "match" ? visible.length < 2 : item.mode === "exam" ? visible.length < EXAM_MIN_CARDS : !visible.length || (busy && item.mode !== "cards")}
+        onClick={() => item.mode === "cards" ? props.onCards() : item.mode === "match" ? props.onMatch() : item.mode === "exam" ? props.onExam() : props.onStart(item.mode)}>
         <span className="mode-icon"><Icon kind={item.icon} /></span><strong>{item.title}</strong><small className="mode-count">{item.text}</small>
       </button>)}
     </div>
@@ -141,6 +148,8 @@ export default function DeckView(props: Props) {
         <label>Fragerichtung<select value={direction} onChange={event => props.onDirection(event.target.value as Direction)}><option value="front">Vorderseite zuerst</option><option value="back">Rückseite zuerst</option></select></label>
         <label>Auswahl<select value={filter} onChange={event => props.onFilter(event.target.value as Filter)}><option value="all">Alle Karten</option><option value="starred">Markierte Karten ({starred})</option><option value="mistakes">Letzte Fehler</option></select></label>
         <label className="check"><input type="checkbox" checked={writing} onChange={event => props.onWriting(event.target.checked)} /> Beim Lernen nur schreiben</label>
+        <SpeechLanguageSelect deckId={deck.id} side="front" />
+        <SpeechLanguageSelect deckId={deck.id} side="back" />
       </div>
     </details>
     {!visible.length && <p className="quiet-line"><Icon kind="alert" /> In dieser Auswahl sind keine Karten. Wähle unter Lernoptionen eine andere Auswahl.</p>}

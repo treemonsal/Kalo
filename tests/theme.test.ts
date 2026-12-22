@@ -25,9 +25,9 @@ for (const [appearance, design] of [["dark", "current"], ["light", "classic"], [
       matchMedia: () => ({ matches: false }),
     });
     syncThemeColor();
-    assert.equal(meta.content, "#161513");
+    assert.equal(meta.content, "#242321");
     dimThemeColor(true);
-    assert.equal(meta.content, "#0b0b0a");
+    assert.equal(meta.content, "#121211");
     dimThemeColor(false);
     assert.equal(meta.content, GRAPHITE);
   });
@@ -51,5 +51,5 @@ test("Installierte App und Startbildschirm sind Graphit, auch über das alte Man
     assert.equal(manifest.theme_color, GRAPHITE, file);
     assert.ok(manifest.icons.every((icon: { src: string }) => icon.src.startsWith("/kalo-brown-")), file);
   }
-  assert.match(readFileSync(new URL("../app/globals.css", import.meta.url), "utf8"), /--page: #161513;/);
+  assert.match(readFileSync(new URL("../app/globals.css", import.meta.url), "utf8"), /--page: #242321;/);
 });

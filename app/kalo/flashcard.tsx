@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type Ref } from "react";
-import { dragOffset, swipeIntent, swipeStep } from "../../lib/swipe";
+import { dragOffset, sideways, swipeIntent, swipeStep, throwSlope } from "../../lib/swipe";
 import { Icon } from "./icons";
 import CardFace from "./card-face";
 import { haptic, motionDuration, prefersReducedMotion, springs, stepSpring, textSize, toss, type Spring } from "./motion";
 
-type Sample = { x: number; time: number };
-type Drag = { id: number; x: number; y: number; offset: number; width: number; intent: "pending" | "horizontal" | "vertical"; samples: Sample[] };
+type Sample = { x: number; y: number; time: number };
+type Drag = { id: number; x: number; y: number; offset: number; offsetY: number; width: number; intent: "pending" | "horizontal" | "vertical"; samples: Sample[] };
 type Mode = "idle" | "drag" | "settle" | "toss";
 export type FlashcardHandle = { fling: (known: boolean) => void };
 export type CardContent = { key: string; question: string; answer: string; examples?: string; questionSide?: "front" | "back"; answerSide?: "front" | "back" };
@@ -31,15 +31,17 @@ type Props = {
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 /**
- * The card follows the finger 1:1, keeps the release velocity, is thrown off in the direction of the swipe
- * and can be caught again mid-flight. The next card waits underneath and grows into place.
+ * The card follows the finger 1:1 in every direction, keeps the release velocity, flies off along the path of the
+ * swipe and can be caught again mid-flight. Only left and right rate it. The next card waits underneath and grows into place.
  */
 export default function Flashcard({ ref, card, next, flipped, entry, hint, demo, onFlip, onSwipe }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
-  const motion = useRef({ x: 0, velocity: 0, frame: 0, mode: "idle" as Mode, swapping: false, fallback: 0, queued: [] as boolean[] });
+  const motion = useRef({ x: 0, y: 0, velocity: 0, velocityY: 0, frame: 0, mode: "idle" as Mode, swapping: false, fallback: 0, queued: [] as boolean[] });
   const suppressClick = useRef(false);
+  /** How steep each card left, so taking it back brings it in along the same path. */
+  const exits = useRef(new Map<string, number>());
 
   useEffect(() => {
     const state = motion.current;
@@ -70,15 +72,19 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     return surface.current?.offsetWidth || 360;
   }
 
-  function paint(x: number) {
+  function paint(x: number, y = 0) {
     if (!Number.isFinite(x)) x = 0;
+    if (!Number.isFinite(y)) y = 0;
     motion.current.x = x;
+    motion.current.y = y;
     const element = stage.current;
     if (!element) return;
+    const lean = sideways(x, y);
     element.style.setProperty("--drag", x + "px");
+    element.style.setProperty("--drag-y", y + "px");
     element.style.setProperty("--tilt", clamp(x / 20, -9, 9) + "deg");
-    element.style.setProperty("--known", String(clamp((x - 10) / 75, 0, 1)));
-    element.style.setProperty("--again", String(clamp((-x - 10) / 75, 0, 1)));
+    element.style.setProperty("--known", String(clamp((lean - 10) / 75, 0, 1)));
+    element.style.setProperty("--again", String(clamp((-lean - 10) / 75, 0, 1)));
     element.style.setProperty("--progress", String(clamp(Math.abs(x) / (width() * 0.55), 0, 1)));
   }
 
@@ -102,16 +108,19 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
   }
 
   // Springs start from the current position and speed, so a new touch can always take over.
-  function settle(velocity: number, spring: Spring = springs.settle) {
+  function settle(velocity: number, spring: Spring = springs.settle, velocityY = 0) {
     const state = motion.current;
     if (prefersReducedMotion()) { paint(0); setMode("idle"); return; }
     setMode("settle");
     state.velocity = velocity;
+    state.velocityY = velocityY;
     run(dt => {
-      const result = stepSpring(state.x, state.velocity, 0, spring, dt);
-      state.velocity = result.velocity;
-      paint(result.x);
-      if (Math.abs(state.x) > 0.4 || Math.abs(state.velocity) > 8) return false;
+      const across = stepSpring(state.x, state.velocity, 0, spring, dt);
+      const down = stepSpring(state.y, state.velocityY, 0, spring, dt);
+      state.velocity = across.velocity;
+      state.velocityY = down.velocity;
+      paint(across.x, down.x);
+      if (Math.hypot(state.x, state.y) > 0.4 || Math.hypot(state.velocity, state.velocityY) > 8) return false;
       paint(0);
       setMode("idle");
       return true;
@@ -135,10 +144,13 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     }, 450);
   }
 
-  function throwCard(known: boolean, velocity: number) {
+  function throwCard(known: boolean, velocity: number, velocityY = 0) {
     const state = motion.current;
     const sign = known ? 1 : -1;
     haptic();
+    // A diagonal swipe leaves diagonally: the card keeps going where the hand sent it.
+    const slope = throwSlope(state.x, state.y, velocity, velocityY, sign);
+    exits.current.set(card.key, slope);
     if (prefersReducedMotion()) { commit(known); return; }
     setMode("toss");
     state.velocity = sign * Math.max(Math.abs(velocity), toss.minSpeed);
@@ -146,7 +158,8 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     run(dt => {
       // Further taps are waiting: this card makes room faster.
       state.velocity += sign * toss.acceleration * (state.queued.length ? 3 : 1) * dt;
-      paint(state.x + state.velocity * dt);
+      const step = state.velocity * dt;
+      paint(state.x + step, state.y + Math.abs(step) * slope);
       if (Math.abs(state.x) < limit) return false;
       commit(known);
       return true;
@@ -196,12 +209,13 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     state.swapping = false;
     drag.current = null;
     delete stage.current?.dataset.swapping;
+    if (surface.current) surface.current.style.transformOrigin = "";
     paint(0);
     setMode("idle");
     if (entry && entry.key === card.key) {
       state.queued = [];
       if (!prefersReducedMotion()) {
-        paint(entry.from * (width() * 1.1));
+        paint(entry.from * (width() * 1.1), width() * 1.1 * (exits.current.get(card.key) ?? 0));
         settle(0, springs.enter);
       }
     } else if (state.queued.length) throwCard(state.queued.shift()!, 0);
@@ -214,11 +228,17 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     if (state.swapping || !event.isPrimary || event.button !== 0) return;
     // Catching a card mid-flight takes it back into the hand.
     cancelAnimationFrame(state.frame);
-    suppressClick.current = state.mode === "toss" || state.mode === "settle" && Math.abs(state.x) > 6;
+    const moved = Math.hypot(state.x, state.y) > 6;
+    suppressClick.current = state.mode === "toss" || state.mode === "settle" && moved;
+    // The card turns around the point where it was grabbed, so that point stays under the finger. Only from rest: a new pivot would make a moving card jump.
+    if (!moved && surface.current) {
+      const box = surface.current.getBoundingClientRect();
+      surface.current.style.transformOrigin = event.clientX - box.left + "px " + (event.clientY - box.top) + "px";
+    }
     setMode("drag");
     drag.current = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, offset: state.x, width: event.currentTarget.offsetWidth || width(),
-      intent: Math.abs(state.x) > 6 ? "horizontal" : "pending", samples: [{ x: event.clientX, time: event.timeStamp }],
+      id: event.pointerId, x: event.clientX, y: event.clientY, offset: state.x, offsetY: state.y, width: event.currentTarget.offsetWidth || width(),
+      intent: moved ? "horizontal" : "pending", samples: [{ x: event.clientX, y: event.clientY, time: event.timeStamp }],
     };
     const target = event.target instanceof HTMLElement ? event.target.closest("button") ?? event.currentTarget : event.currentTarget;
     try { target.setPointerCapture(event.pointerId); } catch { /* Window release handlers also finish the gesture. */ }
@@ -229,11 +249,17 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     if (!current || current.id !== event.pointerId) return;
     const dx = event.clientX - current.x;
     const dy = event.clientY - current.y;
-    if (current.intent !== "horizontal") current.intent = swipeIntent(dx, dy);
+    if (current.intent !== "horizontal") current.intent = intentOf(dx, dy);
     if (current.intent !== "horizontal") return;
-    current.samples = [...current.samples.filter(sample => event.timeStamp - sample.time <= 90), { x: event.clientX, time: event.timeStamp }].slice(-6);
+    current.samples = [...current.samples.filter(sample => event.timeStamp - sample.time <= 90), { x: event.clientX, y: event.clientY, time: event.timeStamp }].slice(-6);
     // Finger tracking is direct even with reduced motion; only automatic animations are reduced.
-    paint(dragOffset(current.offset + dx, current.width, true, true));
+    paint(dragOffset(current.offset + dx, current.width, true, true), current.offsetY + dy);
+  }
+
+  /** A card with long text scrolls up and down, every other card can be pushed around freely. */
+  function intentOf(dx: number, dy: number) {
+    if (surface.current?.dataset.scrollable === "true") return swipeIntent(dx, dy);
+    return Math.hypot(dx, dy) >= 8 ? "horizontal" : "pending";
   }
 
   function release(event: Pick<PointerEvent, "pointerId" | "clientX" | "clientY" | "timeStamp">, cancelled = false) {
@@ -242,18 +268,20 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     drag.current = null;
     if (cancelled) { cancelAnimationFrame(motion.current.frame); suppressClick.current = true; paint(0); setMode("idle"); return; }
     const dx = event.clientX - current.x;
-    if (current.intent !== "horizontal") current.intent = swipeIntent(dx, event.clientY - current.y);
+    const dy = event.clientY - current.y;
+    if (current.intent !== "horizontal") current.intent = intentOf(dx, dy);
     if (current.intent !== "pending") suppressClick.current = true;
     const recent = current.samples.find(sample => event.timeStamp - sample.time <= 105);
-    const velocity = recent ? (event.clientX - recent.x) / Math.max(12, event.timeStamp - recent.time) : 0;
-    const bounded = clamp(velocity, -2.4, 2.4);
+    const speed = (from: number, to: number) => recent ? clamp((to - from) / Math.max(12, event.timeStamp - recent.time), -2.4, 2.4) : 0;
+    const bounded = speed(recent?.x ?? 0, event.clientX);
+    const boundedY = speed(recent?.y ?? 0, event.clientY);
     const horizontal = current.intent === "horizontal";
     const travelled = horizontal ? current.offset + dx : motion.current.x;
-    if (horizontal) paint(travelled);
-    const step = horizontal ? swipeStep(travelled, bounded, current.width, true, true) : 0;
-    if (step) throwCard(step < 0, bounded * 1000);
-    else if (current.intent === "pending" && Math.abs(travelled) < 1) setMode("idle");
-    else settle(horizontal ? bounded * 1000 : 0, springs.release);
+    if (horizontal) paint(travelled, current.offsetY + dy);
+    const step = horizontal ? swipeStep(sideways(travelled, motion.current.y), sideways(bounded, boundedY), current.width, true, true) : 0;
+    if (step) throwCard(step < 0, bounded * 1000, boundedY * 1000);
+    else if (current.intent === "pending" && Math.hypot(travelled, motion.current.y) < 1) setMode("idle");
+    else settle(horizontal ? bounded * 1000 : 0, springs.release, horizontal ? boundedY * 1000 : 0);
   }
 
   useEffect(() => {
@@ -283,7 +311,8 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
 
   return <div className="card-stage" ref={stage} data-mode="idle">
     {next && <div className="card-under" aria-hidden="true">
-      <span className="card-face"><span className="eyebrow">Frage</span><span className="card-copy" data-size={textSize(next.question)}>{next.question}</span></span>
+      <span className="card-face"><span className="card-face-header"><span className="eyebrow">Frage</span></span>
+        <span className="card-flip"><span className="card-copy" data-size={textSize(next.question)}>{next.question}</span><span className="card-hint">&nbsp;</span></span></span>
     </div>}
     <div
       ref={surface}

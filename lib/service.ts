@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ConflictError, actionShape, apply, cardLearningDigest, deckInput, empty, type Card, type CardInput, type Workspace } from "./learning.ts";
+import { applyTracked } from "./badges.ts";
+import { ConflictError, actionShape, cardLearningDigest, deckInput, empty, type Card, type CardInput, type Workspace } from "./learning.ts";
 import type { PushSettings } from "./push.ts";
 import { friendSummaries, notice, publicDuel, runSocial, socialShape, type Duel, type FriendRef, type Share } from "./social.ts";
 import { isDurableAction, actionShuffle } from "./learning-sync.ts";
@@ -229,7 +230,7 @@ function change(account: Account, action: Mutation, now: number, identity?: stri
     if (action.type === "save" && action.draftId && !account.drafts.some(d => d.id === action.draftId)) {
       throw new Rejection("Dieser Entwurf wurde bereits übernommen oder entfernt.", 409);
     }
-    try { account.workspace = apply(account.workspace, action, now, identity ? actionShuffle(identity) : undefined); }
+    try { account.workspace = applyTracked(account.workspace, action, now, identity ? actionShuffle(identity) : undefined); }
     catch (error) {
       if (error instanceof ConflictError) throw new Rejection(error.message, 409);
       throw new Rejection(error instanceof Error ? error.message : "Aktion fehlgeschlagen.", 400);

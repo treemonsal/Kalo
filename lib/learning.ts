@@ -77,6 +77,8 @@ export const workspaceShape = z.object({
   passes: z.record(passShape).optional(),
   stats: z.object({ days: z.record(dayShape), lastAt: z.number().optional() }).optional(),
   goal: z.number().int().min(5).max(200).optional(),
+  /** Best values so far, so a badge stays when cards become shaky again or a set is deleted. */
+  records: z.object({ cards: z.number().int().nonnegative(), streak: z.number().int().nonnegative() }).optional(),
 });
 export type Card = z.infer<typeof cardShape>;
 export type CardInput = z.input<typeof cardInput>;
@@ -93,6 +95,8 @@ export const actionShape = z.discriminatedUnion("type", [
   deckInput.extend({ type: z.literal("save"), deckId: key.optional(), draftId: key.optional(), base: z.string().max(20).optional(),
     cards: z.array(cardInput.extend({ id: key.optional() })).min(1).max(400) }),
   z.object({ type: z.literal("delete"), deckId: key }),
+  /** Every card of the set counts as new again. Points, streak, stars and the cards themselves stay. */
+  z.object({ type: z.literal("resetDeck"), deckId: key }),
   z.object({ type: z.literal("star"), deckId: key, cardId: key, starred: z.boolean() }),
   /** Adds one example line to a card, for example a sentence from the dictionary. */
   z.object({ type: z.literal("addExample"), deckId: key, cardId: key, example: z.string().trim().min(1).max(700) }),
@@ -461,17 +465,18 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     for (const [staleKey] of stale) delete passes[staleKey];
     return state;
   }
-  if (action.type === "delete") {
+  if (action.type === "delete" || action.type === "resetDeck") {
     const old = state.decks.find(d => d.id === action.deckId);
     if (!old) throw new Error("Dieses Set wurde nicht gefunden.");
     old.cards.forEach(card => clearCard(state, card.id));
     delete state.mistakes[reviewKey(old.id, "front")];
     delete state.mistakes[reviewKey(old.id, "back")];
-    state.decks = state.decks.filter(d => d.id !== old.id);
     if (state.passes) for (const direction of ["front", "back"] as const) delete state.passes[passKey(old.id, direction)];
     const uses = (s: Session) => s.deckId === old.id || Boolean(s.mixed?.includes(old.id));
     if (state.session && uses(state.session)) state.session = null;
     if (state.pausedSessions) state.pausedSessions = state.pausedSessions.filter(s => !uses(s));
+    if (state.lastSort?.deckId === old.id) state.lastSort = null;
+    if (action.type === "delete") state.decks = state.decks.filter(d => d.id !== old.id);
     return state;
   }
   if (action.type === "setGoal") {

@@ -451,3 +451,27 @@ test("Antwortoptionen in einem grossen Set suchen Zwillingsfragen nicht für jed
   assert.equal(choices(deck, cards[0], "front").length, 4);
   assert.ok(reads < 400 * 5, "Fragen wurden " + reads + "-mal gelesen");
 });
+
+test("«Set neu starten» löscht den Lernstand dieses Sets und lässt alles andere stehen", () => {
+  const make = (state: Workspace, title: string) => apply(state, { type: "save", title, cards: Array.from({ length: 5 }, (_, i) => ({ front: title + i, back: "Antwort " + title + i })) }, 1000);
+  let s = make(make(empty(), "A"), "B");
+  const [b, a] = s.decks;
+  for (const deck of [a, b]) {
+    s = apply(s, { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: false, sortId: crypto.randomUUID() }, 2000);
+    s = apply(s, { type: "cardPass", deckId: deck.id, direction: "front", filter: "all", order: deck.cards.map(card => card.id), index: 1, known: [], later: [deck.cards[0].id], done: false }, 2000);
+  }
+  s = apply(s, { type: "star", deckId: a.id, cardId: a.cards[0].id, starred: true }, 2000);
+  s = apply(s, { type: "start", deckId: b.id, mode: "learn", direction: "front", filter: "all", writing: true }, 2000);
+  s = apply(s, { type: "start", deckId: a.id, mode: "learn", direction: "front", filter: "all", writing: true }, 2000);
+  const points = structuredClone(s.stats);
+  s = apply(s, { type: "resetDeck", deckId: a.id }, 3000);
+  assert.deepEqual(Object.keys(s.reviews), [b.cards[0].id + ":front"]);
+  assert.deepEqual(Object.keys(s.passes!), [b.id + ":front"]);
+  assert.deepEqual(Object.keys(s.mistakes), [b.id + ":front"]);
+  assert.equal(s.session, null, "offene Runde des Sets ist weg");
+  assert.deepEqual(s.pausedSessions!.map(session => session.deckId), [b.id]);
+  assert.equal(s.lastSort?.deckId, b.id);
+  assert.equal(s.decks.find(deck => deck.id === a.id)!.cards[0].starred, true, "Markierungen bleiben");
+  assert.deepEqual(s.stats, points, "Punkte und Serie bleiben");
+  assert.throws(() => apply(s, { type: "resetDeck", deckId: "weg" }, 3000));
+});

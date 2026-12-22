@@ -83,6 +83,22 @@ export function week(state: Workspace, now: number) {
   };
 }
 
+export type CalendarDay = { key: string; points: number; share: number; reached: boolean; rest: boolean; today: boolean; future: boolean };
+
+/** The last weeks as full Monday to Sunday rows, this week last. A rest day keeps the streak and is marked as such. */
+export function calendar(state: Workspace, now: number, weeks = 5): CalendarDay[] {
+  const today = dayOf(now);
+  const weekday = (new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const first = shift(today, -weekday - (weeks - 1) * 7);
+  const goal = goalOf(state);
+  const rest = new Set(streak(state, now).restDays);
+  return Array.from({ length: weeks * 7 }, (_, i) => {
+    const key = shift(first, i);
+    const points = key > today ? 0 : dayStats(state, key).points;
+    return { key, points, share: Math.min(1, points / goal), reached: points >= goal, rest: rest.has(key), today: key === today, future: key > today };
+  });
+}
+
 export type Level = { subject: string; secure: number; level: number; toNext: number | null; progress: number };
 
 /** Cards of a set that sit in at least one direction. The one rule for tiles, profile, statistics and levels. */
@@ -185,4 +201,26 @@ export function nextStep(state: Workspace, now: number, focusDeckId?: string, de
   if (learnable) return { kind: "learn", deckId: learnable.deck.id, count: Math.min(LEARN_UNIT, learnable.open),
     label: "Weiter mit " + learnable.deck.title, detail: learnable.open + " Karten noch nicht sicher" };
   return { kind: "done", label: "Alles erledigt", detail: "Alle Karten sitzen. Die nächsten kommen, wenn sie fällig sind." };
+}
+
+const hourFormatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" });
+
+/** The greeting on Home, by the clock in Zurich. */
+/** The hour in Zurich. */
+export const hourOf = (now: number) => Number(hourFormatter.format(now));
+
+export function dayGreeting(now: number) {
+  const hour = hourOf(now);
+  return hour >= 5 && hour < 11 ? "Guten Morgen" : hour >= 11 && hour < 17 ? "Guten Tag" : hour >= 17 && hour < 23 ? "Guten Abend" : "Hallo";
+}
+
+/** One sentence about today below the greeting: what is left, or that it is done. */
+export function dayNote(state: Workspace, now: number) {
+  const left = goalOf(state) - dayStats(state, dayOf(now)).points;
+  const current = streak(state, now);
+  if (!state.decks.length) return "Schön, dass du da bist.";
+  if (left <= 0) return current.days > 1 ? "Tagesziel erreicht, " + current.days + " Tage in Folge." : "Tagesziel erreicht.";
+  const points = left + (left === 1 ? " Punkt" : " Punkte");
+  if (current.atRisk) return "Noch " + points + " für Tag " + (current.days + 1) + " deiner Serie.";
+  return dayStats(state, dayOf(now)).points > 0 ? "Noch " + points + " bis zum Tagesziel." : "Was lernst du heute?";
 }

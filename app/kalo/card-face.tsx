@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { use, useCallback, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
-import ExamplesButton from "./examples-button";
+import ExamplesButton, { HelpContext } from "./examples-button";
 import type { CardContent } from "./flashcard";
 import { motionDuration, prefersReducedMotion, textSize } from "./motion";
 import SpeechButton from "./speech-button";
@@ -11,6 +11,7 @@ type Props = { card: CardContent; flipped: boolean; hint?: boolean; onFlip: (eve
 
 /** One real face: turn it to its edge, replace its content, then turn it back without mirroring any text. */
 export default function CardFace({ card, flipped, hint, onFlip, onBeforeExamples }: Props) {
+  const deckId = use(HelpContext)?.deckId;
   const face = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState(flipped);
   const shown = useRef(flipped);
@@ -67,7 +68,7 @@ export default function CardFace({ card, flipped, hint, onFlip, onBeforeExamples
 
   return <div ref={face} className={"card-face " + (side ? "back" : "front")} aria-hidden="false">
     <div className="card-face-header"><span className="eyebrow">{side ? "Antwort" : "Frage"}</span>
-      <SpeechButton key={String(side)} text={side ? card.answer : card.question} storageKey={"kalo-speech:" + (side ? card.answerSide ?? "back" : card.questionSide ?? "front")} />
+      <SpeechButton text={side ? card.answer : card.question} deckId={deckId} side={side ? card.answerSide ?? "back" : card.questionSide ?? "front"} />
       <ExamplesButton card={{ cardId: card.key, question: card.question, answer: card.answer, examples: card.examples }} revealed={side} onBeforeOpen={beforeExamples} /></div>
     <button type="button" className="card-flip" aria-label={(side ? "Antwort: " + card.answer : "Frage: " + card.question) + ". Zum Umdrehen tippen."} onClick={onFlip}>
       <span className="card-copy" data-size={textSize(side ? card.answer : card.question)}>{side ? card.answer : card.question}</span>

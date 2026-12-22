@@ -5,7 +5,9 @@ import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, continuationDigest, previewInter
 import { nextStep, type Step } from "../../lib/progress";
 import { Dock, GoalBanner, nextDock } from "./progress-ui";
 import { play } from "./sound";
+import type { Scene } from "../../lib/mascot";
 import { Icon, Key } from "./icons";
+import { Mascot } from "./mascot";
 import ExamplesButton from "./examples-button";
 import { clozeFrom, exampleLines } from "../../lib/examples";
 import { finePointer, motionDuration, prefersReducedMotion, textSize } from "./motion";
@@ -16,7 +18,7 @@ import ProgressLine from "./progress-beam";
 type Session = NonNullable<Workspace["session"]>;
 type Question = NonNullable<ReturnType<typeof question>>;
 /** The visible result of an answer. It appears at once and stays until "Weiter", even after the session moved on. */
-type Result = { q: Question; submitted: string; correct: boolean; from: string; to: string | null; mastered?: boolean };
+type Result = { q: Question; submitted: string; correct: boolean; from: string; to: string | null };
 
 const modeTitle = { learn: "Lernen", cram: "Pauken", review: "Wiederholen" };
 // One vocabulary everywhere: «Noch nicht» (orange) and «Kann ich» (green); the review adds two steps in between.
@@ -135,7 +137,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
     if (mastered) play("mastered");
     else if (correct && combo >= 5 && combo % 5 === 0) play("combo");
     if (!show) return Boolean(saved);
-    if (saved) setResult(old => old && old.from === from ? { ...old, to: positionOf(saved.workspace.session), mastered } : old);
+    if (saved) setResult(old => old && old.from === from ? { ...old, to: positionOf(saved.workspace.session) } : old);
     else setResult(old => old && old.from === from ? null : old);
     return Boolean(saved);
   }
@@ -151,10 +153,8 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   useEffect(() => {
     if (!autoKey) return;
     // Someone who opened the examples is reading: then «Weiter» waits for them.
-    const timer = window.setTimeout(() => { if (!document.querySelector("dialog[open]")) advance(); }, shown?.mastered ? AUTO_ADVANCE_MS + 500 : AUTO_ADVANCE_MS);
+    const timer = window.setTimeout(() => { if (!document.querySelector("dialog[open]")) advance(); }, AUTO_ADVANCE_MS);
     return () => window.clearTimeout(timer);
-  // advance only reads refs and the latest state setter.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoKey]);
 
   const header = <>
@@ -175,7 +175,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
   </>;
 
   if (roundBreak) return <>{header}
-    <Milestone key={current} title={"Runde " + (session.round - 1) + " geschafft"} score={<><strong>{roundCorrect}</strong> von {session.initial.length} richtig</>}
+    <Milestone key={current} scene="juggle" title={"Runde " + (session.round - 1) + " geschafft"} score={<><strong>{roundCorrect}</strong> von {session.initial.length} richtig</>}
       main={<button className="button primary" autoFocus onClick={() => setOpenedRound(current)}>
         {session.round >= MAX_LEARN_ROUNDS ? "Letzte Runde starten" : "Runde " + session.round + " starten"}</button>}>
       {/* The cards of this unit with their state: seeing them listed is the progress, not a number. */}
@@ -221,7 +221,7 @@ export default function StudyView({ workspace, session, busy, mutate, now, draft
       </div>
       {view.kind === "choice"
         ? <Choices q={view} shown={shown} busy={busy} onPick={option => void submit(option)} onNext={() => advance()} />
-        : shown ? <Frame zone={<CorrectAnswer submitted={shown.submitted} answer={view.answer} mastered={shown.mastered} />}
+        : shown ? <Frame zone={<CorrectAnswer submitted={shown.submitted} answer={view.answer} />}
             main={<NextButton auto disabled={shown.to === null} onClick={() => advance()} />} />
           : q && <AnswerArea key={"answer:" + current} storageKey={draftKey + ":" + current} q={q} busy={busy} direction={session.direction} submit={submit}
               intervals={q.kind === "rate" ? previewIntervals(workspace, q.card.id, session.direction, now) : undefined}
@@ -242,9 +242,10 @@ function Frame({ zone, main, more }: { zone: ReactNode; main?: ReactNode; more?:
 }
 
 /** Round breaks and finish screens: the same card and the same dock as a question. */
-function Milestone({ title, score, children, main, more }: { title: string; score?: ReactNode; children?: ReactNode; main?: ReactNode; more?: ReactNode }) {
+function Milestone({ scene, title, score, children, main, more }: { scene: Scene; title: string; score?: ReactNode; children?: ReactNode; main?: ReactNode; more?: ReactNode }) {
   return <section className="panel milestone stage">
     <div className="milestone-body">
+      <Mascot scene={scene} size={96} />
       <h2>{title}</h2>
       {score && <p className="milestone-score">{score}</p>}
       {children}
@@ -271,7 +272,7 @@ function AnswerLine({ correct, text, label }: { correct: boolean; text: string; 
     <Icon kind={correct ? "check" : "close"} /><span className="sr-only">{label}: </span><span data-size={textSize(text)}>{text}</span></p>;
 }
 
-function CorrectAnswer({ submitted, answer }: { submitted: string; answer: string; mastered?: boolean }) {
+function CorrectAnswer({ submitted, answer }: { submitted: string; answer: string }) {
   return <>
     <AnswerLine correct text={submitted} label="Richtig" />
     {normal(submitted) !== normal(answer) && <p className="answer-note">Musterantwort: {answer}</p>}
@@ -422,12 +423,12 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
   const next = nextDock(step, session.deckId, onStep, onHome);
   const goal = <GoalBanner workspace={workspace} now={now} />;
 
-  if (session.mode === "learn" && !session.initial.length) return <Milestone title="Hier sitzt schon alles"
+  if (session.mode === "learn" && !session.initial.length) return <Milestone scene="music" title="Hier sitzt schon alles"
     main={go("Zum Set", onBack)} more={<button className="text-button" onClick={() => onStart("cram")}>Trotzdem pauken</button>}>
     <p>Alle Karten dieser Auswahl sitzen. Sie kommen zur Wiederholung, sobald sie fällig sind.</p>
   </Milestone>;
 
-  if (session.mode === "learn") return <Milestone title={open.length ? "Lerneinheit beendet" : "Lerneinheit geschafft"}
+  if (session.mode === "learn") return <Milestone scene={open.length ? "coffee" : "cheer"} title={open.length ? "Lerneinheit beendet" : "Lerneinheit geschafft"}
     score={<><strong>{mastered.length}</strong> von {session.initial.length} sitzen</>}
     main={open.length > 0 ? go("Offene Karten üben", onContinue)
       // The same set and selection go on; only when it is done does the next step look elsewhere.
@@ -439,7 +440,7 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
     {goal}
   </Milestone>;
 
-  if (session.mode === "cram") return <Milestone title="Paukrunde beendet"
+  if (session.mode === "cram") return <Milestone scene={session.mistakes.length ? "coffee" : "cheer"} title="Paukrunde beendet"
     score={<><strong>{session.correct}</strong> von {session.initial.length} richtig</>}
     main={session.mistakes.length > 0 ? go("Fehler pauken", () => onStart("cram", "mistakes")) : next.main}
     more={session.mistakes.length > 0 ? stop : next.more}>
@@ -447,5 +448,5 @@ function Finish({ session, workspace, busy, mastered, open, front, now, onBack, 
     {goal}
   </Milestone>;
 
-  return <Milestone title={session.initial.length ? "Wiederholung erledigt" : "Nichts fällig"} main={next.main} more={next.more}>{goal}</Milestone>;
+  return <Milestone scene={session.initial.length ? "cheer" : "sleep"} title={session.initial.length ? "Wiederholung erledigt" : "Nichts fällig"} main={next.main} more={next.more}>{goal}</Milestone>;
 }

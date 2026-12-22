@@ -3,6 +3,7 @@ import { GRAPHITE } from "./kalo/theme";
 import "./globals.css";
 import "./styles/learning.css";
 import "./styles/screens.css";
+import "./styles/mascot.css";
 
 // One look for every device: Graphit, dark. Old kalo-design and kalo-appearance cookies are ignored.
 export const metadata: Metadata = {
@@ -21,5 +22,5 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="de-CH"><body>{children}</body></html>;
+  return <html lang="de-CH"><head><link rel="preload" href="/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossOrigin="anonymous" /></head><body>{children}</body></html>;
 }

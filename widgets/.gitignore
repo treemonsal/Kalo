@@ -1,0 +1,4 @@
+# Nur Quelltext der Widgets; der Rest entsteht beim Prüfen.
+*/*
+!*/widget.js
+!*/widget.json

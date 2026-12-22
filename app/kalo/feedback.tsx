@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { Scene } from "../../lib/mascot";
 import { Icon } from "./icons";
+import { Mascot } from "./mascot";
 import { finePointer, motionDuration, openDialog, prefersReducedMotion } from "./motion";
 
 /** An error always comes with something the person can do next. */
@@ -76,9 +78,9 @@ export function LibrarySkeleton() {
   </div>;
 }
 
-export function EmptyState({ icon, title, text, children }: { icon: Parameters<typeof Icon>[0]["kind"]; title: string; text?: string; children?: React.ReactNode }) {
+export function EmptyState({ scene, title, text, children }: { scene: Scene; title: string; text?: string; children?: React.ReactNode }) {
   return <div className="empty-state">
-    <span className="empty-mark"><Icon kind={icon} size="l" /></span>
+    <Mascot scene={scene} size={88} />
     <h3>{title}</h3>
     {text && <p>{text}</p>}
     {children && <div className="actions center">{children}</div>}

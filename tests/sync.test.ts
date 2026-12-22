@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DurableQueue, WorkspaceProjection, actionShuffle, isDurableAction, type QueuedAction } from "../lib/learning-sync.ts";
-import { apply, continuationDigest, empty, question } from "../lib/learning.ts";
+import { applyTracked } from "../lib/badges.ts";
+import { continuationDigest, empty, question } from "../lib/learning.ts";
 
 const action = { type: "sortCard" as const, deckId: crypto.randomUUID(), cardId: crypto.randomUUID(), direction: "front" as const, known: true, sortId: crypto.randomUUID() };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -96,8 +97,8 @@ test("Ein fehlgeschlagener lokaler Speichervorgang bestätigt und sendet keine B
 
 test("Verzögerte Bestätigungen setzen schnelle Antworten und Rundenwechsel nicht zurück", () => {
   const now = 1_800_000_000_000;
-  const saved = apply(empty(), { type: "save", title: "Schnell lernen", cards: Array.from({ length: 4 }, (_, i) => ({ front: "Frage " + i, back: "Antwort " + i })) }, now);
-  const base = apply(saved, { type: "start", deckId: saved.decks[0].id, direction: "front", filter: "all", mode: "learn" }, now);
+  const saved = applyTracked(empty(), { type: "save", title: "Schnell lernen", cards: Array.from({ length: 4 }, (_, i) => ({ front: "Frage " + i, back: "Antwort " + i })) }, now);
+  const base = applyTracked(saved, { type: "start", deckId: saved.decks[0].id, direction: "front", filter: "all", mode: "learn" }, now);
   const clientId = crypto.randomUUID(); const items: QueuedAction[] = [];
   const states = [base]; const projection = new WorkspaceProjection();
   let expected = base;
@@ -106,7 +107,7 @@ test("Verzögerte Bestätigungen setzen schnelle Antworten und Rundenwechsel nic
     const item: QueuedAction = { id: crypto.randomUUID(), clientId, sequence: i + 1, at: now + i * 1000,
       action: { type: "answer", sessionId: session.id, round: session.round, cursor: session.cursor, answer: question(expected)!.answer } };
     items.push(item);
-    expected = apply(expected, item.action, item.at, actionShuffle(item.id)); states.push(expected);
+    expected = applyTracked(expected, item.action, item.at, actionShuffle(item.id)); states.push(expected);
     assert.deepEqual(projection.project(base, items), expected);
   }
   assert.ok(expected.session!.round > 1);
@@ -120,7 +121,7 @@ test("Verzögerte Bestätigungen setzen schnelle Antworten und Rundenwechsel nic
 
 test("Die lokale Vorschau überspringt keinen Konflikt zugunsten späterer Änderungen", () => {
   const now = Date.now();
-  const base = apply(empty(), { type: "save", title: "Konflikt", cards: [{ front: "A", back: "B" }] }, now);
+  const base = applyTracked(empty(), { type: "save", title: "Konflikt", cards: [{ front: "A", back: "B" }] }, now);
   const clientId = crypto.randomUUID();
   const items: QueuedAction[] = [
     { id: crypto.randomUUID(), clientId, sequence: 1, at: now, action: { type: "answer", sessionId: crypto.randomUUID(), round: 1, cursor: 0, answer: "B" } },
@@ -155,11 +156,11 @@ test("Alte offene Bewertungen bleiben erhalten, neue Befehle sind vor alten Tabs
 
 test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselben Session-ID neu aufgebaut", async () => {
   const now = Date.now();
-  let finished = apply(empty(), { type: "save", title: "Weiter", cards: [{ front: "A", back: "B" }, { front: "C", back: "D" }] }, now);
-  finished = apply(finished, { type: "start", deckId: finished.decks[0].id, mode: "learn", direction: "front", filter: "all", writing: true }, now);
+  let finished = applyTracked(empty(), { type: "save", title: "Weiter", cards: [{ front: "A", back: "B" }, { front: "C", back: "D" }] }, now);
+  finished = applyTracked(finished, { type: "start", deckId: finished.decks[0].id, mode: "learn", direction: "front", filter: "all", writing: true }, now);
   while (!finished.session!.done) {
     const s = finished.session!;
-    finished = apply(finished, { type: "answer", sessionId: s.id, cursor: s.cursor, round: s.round, answer: "", self: false }, now);
+    finished = applyTracked(finished, { type: "answer", sessionId: s.id, cursor: s.cursor, round: s.round, answer: "", self: false }, now);
   }
   const nextSessionId = crypto.randomUUID();
   const command = { type: "continueLearn" as const, sessionId: finished.session!.id, nextSessionId, base: continuationDigest(finished) };
@@ -179,14 +180,14 @@ test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselbe
   const restored = new DurableQueue(options);
   assert.deepEqual(new WorkspaceProjection().project(finished, restored.pendingActions), expected);
   let server = finished;
-  for (const item of restored.pendingActions) server = apply(server, item.action, item.at, actionShuffle(item.id));
+  for (const item of restored.pendingActions) server = applyTracked(server, item.action, item.at, actionShuffle(item.id));
   assert.deepEqual(server, expected, "Gerät und Server mischen identisch und erhalten dieselbe Folgeantwort");
-  assert.throws(() => apply(finished, { ...command, nextSessionId: command.sessionId }, now), /eigene ID/);
+  assert.throws(() => applyTracked(finished, { ...command, nextSessionId: command.sessionId }, now), /eigene ID/);
   const reordered = structuredClone(finished); reordered.decks[0].cards.reverse();
-  assert.throws(() => apply(reordered, command, now), /inzwischen verändert/, "andere Kartenreihenfolge darf Folgeantworten nicht falsch zuordnen");
+  assert.throws(() => applyTracked(reordered, command, now), /inzwischen verändert/, "andere Kartenreihenfolge darf Folgeantworten nicht falsch zuordnen");
   const relearned = structuredClone(finished); relearned.progress[finished.session!.initial[0] + ":front"].streak = 2;
-  assert.throws(() => apply(relearned, command, now), /inzwischen verändert/, "anderer Lernstand braucht eine neue Auswahl");
+  assert.throws(() => applyTracked(relearned, command, now), /inzwischen verändert/, "anderer Lernstand braucht eine neue Auswahl");
   const helpOnly = structuredClone(finished); helpOnly.decks[0].cards[0].examples = "Weitere Hilfe";
   assert.equal(continuationDigest(helpOnly), command.base, "Hilfetext verändert den Lernplan nicht");
-  assert.notEqual(apply(finished, { type: "continueLearn", sessionId: command.sessionId }, now).session!.id, command.sessionId);
+  assert.notEqual(applyTracked(finished, { type: "continueLearn", sessionId: command.sessionId }, now).session!.id, command.sessionId);
 });
