@@ -1442,7 +1442,13 @@ await scenario("Kartenmodus: mitten im Durchgang mischen, ohne neu zu beginnen",
   assert.equal(await page.locator(".card-position").innerText(), "4 von 14", "die Stelle bleibt");
   assert.deepEqual(await page.locator(".sort-count").allInnerTexts(), ["1", "2"], "das Ergebnis bleibt");
   const seen = [];
-  for (let i = 3; i < 14; i++) { await page.waitForTimeout(550); seen.push(await front()); await page.keyboard.press("ArrowRight"); }
+  for (let i = 3; i < 14; i++) {
+    // A slow machine still shows the leaving card: wait for the next one, not for a fixed time.
+    await page.waitForFunction(([place, last]) => document.querySelector(".card-position")?.textContent.trim() === place && document.querySelector(".card-faces .card-copy")?.innerText !== last, [i + 1 + " von 14", seen.at(-1) ?? null]);
+    await page.waitForTimeout(400);
+    seen.push(await front());
+    await page.keyboard.press("ArrowRight");
+  }
   await page.getByRole("heading", { name: "Set durchgesehen" }).waitFor();
   assert.deepEqual([...seen].sort(), cards.slice(3).map(item => item.front).sort(), "jede restliche Karte kommt genau einmal");
   assert.notDeepEqual(seen, cards.slice(3).map(item => item.front));
