@@ -202,3 +202,8 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 - Der Import erkennt Tabulator, Semikolon oder Komma selber, auch bei eingefügtem Text. Die Auswahl bleibt und geht vor.
 - Einzahl stimmt überall («1 fällige Karte», «1 Set»).
 - `app.tsx` ist aufgeteilt (Daten in `use-library.ts`, Editor in `use-editor.ts`), die Browserprüfungen sind es nach Bereich auch. Welche Karten zu «Alle», «Markiert» und «Letzte Fehler» gehören, steht nur noch an einer Stelle (`selectedCards`).
+
+## Designregeln vom 23.12.2026
+
+- Feste Regeln in [DESIGN.md](DESIGN.md). `scripts/design-check.ts` sucht verbotene Farben, Schriften und Effekte in `app/` und in den Widgets, als Teil von `npm test`. Am Aussehen ändert sich nichts: Cremeweiss und Serifen stehen als Ausnahmen in `scripts/design-rules.json`, bis Tim entscheidet.
+- Der Modus für mehr Kontrast hatte noch blaue Linien und blaugraue Schrift aus dem alten Indigo-Design. Jetzt sind beide neutral grau.

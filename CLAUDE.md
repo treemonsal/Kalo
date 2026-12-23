@@ -12,6 +12,7 @@ Zuerst [docs/HANDOVER.md](docs/HANDOVER.md) lesen: Architektur, Daten, APIs, Ent
   - N = Nutzerwunsch, nur nach Rückfrage ändern
   - F = frei hinterfragbar
 - **Nicht brechen:** Aktionen als Befehle mit `revision`, lokales Journal (`lib/learning-sync.ts`), Tabelle `accounts`, MCP-Werkzeugnamen, Sicherungsformat `kalo`, Zürcher Kalendertag, nur kurze Begriffe an Wiktionary.
+- **Designregeln:** [docs/DESIGN.md](docs/DESIGN.md) vor jeder sichtbaren Änderung lesen. `npm run design` prüft sie, auch als Teil von `npm test`. Ausnahmen nur mit Zustimmung von Tim. `scripts/design-check.ts` ist in Kalo, Inkloop und MyStyle dieselbe Datei.
 - **Verhaltensänderungen** in [docs/site-design-choice.md](docs/site-design-choice.md) nachführen.
 
 ## Prüfen vor jedem Commit
