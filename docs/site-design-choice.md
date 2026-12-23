@@ -191,3 +191,4 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 - Beim Import behält eine Liste ihre Umlaute auch dann, wenn Excel sie als einfaches CSV (Windows-1252) oder als «Unicode Text» (UTF-16) gespeichert hat. Vorher wurde aus «Prüfung» «Pr�fung». Dieselbe Datei lässt sich nach einer Korrektur nochmals öffnen.
 - Ein Streak wächst auch nach 190 Tagen weiter. Vorher behielt das Konto nur 190 Lerntage, und die Zahl blieb dort stehen. Jetzt sind es 800, so weit zählt der Streak zurück.
 - Eine getippte Antwort zählt auch dann als getippt, wenn ein anderes Gerät inzwischen die vierte Karte ergänzt hat und die Frage dort eine Auswahl wäre. Vorher blockierte sie die Warteschlange.
+- «Erneut versuchen» nach einem Netzfehler im Editor schliesst das Speichern ganz ab, mit dem Text, der jetzt dasteht. Vorher blieb der Editor offen, und ein zweites «Speichern» legte das neue Set doppelt an.

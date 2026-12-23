@@ -328,7 +328,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
         if (result.workspace) accept(result);
         if (!response.ok) {
           options.onDone?.(false, status);
-          if (!options.silent) setProblem(problemFor(status, result.error, () => void mutate(action, options)));
+          if (!options.silent) setProblem(problemFor(status, result.error, options.retry ?? (() => void mutate(action, options))));
           return null;
         }
         setTime(Date.now());
@@ -336,7 +336,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
         return result;
       } catch (error) {
         options.onDone?.(false, status);
-        if (!options.silent) setProblem(problemFor(status, outbox.current?.state.pending && error instanceof Error ? error.message : undefined, () => void mutate(action, options)));
+        if (!options.silent) setProblem(problemFor(status, outbox.current?.state.pending && error instanceof Error ? error.message : undefined, options.retry ?? (() => void mutate(action, options))));
         return null;
       } finally {
         pending.current -= 1;
@@ -441,11 +441,13 @@ export default function Kalo({ accountId }: { accountId: string }) {
       main.current?.querySelectorAll(".edit-card")[half]?.querySelectorAll("textarea")[side]?.focus();
       return;
     }
+    // «Erneut versuchen» presses the button once more: with the text as it stands then, and with everything that follows saving.
+    const button = main.current?.querySelector<HTMLButtonElement>(".editor-actions .primary");
     const result = await mutate({
       type: "save", title: editor.title, deckId: editor.deckId, draftId: editor.draftId, base: editor.base,
       cards: complete.map(item => ({ id: item.id, front: item.front, back: item.back,
         examples: item.examples, frontAliases: item.frontAliases, backAliases: item.backAliases, starred: item.starred })),
-    });
+    }, { retry: () => button?.click() });
     if (!result) return;
     const savedId = editor.deckId ?? result.workspace.decks[0].id;
     const savedDeck = result.workspace.decks.find(item => item.id === savedId);

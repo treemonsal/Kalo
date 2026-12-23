@@ -24,6 +24,8 @@ export type MutateOptions = {
   queue?: boolean;
   /** The caller shows its own message on failure. */
   silent?: boolean;
+  /** What «Erneut versuchen» does; without it the same action is sent again. */
+  retry?: () => void;
   /** Checked right before sending; true skips the request and counts as success. */
   skip?: () => boolean;
   /** Local learning actions succeed after durable storage; other actions wait for the server. Status 0 means no connection. */
