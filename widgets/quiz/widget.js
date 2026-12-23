@@ -28,12 +28,12 @@ function answers(s) {
 }
 const two = s => { const all = answers(s), a = askOf(s).a, other = all.find(x => x !== a); return all.filter(x => x === a || x === other); };
 
-const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#161513", TILE = "#2B2926", BRAND = "#FFC94D", GREEN = "#74DCAE", RED = "#FF9C9C";
+const INK = "#FFFFFF", GRAY = "#FFFFFFB3", GROUND = "#141414", TILE = "#2A2A2A", BRAND = "#FFC94D", GREEN = "#74DCAE", RED = "#FF9C9C";
 const FULL = { maxWidth: "infinity", maxHeight: "infinity" }, WIDE = { maxWidth: "infinity" }, LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const ROOT = { containerBackground: { linear: [GROUND, GROUND] }, tint: GREEN, color: INK, lineGap: 3, padding: 4, ...FULL };
 const t = (s, font, o = {}) => Text(String(s), { font, color: INK, lineLimit: 1, ...o });
 const gray = (s, font = 13, o = {}) => t(s, font, { color: GRAY, ...o });
-const asks = (s, font, o = {}) => t(askOf(s).q, font, { design: "serif", weight: "medium", lineLimit: 2, ...FULL, frameAlign: "leading", accentable: true, ...o });
+const asks = (s, font, o = {}) => t(askOf(s).q, font, { weight: "semibold", lineLimit: 2, ...FULL, frameAlign: "leading", accentable: true, ...o });
 const next = ({ text = "Weiter", ...o } = {}) => Button({ action: "next" }, t(text, 15, { weight: "semibold", color: GROUND, background: INK, clip: "capsule", height: 40, ...WIDE, ...o }));
 const run = s => (s.run ? s.run + " in Folge" : s.picked ? "Wieder von vorne" : "0 in Folge");
 
@@ -57,8 +57,8 @@ function kalo(mood, h, growth) {
     part(BRAND, "M48 33C61 33 70 42 75 56C81 74 72 88 48 88C24 88 15 74 21 56C26 42 35 33 48 33Z", eye(38, look), eye(58, look), ...(sad ? [BROWS] : []), up ? "M43.5 62.5C43.5 69 52.5 69 52.5 62.5Z" : low ? frown(48, 67.5, 4, 5) : smile(48, 63.5, 4, 5)),
     h < 40 ? null : part("#FFE3A0", "M27 53C29.5 46 34 41 39.5 39L41 41.5C36 43.5 32 48 30 54Z"), part("#FF8A5C", oval(29.5, 65, 4, 2.6), oval(66.5, 65, 4, 2.6)),
     sad ? part("#8FD0F5", TEAR) : null,
-    music ? line("#A39C90", 4, "M20 56C18 20 78 20 76 56") : null, music ? part("#FBF3E6", oval(19, 58, 6, 9.5), oval(77, 58, 6, 9.5)) : null,
-    sleep ? line("#A39C90", 2.6, "M76 34L85 34L76 43L85 43") : null);
+    music ? line("#9D9D9D", 4, "M20 56C18 20 78 20 76 56") : null, music ? part("#FFFFFF", oval(19, 58, 6, 9.5), oval(77, 58, 6, 9.5)) : null,
+    sleep ? line("#9D9D9D", 2.6, "M76 34L85 34L76 43L85 43") : null);
 }
 // Richtig: Kalo jubelt. Falsch: er schaut zu Boden, und wenn damit eine Serie ab drei Treffern reisst, ist er traurig. Ab drei Treffern freut er sich, ab fünf gibt es Musik.
 const mood = s => (s.picked ? (s.picked === askOf(s).a ? "cheer" : s.lost >= 3 ? "sad" : "down") : s.run >= 5 ? "music" : s.run >= 3 ? "happy" : "open");
@@ -75,10 +75,10 @@ function tile(s, a, height, font) {
 }
 // Der Balken läuft bis zur nächsten Marke: 5, 10, 20 …
 const chain = (s, w) => { const goal = STEPS.find(x => x > s.run) ?? STEPS.at(-1); return VStack({ align: "leading", spacing: 6, width: w }, HStack({ spacing: 8 }, t(run(s), 15, { weight: "semibold", contentTransition: "numericText", ...LEFT }), gray("Rekord " + s.best, 15)),
-  ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: INK, width: Math.min(1, s.run / goal) * w, height: 8 }))); };
+  ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#FFFFFF2E", width: w, height: 8 }), Rectangle({ fill: INK, width: Math.min(1, s.run / goal) * w, height: 8 }))); };
 const topics = (s, w) => VStack({ align: "leading", spacing: 12, width: w }, Object.entries(TOPICS).map(([name, list]) => { const n = list.filter(x => s.known[name + ":" + x[0]]).length;
   return VStack({ align: "leading", spacing: 6 }, HStack({ spacing: 8 }, t(name, 15, { weight: "semibold", ...LEFT }), gray(n + " von " + list.length + " gewusst", 15)),
-    ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: GREEN, width: n / list.length * w, height: 8 }))); }));
+    ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#FFFFFF2E", width: w, height: 8 }), Rectangle({ fill: GREEN, width: n / list.length * w, height: 8 }))); }));
 
 widget = {
   layout: 2,

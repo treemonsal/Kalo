@@ -23,10 +23,11 @@ Nie:
 
 | Farbe | Wofür |
 |---|---|
-| `#161513` | Hintergrund |
-| `#211f1d` | Flächen |
-| `#2b2926` | Lernkarte, runde Knöpfe, Menüs |
-| `#efe9de` | Text |
+| `#141414` | Hintergrund |
+| `#1f1f1f` | Flächen |
+| `#2a2a2a` | Lernkarte, runde Knöpfe, Menüs, gewonnene Abzeichen |
+| `#ffffff` | Text und Hauptknöpfe |
+| `#a8a8ad` | Nebentext |
 | `#ffc94d` | weiterlernen und die Figur |
 | `#ff8f2e` | fällig, noch nicht |
 | `#74dcae` | gewusst |
@@ -54,7 +55,6 @@ Nie:
 
 ## Ausnahmen heute
 
-- Text und Hauptknöpfe sind cremeweiss, der Graphit ist leicht warm. Der Gruss und die Karten stehen in einer Serifenschrift. Beides bleibt, bis Tim es ändern will.
 - Bewegung ist absichtlich ruhiger als anderswo: Ansichten brauchen knapp 400 ms, Rückmeldungen beim Lernen bis 500 ms.
 - Einzelne erlaubte Stellen stehen mit Grund in `scripts/design-rules.json`. Eine neue kommt nur dazu, wenn Tim zugestimmt hat.
 

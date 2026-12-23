@@ -58,7 +58,8 @@ export default function Flashcard({ ref, card, next, flipped, entry, hint, demo,
     const mark = () => {
       wide.current = surface.current?.offsetWidth ?? 0;
       element.querySelectorAll<HTMLElement>(".card-copy").forEach(copy => {
-        copy.dataset.overflow = String(copy.scrollHeight > copy.clientHeight + 2);
+        // The type reserves a few pixels more than its line; text that is really cut off misses most of a line.
+        copy.dataset.overflow = String(copy.scrollHeight > copy.clientHeight + 6);
       });
       // Touch actions intersect with ancestors: allow native reading on a long visible face.
       const copy = surface.current?.querySelector<HTMLElement>(".card-copy");

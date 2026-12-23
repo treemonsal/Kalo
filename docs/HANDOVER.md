@@ -153,8 +153,8 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Sprache der UI Deutsch, Schweizer Rechtschreibung, wenige Wörter, keine Emojis | Wunsch von Tim | N |
 | Orange (`--again-ink`, `--mark`) für «Noch nicht», Fälligkeit und Dringlichkeit, Grün für «Kann ich», Rot nur für falsche Antworten | Orange war von Tim bewusst gewählt («sense of urgency») | N |
 | Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
-| Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); vom 22.12.2026 kurz als helleres Steingrau `#242321`, seither wieder Graphit `#161513` mit einem einzigen Flächenton `#211f1d` und gelbem Hauptknopf | Wunsch von Tim nach Bildvergleich | N |
-| Feste Designregeln in [DESIGN.md](DESIGN.md), geprüft von `npm run design`: nichts, was nach KI aussieht (Creme, Serifen, Farbstriche, Verläufe, Glitzersterne) | Wunsch von Tim (23.12.2026). Cremeweiss und Serifen in Kalo sind bestehende Ausnahmen, Entscheid offen | N |
+| Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); vom 22.12.2026 kurz als helleres Steingrau `#242321`, seither wieder Graphit mit einem einzigen Flächenton und gelbem Hauptknopf; seit 23.12.2026 neutral (`#141414`, `#1f1f1f`, Text reinweiss) | Wunsch von Tim nach Bildvergleich | N |
+| Feste Designregeln in [DESIGN.md](DESIGN.md), geprüft von `npm run design`: nichts, was nach KI aussieht (Creme, Serifen, Farbstriche, Verläufe, Glitzersterne) | Wunsch von Tim (23.12.2026). Cremeweiss und Serifenschrift hat er am selben Tag auch in Kalo abgewählt | N |
 | Vier Tabs Home, Sets, Fokus, Profil mit Plus daneben | Wunsch von Tim (22.12.2026) | N |
 | Kalo als gelber Taro-Keimling mit vielen Tätigkeiten, Farbe `--brand #ffc94d` | Von Tim aus vier Entwürfen gewählt; frühere Figuren (Karte, Lesezeichen) hat er verworfen, weil sie zu sehr an Claude erinnerten | N |
 | Blätter wachsen mit dem Tagesziel, Szenenwahl, Orange `#ff8f2e` | Umsetzung durch Claude | F |

@@ -280,6 +280,7 @@ legend.setting-label { margin-bottom: var(--space-2); }
 .next-step small { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .round-cards [data-level="1"] .icon-svg, .round-cards [data-level="2"] .icon-svg { color: var(--known-ink); opacity: .45; }
 
-/* What is learned is set in the reading face, wherever it stands alone: card, preview, question, statement. */
-.card-copy, .preview-copy, .prompt, .exam-statement { font-family: var(--font-read); font-weight: 380; letter-spacing: -.012em; }
+/* What is learned stands out by size and weight, wherever it stands alone: card, preview, question, statement. Long texts
+   keep the regular weight, they are read and not recognised. */
+.card-copy, .preview-copy, .prompt, .exam-statement { font-weight: 600; letter-spacing: -.02em; }
 :is(.card-copy, .preview-copy, .prompt, .exam-statement):is([data-size="m"], [data-size="s"]) { font-weight: 400; letter-spacing: 0; }

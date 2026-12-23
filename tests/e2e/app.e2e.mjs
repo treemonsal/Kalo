@@ -76,9 +76,9 @@ for (const [label, viewport, appearance] of [["Handy", phone, "light"], ["Deskto
     }));
     const graphite = (state, where) => {
       assert.equal(state.scheme, "dark", where + ": color-scheme dunkel");
-      assert.equal(state.page, "rgb(22, 21, 19)", where + ": Graphit-Hintergrund");
-      assert.equal(state.ink, "rgb(239, 233, 222)", where + ": heller Text");
-      assert.equal(state.bar, "#161513", where + ": Statusleiste Graphit");
+      assert.equal(state.page, "rgb(20, 20, 20)", where + ": Graphit-Hintergrund");
+      assert.equal(state.ink, "rgb(255, 255, 255)", where + ": heller Text");
+      assert.equal(state.bar, "#141414", where + ": Statusleiste Graphit");
       assert.equal(state.manifest, "/kalo-brown.webmanifest", where + ": Graphit-Manifest");
       assert.ok(state.icons.length && state.icons.every(href => href.startsWith("/kalo-gesicht-")), where + ": Graphit-Symbole");
       assert.equal(state.design, null, where + ": kein Designattribut");

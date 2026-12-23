@@ -49,12 +49,12 @@ function pick(s, day) {
   return (due[0] ?? rest.find(c => !rec(c)) ?? rest.sort(early)[0]).front;
 }
 
-const INK = "#EFE9DE", GRAY = "#EFE9DEB3", GROUND = "#161513", CARD = "#2B2926", BRAND = "#FFC94D", GREEN = "#74DCAE", ORANGE = "#FF9A45";
+const INK = "#FFFFFF", GRAY = "#FFFFFFB3", GROUND = "#141414", CARD = "#2A2A2A", BRAND = "#FFC94D", GREEN = "#74DCAE", ORANGE = "#FF9A45";
 const FULL = { maxWidth: "infinity", maxHeight: "infinity" }, WIDE = { maxWidth: "infinity" }, LEFT = { maxWidth: "infinity", frameAlign: "leading" };
 const ROOT = { containerBackground: { linear: [GROUND, GROUND] }, tint: GREEN, color: INK, lineGap: 3, padding: 4, ...FULL };
 const t = (s, font, o = {}) => Text(String(s), { font, color: INK, lineLimit: 1, ...o });
 const gray = (s, font = 13, o = {}) => t(s, font, { color: GRAY, ...o });
-const word = (s, font, o = {}) => t(s, font, { design: "serif", weight: "medium", lineLimit: 3, ...o });
+const word = (s, font, o = {}) => t(s, font, { weight: "semibold", lineLimit: 3, ...o });
 const pill = (label, action, args, ink, ground, o = {}) => Button({ action, args, hidden: o.hidden }, t(label, 15, { weight: "semibold", color: ink, background: ground, clip: "capsule", height: 40, ...WIDE, ...o, hidden: undefined }));
 const flip = o => pill("Umdrehen", "flip", undefined, GROUND, INK, o);
 const known = o => pill("Kann ich", "rate", { known: true }, GREEN, "#17322B", o);
@@ -82,8 +82,8 @@ function kalo(mood, h, growth) {
     part(BRAND, "M48 33C61 33 70 42 75 56C81 74 72 88 48 88C24 88 15 74 21 56C26 42 35 33 48 33Z", eye(38, look), eye(58, look), ...(sad ? [BROWS] : []), up ? "M43.5 62.5C43.5 69 52.5 69 52.5 62.5Z" : low ? frown(48, 67.5, 4, 5) : smile(48, 63.5, 4, 5)),
     h < 40 ? null : part("#FFE3A0", "M27 53C29.5 46 34 41 39.5 39L41 41.5C36 43.5 32 48 30 54Z"), part("#FF8A5C", oval(29.5, 65, 4, 2.6), oval(66.5, 65, 4, 2.6)),
     sad ? part("#8FD0F5", TEAR) : null,
-    music ? line("#A39C90", 4, "M20 56C18 20 78 20 76 56") : null, music ? part("#FBF3E6", oval(19, 58, 6, 9.5), oval(77, 58, 6, 9.5)) : null,
-    sleep ? line("#A39C90", 2.6, "M76 34L85 34L76 43L85 43") : null);
+    music ? line("#9D9D9D", 4, "M20 56C18 20 78 20 76 56") : null, music ? part("#FFFFFF", oval(19, 58, 6, 9.5), oval(77, 58, 6, 9.5)) : null,
+    sleep ? line("#9D9D9D", 2.6, "M76 34L85 34L76 43L85 43") : null);
 }
 const hourOf = ctx => +formatOf("en-US", { timeZone: ctx.timeZone, hour: "numeric", hourCycle: "h23" }).format(new Date(ctx.now));
 // Was Kalo gerade macht: jubeln nach «Kann ich», zu Boden schauen nach «Noch nicht», nachts schlafen, nach dem Tagesziel Musik hören.
@@ -98,25 +98,25 @@ const grown = ctx => { const n = doneToday(ctx); return n >= GOAL ? 3 : n * 2 >=
 function stack(ctx, w, h, size) {
   const s = ctx.state, c = cardOf(s), left = GOAL - doneToday(ctx);
   const edge = (inset, down, fill, on) => RoundedRectangle({ radius: 16, fill, width: w - inset * 2, height: h + down, hidden: !on });
-  return Button({ action: "flip" }, ZStack({ align: "top", width: w, height: h + 10 }, edge(16, 10, "#201F1C", left > 2), edge(8, 5, "#262421", left > 1),
+  return Button({ action: "flip" }, ZStack({ align: "top", width: w, height: h + 10 }, edge(16, 10, "#1F1F1F", left > 2), edge(8, 5, "#242424", left > 1),
     VStack({ align: "leading", spacing: 4, width: w, height: h, padding: 14, background: CARD, cornerRadius: 16 },
       gray(s.back ? c.front : c.topic, 13, LEFT), word(s.back ? c.back : c.front, (s.back ? c.back : c.front).length > 20 ? (size > 20 ? 20 : 17) : size, { ...FULL, frameAlign: "leading" }))));
 }
 const goalLine = ctx => { const n = doneToday(ctx); return n >= GOAL ? "Ziel erreicht" : "Heute " + n + " von " + GOAL; };
 const goalShort = ctx => { const n = doneToday(ctx); return n >= GOAL ? "Geschafft" : "Heute " + n + "/" + GOAL; };
-const goalBar = (ctx, w) => ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: doneToday(ctx) >= GOAL ? GREEN : INK, width: Math.min(1, doneToday(ctx) / GOAL) * w, height: 8, accentable: true }));
+const goalBar = (ctx, w) => ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#FFFFFF2E", width: w, height: 8 }), Rectangle({ fill: doneToday(ctx) >= GOAL ? GREEN : INK, width: Math.min(1, doneToday(ctx) / GOAL) * w, height: 8, accentable: true }));
 const serieLine = ctx => { const n = serie(ctx); return n ? n + (n === 1 ? " Tag Serie" : " Tage Serie") : "Serie startet heute"; };
 // Die Woche: jeder Tag ein Punkt, der mit den gelernten Karten zur Säule wächst. Grün heisst Ziel erreicht.
 function week(ctx, w) {
   const now = today(ctx), cell = Math.floor(w / 7);
   const days = weekOf(now, 1).filter(day => ctx.state.log[day] > 0).length;
   return ZStack({ width: w, label: days + (days === 1 ? " Lerntag" : " Lerntage") + " diese Woche" }, HStack({ spacing: 0, width: w }, weekOf(now, 1).map((day, i) => { const n = Math.min(ctx.state.log[day] ?? 0, GOAL);
-    return VStack({ spacing: 4, width: cell }, ZStack({ align: "bottom", width: 14, height: 30 }, Capsule({ width: 14, height: Math.max(14, n / GOAL * 30), fill: n >= GOAL ? GREEN : n ? INK : "#EFE9DE33" })),
+    return VStack({ spacing: 4, width: cell }, ZStack({ align: "bottom", width: 14, height: 30 }, Capsule({ width: 14, height: Math.max(14, n / GOAL * 30), fill: n >= GOAL ? GREEN : n ? INK : "#FFFFFF33" })),
       t("MDMDFSS"[i], 13, { color: day === now ? INK : GRAY, weight: day === now ? "bold" : "regular" })); })));
 }
 const topics = (s, w) => VStack({ align: "leading", spacing: 12, width: w }, Object.entries(TOPICS).map(([name, list]) => VStack({ align: "leading", spacing: 6 },
   HStack({ spacing: 8 }, t(name, 15, { weight: "semibold", ...LEFT }), gray(sits(s, name) + " von " + list.length + " sitzen", 15)),
-  ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#EFE9DE2E", width: w, height: 8 }), Rectangle({ fill: GREEN, width: sits(s, name) / list.length * w, height: 8 })))));
+  ZStack({ align: "leading", width: w, height: 8, clip: "capsule" }, Rectangle({ fill: "#FFFFFF2E", width: w, height: 8 }), Rectangle({ fill: GREEN, width: sits(s, name) / list.length * w, height: 8 })))));
 const controls = s => VStack({ margin: { horizontal: -4 } }, HStack({ spacing: 8 }, s.back ? [again(), known()] : [back(s), flip()]));
 const summary = (ctx, w) => VStack({ align: "leading", spacing: 8, width: w }, HStack({ spacing: 12, height: 52 }, kalo(mood(ctx), 52, grown(ctx)), VStack({ align: "leading", spacing: 7, ...LEFT }, t(serieLine(ctx), 17, { weight: "semibold" }), gray(goalLine(ctx), 15))), week(ctx, w));
 

@@ -69,7 +69,7 @@ self.addEventListener("push", event => {
       const response = await fetch("/api/workspace?notice=1", { credentials: "include", cache: "no-store" });
       if (response.ok) text = await response.json();
     } catch { /* Keep the general text. */ }
-    await self.registration.showNotification(text.title, { body: text.body, icon: "/kalo-gesicht-192.png", badge: "/kalo-gesicht-marke-96.png", tag: "kalo-review" });
+    await self.registration.showNotification(text.title, { body: text.body, icon: "/kalo-gesicht-2-192.png", badge: "/kalo-gesicht-2-marke-96.png", tag: "kalo-review" });
   })());
 });
 
