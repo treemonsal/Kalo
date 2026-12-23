@@ -456,7 +456,7 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
    every set tile; its foot line belongs to the same set and opens it. */
 .home-head { flex-wrap: nowrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-5); }
 .home-head > div { display: grid; gap: 4px; min-width: 0; }
-.home-head h1 { margin: 0; font-family: var(--font-read); font-weight: 360; letter-spacing: -.022em; }
+.home-head h1 { margin: 0; }
 .home-head p { margin: 0; color: var(--muted); }
 .home-kalo { flex: none; margin: 0 -4px 0 0; padding: 4px; border: 0; background: none; transform-origin: 50% 90%; }
 .home-kalo > span { display: block; }
@@ -521,8 +521,8 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .badge { display: grid; justify-items: center; align-content: center; gap: 2px; width: 100%; aspect-ratio: 4 / 5; padding: 0; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--faint); background: none; line-height: 1.1; transition: transform var(--t-base) var(--ease-settle); }
 .badge strong { font-size: var(--fs-headline); font-weight: 600; font-variant-numeric: tabular-nums; }
 .badge small { font-size: .6875rem; }
-.badge[data-earned] { border: 1px solid transparent; color: var(--on-primary); background: var(--primary); box-shadow: 0 5px 0 -3px var(--page), 0 5px 0 -2px var(--faint); }
-.badge[data-earned][data-kind="streak"] .icon-svg { color: #b35c00; }
+.badge[data-earned] { border: 1px solid var(--line-strong); color: var(--ink); background: var(--raised); box-shadow: 0 5px 0 -3px var(--page), 0 5px 0 -2px var(--line-strong); }
+.badge[data-earned][data-kind="streak"] .icon-svg { color: var(--mark); }
 .badge[data-pressed] { transform: scale(.95); transition-duration: var(--t-press); }
 .badge-detail { display: grid; justify-items: center; gap: var(--space-3); padding-bottom: var(--space-2); text-align: center; }
 .badge-detail .badge { width: 104px; margin-bottom: var(--space-2); }

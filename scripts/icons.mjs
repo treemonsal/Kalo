@@ -3,8 +3,8 @@
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 
-const VERSION = "gesicht";
-const INK = "#1a1918", PAPER = "#fbf9f5", SHADE = "#d9d6d0", BLUSH = "#cfcbc4", VEIN = "#b9b5ae";
+const VERSION = "gesicht-2";
+const INK = "#191919", PAPER = "#ffffff", SHADE = "#d6d6d6", BLUSH = "#cbcbcb", VEIN = "#b4b4b4";
 const HEAD = "M48 33C61 33 70 42 75 56 81 74 72 88 48 88S15 74 21 56C26 42 35 33 48 33Z";
 const LEAF = "M0 0C-5-8 3-16 12-13 20-10 26-4 30 1 23 6 17 12 10 12 2 12-4 7 0 0Z";
 const leafAt = "translate(50.5 28.5) rotate(-34) scale(.86)";

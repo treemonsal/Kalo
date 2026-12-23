@@ -207,3 +207,12 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 
 - Feste Regeln in [DESIGN.md](DESIGN.md). `scripts/design-check.ts` sucht verbotene Farben, Schriften und Effekte in `app/` und in den Widgets, als Teil von `npm test`. Am Aussehen ändert sich nichts: Cremeweiss und Serifen stehen als Ausnahmen in `scripts/design-rules.json`, bis Tim entscheidet.
 - Der Modus für mehr Kontrast hatte noch blaue Linien und blaugraue Schrift aus dem alten Indigo-Design. Jetzt sind beide neutral grau.
+
+## Neutral statt creme vom 23.12.2026
+
+Anlass: Tim wollte, dass auch Kalo nicht mehr nach Claude aussieht («ja, stell Kalo auch um»). Vorher hatte er beide Varianten als Bild verglichen.
+
+- **Farben:** Text und Hauptknöpfe sind reinweiss, der Graphit ist ohne Farbstich (`--page #141414`, `--paper #1f1f1f`, `--raised #2a2a2a`). Gelb, Orange, Grün und Rot bleiben. Buch, Kopfhörer, Wolke und Lupe der Figur sind neutral grau und weiss.
+- **Schrift:** Nur noch Hanken Grotesk. Gruss und kurze Kartentexte sind fett, lange Kartentexte bleiben normal, weil man sie liest und nicht nur erkennt. Source Serif ist aus der App entfernt.
+- **Abzeichen:** Gewonnene sind dunkle Karten mit weisser Zahl. In Reinweiss sahen sie aus wie sieben Hauptknöpfe.
+- **App-Symbol und Startbilder** sind neu gezeichnet. Das Symbol heisst darum `kalo-gesicht-2-*`. Eine schon installierte App zeigt beides erst, wenn man sie neu zum Home-Bildschirm hinzufügt.

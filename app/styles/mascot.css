@@ -15,21 +15,21 @@
 .k-petal { fill: var(--petal); }
 .k-cheek { fill: var(--cheek); }
 .k-paper { fill: var(--brand-paper); }
-.k-dark { fill: #1b1a19; }
-.k-line { fill: none; stroke: #1b1a19; stroke-width: 2.8; stroke-linecap: round; }
+.k-dark { fill: #1a1a1a; }
+.k-line { fill: none; stroke: #1a1a1a; stroke-width: 2.8; stroke-linecap: round; }
 .k-mouth { stroke-width: 2.2; }
 .k-prop { fill: var(--muted); }
-.k-cover { fill: #7d776d; }
-.k-turn { fill: #ded6c8; }
+.k-cover { fill: #777777; }
+.k-turn { fill: #d6d6d6; }
 .k-fire { fill: var(--mark); }
-.k-lines { fill: none; stroke: #a69f95; stroke-width: 2; stroke-linecap: round; }
-.k-band { fill: none; stroke: #a39c90; stroke-width: 5; }
+.k-lines { fill: none; stroke: #9d9d9d; stroke-width: 2; stroke-linecap: round; }
+.k-band { fill: none; stroke: #9a9a9a; stroke-width: 5; }
 .k-steam, .k-z { fill: none; stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .k-handle { fill: none; stroke: var(--brand-paper); stroke-width: 3; }
-.k-stick { stroke: #a39c90; stroke-width: 6; stroke-linecap: round; }
-.k-glass { fill: var(--brand-paper); stroke: #a39c90; stroke-width: 4; }
+.k-stick { stroke: #9a9a9a; stroke-width: 6; stroke-linecap: round; }
+.k-glass { fill: var(--brand-paper); stroke: #9a9a9a; stroke-width: 4; }
 .k-tear { fill: #8cc8ff; }
-.k-cloud { fill: #8f887d; }
+.k-cloud { fill: #888888; }
 .k-brow { stroke-width: 2.2; }
 .k-turn, .k-confetti { opacity: 0; }
 /* Sadness sits in the posture: a little lower and wider, the leaf hanging to the side. */
@@ -38,7 +38,6 @@
 [data-scene="plead"] .k-leaves { transform: rotate(24deg); transform-origin: 48px 38px; }
 [data-scene="sleep"] .k-body { transform: scale(1.05, .9); transform-origin: 48px 88px; }
 [data-scene="sleep"] .k-leaves { transform: rotate(38deg); transform-origin: 48px 38px; }
-[data-scene="search"] .k-look .k-paper { fill: #fff; }
 .k-flicker .k-petal { fill: #ffe08a; }
 
 /* How the motion stays fluid: an easing curve comes to rest at every keyframe, so a keyframe in the middle of a movement
