@@ -192,7 +192,7 @@ legend.setting-label { margin-bottom: var(--space-2); }
   }
 }
 @media (prefers-contrast: more) {
-  :root { --line: #69739f; --muted: #d9dde8; }
+  :root { --line: #8c8c8c; --muted: #dedede; }
 }
 
 /* Answer feedback (30.11.2026): readable at a glance, like Quizlet. Colour, edge, icon and a few words together. */

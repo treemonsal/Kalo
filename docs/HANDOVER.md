@@ -89,7 +89,8 @@ worker/index.ts             Worker-Einstieg: fetch (vinext) und scheduled (Push)
 tests/*.test.ts             Unit- und API-Tests (node:test, In-Memory-SQLite)
 tests/e2e/                  Browserprüfungen (Playwright) gegen den Dev-Server: run.mjs startet
                             karten, lernen, sets und app nacheinander, helpers.mjs gehört allen
-scripts/                    Sites-Build/Dev-Wrapper, VAPID-Schlüssel, Installation, App-Symbole (icons.mjs), Startbilder
+scripts/                    Sites-Build/Dev-Wrapper, VAPID-Schlüssel, Installation, App-Symbole (icons.mjs), Startbilder,
+                            design-check.ts mit design-rules.json (feste Designregeln)
 docs/                       Übergaben, Pläne, Design-Doku
 ```
 
@@ -153,6 +154,7 @@ Node ≥ 22.13, CI nutzt Node 24.
 | Orange (`--again-ink`, `--mark`) für «Noch nicht», Fälligkeit und Dringlichkeit, Grün für «Kann ich», Rot nur für falsche Antworten | Orange war von Tim bewusst gewählt («sense of urgency») | N |
 | Navigation: Home und Profil links auf gemeinsamer Glasfläche, Plus separat rechts. Statistik, Einstellungen und Profil-Bearbeiten im Profil | Wunsch von Tim, angelehnt an seine App MyStyle (`hahntim518/kleiderschrank`) | N |
 | Nur Graphit dunkel, keine Design- oder Farbschema-Wahl (seit 04.12.2026); vom 22.12.2026 kurz als helleres Steingrau `#242321`, seither wieder Graphit `#161513` mit einem einzigen Flächenton `#211f1d` und gelbem Hauptknopf | Wunsch von Tim nach Bildvergleich | N |
+| Feste Designregeln in [DESIGN.md](DESIGN.md), geprüft von `npm run design`: nichts, was nach KI aussieht (Creme, Serifen, Farbstriche, Verläufe, Glitzersterne) | Wunsch von Tim (23.12.2026). Cremeweiss und Serifen in Kalo sind bestehende Ausnahmen, Entscheid offen | N |
 | Vier Tabs Home, Sets, Fokus, Profil mit Plus daneben | Wunsch von Tim (22.12.2026) | N |
 | Kalo als gelber Taro-Keimling mit vielen Tätigkeiten, Farbe `--brand #ffc94d` | Von Tim aus vier Entwürfen gewählt; frühere Figuren (Karte, Lesezeichen) hat er verworfen, weil sie zu sehr an Claude erinnerten | N |
 | Blätter wachsen mit dem Tagesziel, Szenenwahl, Orange `#ff8f2e` | Umsetzung durch Claude | F |
@@ -210,7 +212,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 202 grün, Browserprüfungen: 56 grün (23.12.2026). `KALO_ONLY="Name"` startet einzelne Browserprüfungen.
+- Unit-Tests: 205 grün, Browserprüfungen: 56 grün (23.12.2026). `KALO_ONLY="Name"` startet einzelne Browserprüfungen.
 
 ## 11. Git, CI und Deploy
 
@@ -247,6 +249,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 - README auf diesen Stand bringen, alte Branches aufräumen (Rechte nötig).
 
 Ältere Dokumente (Historie, teils überholt):
+- [Designregeln](DESIGN.md): fest, gültig.
 - [Design und Verhalten](site-design-choice.md): laufend ergänzte Liste der Verhaltensentscheidungen, gültig.
 - [GitHub-Übergabe 26.11.](2026-11-26-github-handoff.md)
 - [Release-Review 26.11.](2026-11-26-release-review.md)
