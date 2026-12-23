@@ -217,3 +217,17 @@ Anlass: Tim wollte, dass auch Kalo nicht mehr nach Claude aussieht («ja, stell 
 - **Abzeichen:** Gewonnene sind dunkle Karten mit weisser Zahl. In Reinweiss sahen sie aus wie sieben Hauptknöpfe.
 - **Widgets:** Karte und Quiz haben dieselben Farben und keine Serifen mehr.
 - **App-Symbol und Startbilder** sind neu gezeichnet. Das Symbol heisst darum `kalo-gesicht-2-*`. Eine schon installierte App zeigt beides erst, wenn man sie neu zum Home-Bildschirm hinzufügt.
+
+## Plapperprobe vom 23.12.2026
+
+Anlass: Idee aus Tims Werkstatt («bau danach die Plapperprobe»). Alle anderen Modi fragen etwas. Hier fragt niemand: Man erzählt frei, was man noch weiss, und sieht danach nur die Lücken.
+
+- **Ablauf:** Kachel auf der Set-Seite, «Loslegen», reden mit der Diktiertaste der Tastatur oder schreiben, «Fertig». Die Uhr läuft ab dem ersten Wort und schneidet nichts ab: Nach Ablauf darf man den Satz beenden. Zwei Minuten gelten bis 20 Karten, danach kommen pro 20 Karten zwei Minuten dazu, höchstens zehn.
+- **Während des Redens** steht oben nur, wie viele Karten schon vorkamen, nie welche.
+- **Ergebnis:** «Hat gefehlt» (nichts gehört) und «Nur halb» (nur Vorderseite oder nur Rückseite gehört). Was da war, steht nicht mehr da. «Hatte ich» nimmt eine Karte heraus. Der Hauptknopf startet eine Pauken-Runde mit genau den übrigen Karten.
+- **Vergleich (`lib/talk.ts`):** Wort für Wort auf dem Gerät, ohne KI. Endungen, Zusammensetzungen, Vertipper, vom Diktat getrennte Wörter und Zahlen als Wort zählen. Vorder- und Rückseite müssen nahe beieinander fallen. Wörter, die viele Karten teilen, beweisen wenig. Alltagswörter wie «haben» zählen nur neben der Antwort.
+- **Grenze:** Verglichen werden Wörter, nicht der Sinn. Wer etwas richtig, aber ganz anders sagt, bekommt es als Lücke, und eine falsche Aussage mit den richtigen Wörtern zählt. Das steht in einem Satz unter dem Ergebnis, dafür gibt es «Hatte ich».
+- **Lernplan:** Er bleibt unverändert. Nicht erwähnt heisst nicht vergessen. Erst die Pauken-Runde danach zählt.
+- **Datenschutz:** Der Text geht nie an den Server. Ein unterbrochener Text liegt als Entwurf auf dem Gerät und ist nach «Fertig» weg. Ein eigener Mikrofonknopf fehlt mit Absicht: Die Spracherkennung im Browser schickt den Ton an fremde Dienste.
+- **Set-Seite:** Mit sieben Modi steht die Hauptaktion überall in einer eigenen Zeile, die sechs anderen darunter zu zweit (Handy) oder zu dritt.
+- **Kalo** hat dafür eine neue Szene: Er redet.

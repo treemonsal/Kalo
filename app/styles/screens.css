@@ -503,7 +503,7 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .exam-list { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
 .exam-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--line); }
 .exam-list li > div { display: grid; gap: var(--space-2); min-width: 0; }
-.exam-list :is(strong, p, dd) { overflow-wrap: anywhere; }
+.exam-list :is(strong, p, dd) { overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .exam-list strong { font-weight: 600; line-height: 1.35; }
 .exam-number { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 .exam-list p { font-size: var(--fs-callout); }
@@ -515,6 +515,30 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .exam-list dd { margin: 0; }
 .exam-list [data-mark="wrong"] [data-role="given"] dd { color: var(--wrong-ink); }
 .exam-list [data-mark="wrong"] [data-role="answer"] dd { color: var(--known-ink); font-weight: 600; }
+
+/* Plapperprobe: the whole middle is the field. After it only what was missing, so no line for what came up. */
+.talk-field { display: grid; padding: 0; }
+.talk-field textarea { width: 100%; height: 100%; min-height: 0; padding: var(--space-5); border: 0; border-radius: inherit; background: none; font-size: max(16px, 1.125rem); line-height: 1.5; resize: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.talk-field textarea:focus-visible { box-shadow: none; }
+.talk-field:focus-within { border-color: var(--focus); }
+.learn-time[data-over] { color: var(--again-ink); }
+.talk-head { display: flex; align-items: center; justify-content: center; gap: var(--space-5); }
+.talk-score { display: grid; justify-items: start; gap: var(--space-1); color: var(--muted); font-variant-numeric: tabular-nums; }
+.talk-score strong { color: var(--ink); font-size: 4rem; font-weight: 600; line-height: 1; letter-spacing: -.04em; }
+.talk-review h2 { margin-bottom: var(--space-2); font-size: var(--fs-headline); font-weight: 600; }
+.talk-list { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.talk-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.talk-list li > div { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
+.talk-list strong { font-weight: 600; line-height: 1.35; }
+.talk-list p { font-size: var(--fs-callout); line-height: 1.4; }
+.talk-list small { color: var(--muted); font-size: var(--fs-footnote); }
+.talk-list li[data-mine] > div { opacity: .5; }
+/* Wide enough for the tick from the start, so a tap never moves the words beside it. */
+.talk-list .button { min-width: 108px; min-height: 44px; }
+.talk-list .button[aria-pressed="true"] { color: var(--known-ink); border-color: var(--known-line); background: var(--known-bg); }
+.talk-note { color: var(--muted); font-size: var(--fs-footnote); line-height: 1.45; }
+.talk-text { margin: 0; border-top: 1px solid var(--line); }
+.talk-text p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font-size: var(--fs-callout); line-height: 1.5; }
 
 /* Abzeichen: small cards, blank until earned. A tap tells the story behind it. */
 .badges { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3) var(--space-2); max-width: 520px; margin: 0; padding: 0; list-style: none; }

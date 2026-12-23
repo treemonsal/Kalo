@@ -38,6 +38,8 @@ const poses: Record<Scene, Pose> = {
   flame: { eyes: "happy", left: [19, 67], right: [78, 60], held: <g className="k-flicker"><path className="k-fire" d="M87 24c1 8 9 11 9 21a9.5 9.5 0 0 1-19 0c0-5 3-7 4-11 2 1 3 2 3 4 3-4 4-8 3-14z" /><path className="k-petal" d="M87 41c1 3 4 4 4 8a4.5 4.5 0 0 1-9 0c0-4 4-5 5-8z" /></g> },
   rain: { eyes: "happy", left: [22, 69], right: [74, 69], behind: <g className="k-rain">
     <path className="k-drop" d="M2 8v7M95 2v7" /><path className="k-drop k-mid" d="M8 34v7M90 40v7" /><path className="k-drop k-late" d="M-2 52v7M97 62v7" /></g> },
+  /* He talks with his hands: the mouth opens and closes, and the words fly off to the side. */
+  talk: { eyes: "open", left: [19, 66], right: [76, 70], front: <><path className="k-word" d="M80 42q4-4 9-5" /><path className="k-word k-mid" d="M83 50h11" /><path className="k-word k-late" d="M82 58q5 2 9 5" /></> },
   /* The leaf hangs, the hands too, and now and then a tear rolls down. */
   sad: { eyes: "sad", left: [21, 76], right: [75, 76], front: <path className="k-tear" d="M35 62.5c2.2 3 3.2 4.6 3.2 6.2a3.2 3.2 0 0 1-6.4 0c0-1.6 1-3.2 3.2-6.2z" /> },
   /* Hands folded, eyes wide open. */
@@ -91,7 +93,7 @@ export function Mascot({ scene, growth = 1, size = 72, className = "" }: { scene
         <path className="k-light" d="M27.5 53C30 46.5 34.5 41.5 40 39.5" />
         <ellipse className="k-cheek" cx="29.5" cy="64.5" rx="4" ry="2.6" /><ellipse className="k-cheek" cx="66.5" cy="64.5" rx="4" ry="2.6" />
         <g className="k-gaze"><g className="k-eyes"><Eye x={38} kind={pose.eyes} /><Eye x={58} kind={pose.eyes} /></g></g>
-        {scene === "cheer" ? <path className="k-dark" d="M43.5 62.5h9a4.5 5 0 0 1-9 0z" /> : <path className="k-line k-mouth" d={scene === "sleep" ? "M46 64h4" : scene === "plead" ? "M45.5 67.5q2.5-2 5 0" : scene === "sad" || scene === "gloom" ? "M44 67.5q4-4 8 0" : "M44.5 63q3.5 3 7 0"} />}
+        {scene === "cheer" || scene === "talk" ? <path className="k-dark k-speak" d="M43.5 62.5h9a4.5 5 0 0 1-9 0z" /> : <path className="k-line k-mouth" d={scene === "sleep" ? "M46 64h4" : scene === "plead" ? "M45.5 67.5q2.5-2 5 0" : scene === "sad" || scene === "gloom" ? "M44 67.5q4-4 8 0" : "M44.5 63q3.5 3 7 0"} />}
         {pose.around}
       </g>
       {/* In front of the body, so a raised or working hand is never hidden behind it. The same motion as the body keeps both hands on him. */}

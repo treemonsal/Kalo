@@ -41,6 +41,7 @@ import { CROWDED, StorageSheet } from "./storage-sheet";
 import StudyView from "./study-view";
 import MatchView from "./match-view";
 import ExamView from "./exam-view";
+import TalkView from "./talk-view";
 import { syncThemeColor } from "./theme";
 import { keepApp } from "./offline";
 import type { PassSnapshot, CardsStart, EditCards, LastActivity } from "./types";
@@ -188,7 +189,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
     bookmarkStudy(saved.id); navigate("study");
   }
 
-  async function start(mode: Mode, options?: { target: Deck; side: Direction; dueOnly?: true; mixed?: string[]; filter?: Filter }, override?: Filter) {
+  async function start(mode: Mode, options?: { target: Deck; side: Direction; dueOnly?: true; mixed?: string[]; filter?: Filter; /** Exactly these cards of the set, whatever the selection says. */ cards?: string[] }, override?: Filter) {
     const target = options?.target ?? deck;
     if (!target) return;
     const side = options?.side ?? direction;
@@ -206,7 +207,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
       filter: selectedFilter, writing: options ? false : writing, dueOnly: options?.dueOnly,
       ...(options?.mixed?.length ? { mixed: options.mixed } : {}),
     };
-    try { action = startHere(workspace, action, Date.now()); }
+    try { action = startHere(workspace, action, Date.now(), options?.cards); }
     catch (error) { setProblem({ message: error instanceof Error ? error.message : "Diese Runde liess sich nicht starten." }); return; }
     const result = await mutate(action);
     if (!result) return;
@@ -364,7 +365,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
 
   // The library at a glance. It asks about every card, so it rests while someone learns: every swipe changes the state,
   // but nobody sees Home then.
-  const learning = ["cards", "study", "match", "exam", "duel"].includes(view);
+  const learning = ["cards", "study", "match", "exam", "talk", "duel"].includes(view);
   const [seen, setSeen] = useState({ workspace, time });
   if ((seen.workspace !== workspace || seen.time !== time) && (!learning || !seen.workspace)) setSeen({ workspace, time });
   const { dueSets, dueCount, decks: activeHomeDecks, dueByDeck, nextReview } = useMemo(() => overview(seen.workspace, seen.time), [seen]);
@@ -453,7 +454,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
   }
 
   return (
-    <SpokenSets value={workspace?.decks ?? NO_SETS}><SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" ? "study" : view} data-bar={page.back || page.actions ? "page" : undefined}>
+    <SpokenSets value={workspace?.decks ?? NO_SETS}><SetActionsContext value={writingBusy ? null : setActions}><div className="shell" data-view={view === "exam" || view === "talk" ? "study" : view} data-bar={page.back || page.actions ? "page" : undefined}>
       <a className="skip-link" href="#inhalt">Zum Inhalt</a>
       <TopBar key={view + deckId + Boolean(data)} title={page.title} back={page.back} status={data && (sync.pending > 0 || busy || offline) && <SyncStatus sync={sync} offline={offline} onRetry={syncNow} />}>
         {page.actions}
@@ -504,11 +505,14 @@ export default function Kalo({ accountId }: { accountId: string }) {
           onResume={session?.deckId === deck.id && !session.done ? resume
             : workspace?.pausedSessions?.some(s => s.deckId === deck.id) ? () => void resumeSaved(workspace.pausedSessions!.find(s => s.deckId === deck.id)!) : undefined}
           onStar={(cardId, starred) => void mutate({ type: "star", deckId: deck.id, cardId, starred }, { queue: true })}
-          onMatch={() => navigate("match")} onExam={() => navigate("exam")} />}
+          onMatch={() => navigate("match")} onExam={() => navigate("exam")} onTalk={() => navigate("talk")} />}
 
         {workspace && view === "exam" && deck && <ExamView key={deck.id} deck={deck} cards={selectedCards(workspace, deck, direction, filter)} direction={direction}
           onSort={(cardId, correct) => mutate({ type: "sortCard", deckId: deck.id, cardId, direction, known: correct }, { queue: true }).then(Boolean)}
           onLeave={returnToDeck} onPractise={() => void start("cram", { target: deck, side: direction, filter: "mistakes" })} />}
+
+        {workspace && view === "talk" && deck && <TalkView key={deck.id} deck={deck} cards={selectedCards(workspace, deck, direction, filter)} onBack={returnToDeck}
+          onPractise={cards => void start("cram", { target: deck, side: direction, filter, cards })} />}
 
         {workspace && view === "match" && deck && <MatchView key={deck.id} deck={deck} cards={selectedCards(workspace, deck, direction, filter)} onBack={returnToDeck} />}
 
@@ -546,7 +550,7 @@ export default function Kalo({ accountId }: { accountId: string }) {
             return true;
           }} />}
 
-        {data && ["deck", "cards", "match", "exam"].includes(view) && !deck && <EmptyState scene="search" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
+        {data && ["deck", "cards", "match", "exam", "talk"].includes(view) && !deck && <EmptyState scene="search" title="Set nicht verfügbar" text="Dieses Set wurde gelöscht oder auf einem anderen Gerät verändert.">
           <button className="button primary" onClick={() => navigate("home")}>Zu Home</button></EmptyState>}
         {data && view === "study" && !session && <EmptyState scene="think" title="Keine offene Runde" text="Diese Runde wurde beendet, vielleicht auf einem anderen Gerät.">
           <button className="button primary" onClick={returnToDeck}>Zurück</button></EmptyState>}

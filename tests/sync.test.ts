@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { startHere, DurableQueue, WorkspaceProjection, actionShuffle, isDurableAction, type QueuedAction } from "../lib/learning-sync.ts";
 import { applyTracked } from "../lib/badges.ts";
-import { continuationDigest, empty, question } from "../lib/learning.ts";
+import { continuationDigest, empty, question, type Action } from "../lib/learning.ts";
 
 const action = { type: "sortCard" as const, deckId: crypto.randomUUID(), cardId: crypto.randomUUID(), direction: "front" as const, known: true, sortId: crypto.randomUUID() };
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -220,6 +220,18 @@ test("Weiterlernen und weitere Antworten werden lokal gesichert und mit derselbe
   const helpOnly = structuredClone(finished); helpOnly.decks[0].cards[0].examples = "Weitere Hilfe";
   assert.equal(continuationDigest(helpOnly), command.base, "Hilfetext verändert den Lernplan nicht");
   assert.notEqual(applyTracked(finished, { type: "continueLearn", sessionId: command.sessionId }, now).session!.id, command.sessionId);
+});
+
+test("Eine von Hand gewählte Runde enthält genau diese Karten und gilt auf Gerät und Server gleich", () => {
+  const state = empty(), now = Date.now();
+  state.decks = [{ id: crypto.randomUUID(), title: "Recht", cards: Array.from({ length: 6 }, (_, i) => ({ id: crypto.randomUUID(), front: "F" + i, back: "A" + i, starred: false, frontAliases: [], backAliases: [] })) }];
+  const action = { type: "start", deckId: state.decks[0].id, mode: "cram", direction: "front", filter: "starred" } as Extract<Action, { type: "start" }>;
+  const wanted = [state.decks[0].cards[1].id, state.decks[0].cards[4].id].sort();
+  const command = startHere(state, action, now, wanted);
+  const session = applyTracked(state, command, now).session!;
+  assert.deepEqual([...session.queue].sort(), wanted, "auch wenn die Auswahl eine andere ist");
+  assert.equal(session.id, command.round!.id);
+  assert.throws(() => startHere(state, action, now, [wanted[0], crypto.randomUUID()]), /inzwischen bearbeitet/);
 });
 
 test("Gemischte Wiederholung mit mehr als 80 weiteren Sets startet offline und lässt den Rest fällig", () => {

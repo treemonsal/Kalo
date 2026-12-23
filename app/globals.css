@@ -433,8 +433,8 @@ input[type="checkbox"].switch:checked::after { transform: translateX(20px); }
 /* Deck */
 .deck-summary { display: flex; align-items: center; gap: var(--space-3); max-width: 420px; margin-top: var(--space-3); color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; }
 .deck-summary > span:last-child { flex: none; }
-/* Learning modes: symbol and count on top, the name below. On the phone the lead and the exam take a row of their own,
-   so two by two remain between them; wide screens show three by two. Below 360 px everything is a row, or «Wiederholen» is cut off. */
+/* Learning modes: symbol and count on top, the name below. The lead takes a row of its own; the other six stand two by
+   two below it on the phone and three by three on a wide screen. Below 360 px everything is a row, or «Wiederholen» is cut off. */
 .study-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .mode {
   display: grid; grid-template: "icon count" auto "name name" auto / auto minmax(0, 1fr); align-items: center; gap: var(--space-2);
@@ -445,11 +445,8 @@ input[type="checkbox"].switch:checked::after { transform: translateX(20px); }
 .mode .row-icon { grid-area: icon; justify-items: start; }
 .mode strong { grid-area: name; font-size: var(--fs-headline); font-weight: 600; }
 .mode small { grid-area: count; justify-self: end; color: var(--muted); font-size: var(--fs-footnote); font-variant-numeric: tabular-nums; text-align: right; }
-@media (max-width: 720px) {
-  .study-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mode:is(.lead, [data-mode="exam"]) { grid-column: 1 / -1; grid-template: "icon name count" auto / auto minmax(0, 1fr) auto; }
-  .mode.lead { min-height: 72px; }
-}
+.mode.lead { grid-column: 1 / -1; grid-template: "icon name count" auto / auto minmax(0, 1fr) auto; min-height: 72px; }
+@media (max-width: 720px) { .study-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 359px) {
   .study-modes { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
   .mode { grid-template: "icon name count" auto / auto minmax(0, 1fr) auto; }
