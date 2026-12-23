@@ -780,8 +780,9 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   } else {
     if (s.mode === "review" || action.round !== s.round) throw new Error("Diese Frage wurde bereits bearbeitet.");
     // An empty answer is «Weiss ich nicht»: allowed for every kind of question, and wrong.
-    if (q.kind === "choice" && action.answer !== "" && !q.options.includes(action.answer)) throw new Error("Wähle eine angebotene Antwort.");
-    const correct = action.self ?? (action.answer !== "" && (q.kind === "choice" ? matches(q.card, s.direction, action.answer) : accepts(q.deck, q.card, s.direction, action.answer)));
+    // Another device may have added the fourth card meanwhile: what was typed here stays a typed answer and never blocks the journal.
+    const chosen = q.kind === "choice" && (action.answer === "" || q.options.includes(action.answer));
+    const correct = action.self ?? (action.answer !== "" && (chosen ? matches(q.card, s.direction, action.answer) : accepts(q.deck, q.card, s.direction, action.answer)));
     if (correct) s.correct += 1;
     else if (!s.mistakes.includes(q.card.id)) s.mistakes.push(q.card.id);
     s.combo = correct ? (s.combo ?? 0) + 1 : 0;
@@ -794,7 +795,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       tally.missed = !correct;
       const before = tally.streak;
       if (!correct) tally.streak = 0;
-      else if (q.kind !== "choice") tally.streak = Math.min(2, tally.streak + 1);
+      else if (!chosen) tally.streak = Math.min(2, tally.streak + 1);
       state.progress[id] = tally;
       secured = before < 2 && tally.streak === 2;
       // Two written answers bring a card into the spaced repetition schedule, also one that was swiped away or forgotten

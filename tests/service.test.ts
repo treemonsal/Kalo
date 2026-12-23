@@ -730,3 +730,21 @@ test("Stellt sich die Uhr des Geräts zwischen zwei Wischen zurück, kommen trot
   assert.deepEqual([errors, queue.state.phase, queue.state.pending], [[], "idle", 0]);
   assert.equal((await store.read("alice")).workspace.passes![deck.id + ":front"].index, 3);
 });
+
+test("Eine getippte Antwort zählt auch, wenn ein anderes Gerät inzwischen die vierte Karte ergänzt hat", async () => {
+  for (const [slip, correct] of [[true, 1], [false, 0]] as const) {
+    const { store, request, now } = setup();
+    const send = (body: Record<string, unknown>) => api(request("alice", body), store, now);
+    const cards = [["a", "Haus"], ["b", "Katze"], ["c", "Hund"]].map(([front, back]) => ({ front, back }));
+    const deck = (await data<ApiReply>(send({ action: { ...save, cards } }))).workspace.decks[0];
+    const round = (await data<ApiReply>(send({ action: { type: "start", deckId: deck.id, mode: "learn", direction: "front", filter: "all" } }))).workspace;
+    const asked = question(round)!;
+    assert.equal(asked.kind, "write");
+    await send({ action: { type: "addCard", deckId: deck.id, front: "d", back: "Baum" } });
+    const response = await send({ action: { type: "answer", sessionId: round.session!.id, cursor: 0, round: 1, answer: slip ? asked.answer.toLowerCase() + " " : "keine Ahnung" },
+      requestId: crypto.randomUUID(), clientId: crypto.randomUUID(), sequence: 1, at: now });
+    assert.equal(response.status, 200);
+    const session = (await store.read("alice")).workspace.session!;
+    assert.deepEqual([session.cursor, session.correct], [1, correct]);
+  }
+});
