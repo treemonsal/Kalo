@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dayOf, dueAt, dueCards, learnable, reviewQueue, type Card, type Deck, type Direction, type Filter, type Workspace } from "../../lib/learning";
+import { dayOf, dueAt, dueCards, learnable, MAX_CARDS, reviewQueue, selectedCards, type Card, type Deck, type Direction, type Filter, type Workspace } from "../../lib/learning";
 import { examIn, examLabel, examPace, openCards, sitting } from "../../lib/progress";
 import { Icon, RowIcon, type IconKind } from "./icons";
 import ProgressLine from "./progress-beam";
@@ -14,8 +14,9 @@ import { EXAM_MIN_CARDS, gradeText } from "../../lib/exam";
 import { lastGrade } from "./exam-grade";
 import { matchesCard } from "../../lib/sets";
 import { leftScene } from "../../lib/mascot";
+import { plural } from "../../lib/plural";
 import { Mascot } from "./mascot";
-import { plural, type EditCards, type View } from "./types";
+import type { EditCards, View } from "./types";
 
 type Props = {
   workspace: Workspace; deck: Deck; time: number; busy: boolean;
@@ -36,8 +37,7 @@ function whenDue(at: number, now: number) {
 
 export default function DeckView(props: Props) {
   const { workspace, deck, time, busy, direction, filter, writing } = props;
-  const visible = deck.cards.filter(item => filter === "all" || (filter === "starred"
-    ? item.starred : workspace.mistakes[deck.id + ":" + direction]?.includes(item.id)));
+  const visible = selectedCards(workspace, deck, direction, filter);
   const ready = reviewQueue(workspace, visible, direction, time).length;
   const due = dueCards(workspace, visible, direction, time).length;
   // The same rule as the tile on Home and in the profile, so a set never shows two different numbers.
@@ -123,7 +123,7 @@ export default function DeckView(props: Props) {
     <section className="set-list" aria-labelledby="cards-title">
       <div className="section-head"><h2 id="cards-title">{deck.cards.length} {deck.cards.length === 1 ? "Karte" : "Karten"}</h2><div className="head-actions">
         {deck.cards.length > 8 && <button className="icon-button" aria-label="Karten durchsuchen" title="Suchen" aria-expanded={query !== null} onClick={() => setQuery(query === null ? "" : null)}><Icon kind={query === null ? "search" : "close"} /></button>}
-        <button className="icon-button" aria-label="Karte hinzufügen" title="Karte hinzufügen" disabled={deck.cards.length >= 400} onClick={() => setEditing("new")}><Icon kind="plus" /></button></div></div>
+        <button className="icon-button" aria-label="Karte hinzufügen" title="Karte hinzufügen" disabled={deck.cards.length >= MAX_CARDS} onClick={() => setEditing("new")}><Icon kind="plus" /></button></div></div>
       {query !== null && <label className="search sets-search"><Icon kind="search" /><span className="sr-only">Karten durchsuchen</span>
         <input type="search" enterKeyHint="search" autoFocus value={query} placeholder="In diesem Set suchen" onChange={event => setQuery(event.target.value)} /></label>}
       {listed.length ? <ul className="panel card-rows">{listed.map(item => <li key={item.id}>

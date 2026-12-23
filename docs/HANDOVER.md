@@ -48,7 +48,9 @@ app/
   api/explain/route.ts      Wörterbuch für eine Karte → explainApi()
   mcp/route.ts              ChatGPT-Plugin (JSON-RPC MCP) → mcp()
   kalo/                     UI, eine Datei pro Ansicht
-    app.tsx                 Wurzelkomponente: Daten, Sync, Ansichten, Dock (~900 Zeilen)
+    app.tsx                 Wurzelkomponente: setzt Ansichten und Dock zusammen (~560 Zeilen)
+    use-library.ts          Daten laden, Aktionen senden (mutate), Journal und Abgleich
+    use-editor.ts           Editor und Import: Entwurf, Speichern, Rückfrage vor dem Verwerfen
     navigation.ts           Verlauf/Tabs (Home|Sets|Fokus|Profil), navigate, goBack
     motion.ts               Federn, Haptik, growFromPress, openDialog, trackInput, trackPress, pullToClose
     tab-bar.tsx, hold.ts, set-menu.tsx   Leiste, Halten und Gleiten, Schnellmenü
@@ -72,6 +74,7 @@ lib/
   service.ts                API, AccountStore (D1), Profil, Bilder, MCP, explainApi
   account-pages.ts          Teilt grosse Konten auf mehrere Zeilen auf und setzt sie zusammen
   social.ts                 Freunde, Teilen, Duelle, Push-Einstellungen
+  plural.ts                 Einzahl und Mehrzahl
   spelling.ts               Lockere und strenge Korrektur, abweichende Buchstaben
   exam.ts, badges.ts        Probeprüfung mit Note, Abzeichen
   reminder-calendar.ts      Text des Kalendereintrags für die Erinnerung
@@ -84,7 +87,8 @@ db/schema.ts, drizzle/      D1-Schema und Migration
 widgets/                    Zwei Widgets für die Claude-App, unabhängig von der Site
 worker/index.ts             Worker-Einstieg: fetch (vinext) und scheduled (Push)
 tests/*.test.ts             Unit- und API-Tests (node:test, In-Memory-SQLite)
-tests/e2e/app.e2e.mjs       Browserprüfungen (Playwright) gegen den Dev-Server
+tests/e2e/                  Browserprüfungen (Playwright) gegen den Dev-Server: run.mjs startet
+                            karten, lernen, sets und app nacheinander, helpers.mjs gehört allen
 scripts/                    Sites-Build/Dev-Wrapper, VAPID-Schlüssel, Installation, App-Symbole (icons.mjs), Startbilder
 docs/                       Übergaben, Pläne, Design-Doku
 ```
@@ -183,13 +187,13 @@ Node ≥ 22.13, CI nutzt Node 24.
 3. **Nie auf echtem iPhone systematisch geprüft:** Haptik (Trick mit verstecktem Switch), Abdunkeln der Statusleiste über `theme-color`, Gesten, Silbentrennung.
 4. **Deploy ist manuell:** Merge auf GitHub ≠ Live. Das Quellrepo von Sites ist getrennt, Tim stösst Updates an.
 5. **Mehrere Agents arbeiten parallel** (Claude und ChatGPT/Codex pushen auf `main`). Vor jeder Arbeit `git fetch origin main` und darauf aufbauen.
-6. **README ist veraltet**: Er nennt GitLab als Quelle, den Sicherungs-Branch und «Erklären» als eigenes Fenster. Dieses Dokument gilt.
+6. **Alte Übergaben** in `docs/` (13., 18. und 26.11.2026) sind Geschichte. Dieses Dokument gilt.
 7. **Altlasten:**
    - Remote-Branch `sync/gitlab-main-20261126` und alte `codex/*`- und `claude/*`-Branches existieren noch (das Löschen wurde von der Umgebung blockiert).
    - Feld `partner` (Alt) neben `friends`.
    - `undefined/`-Ordner (Testartefakt, ignoriert).
 8. **Wörterbuch:** nur englisches Wiktionary, Sprache per Heuristik, Bedeutungswahl heuristisch.
-9. **Grosse Dateien:** `app/kalo/app.tsx` mit rund 900 Zeilen. CSS auf vier Dateien verteilt, Reihenfolge wichtig.
+9. **Grosse Dateien:** `lib/learning.ts` mit rund 870 Zeilen. CSS auf vier Dateien verteilt, Reihenfolge wichtig.
 10. **E2E** braucht den Dev-Server mit Mock-Anmeldung und setzt das Testkonto per `restore` zurück.
 11. Eine vollständige ChatGPT-Plugin-Sitzung ist nie Ende-zu-Ende geprüft.
 
@@ -206,7 +210,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 180 grün (22.12.2026). Browserprüfungen: 48 Aufrufe von `scenario` in `tests/e2e/app.e2e.mjs`, `KALO_ONLY="Name"` startet einzelne.
+- Unit-Tests: 202 grün, Browserprüfungen: 56 grün (23.12.2026). `KALO_ONLY="Name"` startet einzelne Browserprüfungen.
 
 ## 11. Git, CI und Deploy
 

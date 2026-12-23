@@ -5,12 +5,13 @@ import { BACKUP_LIMIT } from "../../lib/storage-limits";
 import { workspaceShape, type Workspace } from "../../lib/learning";
 import { goalOf } from "../../lib/progress";
 import { REMINDER_TIMES } from "../../lib/reminder-calendar";
+import { plural } from "../../lib/plural";
 import { Icon, RowIcon } from "./icons";
 import { Sheet } from "./sheet";
 import { SOUND_KEY, play } from "./sound";
 import { useStored, writeStored } from "./storage";
 import { roomLeft } from "./storage-sheet";
-import { plural, type Mutate } from "./types";
+import type { Mutate } from "./types";
 
 export const BACKUP_FORMAT = "kalo";
 const LEGACY_FORMAT = "kartenloop";

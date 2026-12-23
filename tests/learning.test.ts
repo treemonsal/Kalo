@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, dueAt, dueCards, empty, learnable, matches, mixRest, previewIntervals, parseImport, question, readText, reviewQueue, secure, type Action, type Workspace } from "../lib/learning.ts";
+import { accepts, apply as applyShuffled, cardLearningDigest, choices, deckDigest, dueAt, dueCards, empty, guessSeparator, learnable, matches, mixRest, previewIntervals, parseImport, question, readText, reviewQueue, secure, type Action, type Workspace } from "../lib/learning.ts";
 
 // Keeps the deck order so the scenarios below stay readable. Shuffling has its own test.
 const keep = <T,>(items: T[]) => items;
@@ -198,6 +198,14 @@ test("Wiederholungsstand und offene Runde überstehen eine JSON Sicherung", () =
   assert.equal(question(restored)?.card.id, deck.cards[1].id);
 });
 
+test("The import recognises what separates the columns", () => {
+  assert.equal(guessSeparator("\n  \nHund;dog\nKatze;cat"), ";");
+  assert.equal(guessSeparator("Hund,dog\r\nKatze,cat"), ",");
+  assert.equal(guessSeparator("Hund, der;dog"), ";", "a comma inside a semicolon list belongs to the text");
+  assert.equal(guessSeparator("Hund; Katze\tdog, cat"), "\t");
+  assert.equal(guessSeparator("nur ein Wort"), "\t");
+});
+
 test("CSV importiert zitierte Trennzeichen, doppelte Anführungszeichen und Zeilenumbrüche", () => {
   const result = parseImport('"Begriff; Teil";"Eine ""Definition""\nmit zweiter Zeile"\r\nUnvollständig\r\nNeu;Antwort', ";");
   assert.deepEqual(result.cards.map(card => [card.front, card.back]), [
@@ -270,7 +278,41 @@ test("Markieren behält den Lernstand, ein veralteter Editor wird abgelehnt", ()
   const edit = { type: "save", deckId: deck.id, title: "Neu", base, cards: deck.cards } as const;
   s = apply(s, edit, now);
   assert.equal(s.decks[0].cards[0].starred, true, "der Editor überschreibt keine Markierung");
-  assert.throws(() => apply(s, edit, now), /anderen Gerät/);
+  assert.throws(() => apply(s, { ...edit, title: "Nochmals neu" }, now), /anderen Gerät/);
+});
+
+test("Speichern nach einer verlorenen Antwort: nichts doppelt, kein falscher Konflikt, Lernstand bleibt", () => {
+  const { state, deck } = setup(2);
+  const base = deckDigest(deck);
+  const edit: Action = { type: "save", deckId: deck.id, title: "Neu", base, cards: deck.cards.map((card, i) => ({ ...card, back: i ? card.back : "Geändert" })) };
+  let s = apply(state, edit, now);
+  s = apply(s, { type: "sortCard", deckId: deck.id, cardId: deck.cards[0].id, direction: "front", known: true }, now);
+  const again = apply(s, edit, now);
+  assert.deepEqual(again.decks, s.decks);
+  assert.ok(again.reviews[deck.cards[0].id + ":front"], "der zweite Versuch setzt nichts zurück");
+
+  const newId = crypto.randomUUID();
+  const create: Action = { type: "save", newId, title: "Frisch", examDate: "2027-01-07", subject: "Mathe", cards: [{ front: "a", back: "b" }] };
+  const first = apply(state, create, now);
+  assert.equal(first.decks[0].id, newId);
+  assert.deepEqual([first.decks[0].examDate, first.decks[0].subject], ["2027-01-07", "Mathe"]);
+  assert.deepEqual(apply(first, create, now).decks, first.decks, "dieselbe Karte, dieselben Kennungen");
+  const more = apply(first, { ...create, cards: [{ front: "a", back: "b" }, { front: "c", back: "d" }] }, now);
+  assert.equal(more.decks.length, first.decks.length, "weitergeschrieben statt doppelt angelegt");
+  assert.equal(more.decks[0].cards.length, 2);
+  assert.equal(first.decks[0].cards.length, 1, "der vorherige Stand bleibt unberührt");
+});
+
+test("Der Editor überschreibt Datum und Fach nur, wenn er sie mitschickt", () => {
+  const { state, deck } = setup(1);
+  const s = apply(state, { type: "setDeckMeta", deckId: deck.id, examDate: "2027-01-07", subject: "Mathe" }, now);
+  const edit = { type: "save", deckId: deck.id, title: "Umbenannt", base: deckDigest(deck), cards: deck.cards } as const;
+  const kept = apply(s, edit, now).decks[0];
+  assert.deepEqual([kept.title, kept.examDate, kept.subject], ["Umbenannt", "2027-01-07", "Mathe"]);
+  const cleared = apply(s, { ...edit, examDate: null, subject: "" }, now).decks[0];
+  assert.deepEqual([cleared.examDate, cleared.subject], [null, null]);
+  const onlyDate = apply(s, { ...edit, title: deck.title, examDate: "2027-02-01" }, now).decks[0];
+  assert.deepEqual([onlyDate.examDate, onlyDate.subject, onlyDate.cards], ["2027-02-01", "Mathe", s.decks[0].cards]);
 });
 
 test("Rückgängig nimmt genau die letzte Wischbewertung zurück", () => {

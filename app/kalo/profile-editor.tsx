@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { FriendSummary } from "../../lib/social";
 import { Avatar } from "./progress-ui";
 import { Icon } from "./icons";
+import { plural } from "../../lib/plural";
 import { loadImage } from "./picture";
 import { PictureCrop } from "./picture-crop";
 import { PictureMenu } from "./picture-menu";
@@ -40,7 +41,7 @@ export default function ProfileEditor({ profile, friends, busy, mutate, onInvite
     </section>
     <section className="panel flow"><div className="section-head"><h2>Freunde</h2><button className="icon-button" title="Freund einladen" aria-label="Freund einladen" disabled={busy} onClick={onInvite}><Icon kind="plus" /></button></div>
       {friends.length ? <ul className="friend-list">{friends.map(friend => <li key={friend.id}>
-        <Avatar name={friend.name} picture={friend.picture} size={40} /><strong>{friend.name}</strong><span className="friend-streak" aria-label={friend.shared + " Tage gemeinsam"} data-active={friend.shared > 0}><Icon kind="flame" filled={friend.shared > 0} size="s" />{friend.shared}</span>
+        <Avatar name={friend.name} picture={friend.picture} size={40} /><strong>{friend.name}</strong><span className="friend-streak" aria-label={plural(friend.shared, "Tag", "Tage") + " gemeinsam"} data-active={friend.shared > 0}><Icon kind="flame" filled={friend.shared > 0} size="s" />{friend.shared}</span>
         <button className="icon-button" aria-label={friend.name + " entfernen"} title="Freund entfernen" disabled={busy} onClick={() => onRemove(friend)}><Icon kind="close" /></button>
       </li>)}</ul> : <button className="button" disabled={busy} onClick={onInvite}><Icon kind="people" /> Freund einladen</button>}
     </section>

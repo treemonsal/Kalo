@@ -2,9 +2,9 @@
 
 import type { Deck, Workspace } from "../../lib/learning";
 import { lastUsed, unusedDecks } from "../../lib/progress";
+import { plural } from "../../lib/plural";
 import { Icon } from "./icons";
 import { Sheet } from "./sheet";
-import { plural } from "./types";
 
 export type Room = { used: number; limit: number };
 /** From here on the app suggests tidying up, long before saving would fail. */

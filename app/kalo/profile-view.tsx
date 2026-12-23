@@ -5,10 +5,10 @@ import type { Workspace } from "../../lib/learning";
 import { badgeDay, badges, badgeText, records, type Badge } from "../../lib/badges";
 import { calendar, sitting, streak } from "../../lib/progress";
 import type { FriendSummary } from "../../lib/social";
+import { plural } from "../../lib/plural";
 import { Icon } from "./icons";
 import { Avatar } from "./progress-ui";
 import { Sheet } from "./sheet";
-import { plural } from "./types";
 
 type Props = {
   workspace: Workspace; now: number; profile: { name: string; picture: string | null; custom: boolean };
@@ -49,14 +49,14 @@ export default function ProfileView({ workspace, now, profile, friends, onSets }
       <h1 className="profile-title">{profile.name}</h1>
       <ul className="profile-metrics">
         {/* Each number keeps a short word: after a week away, a bare icon with a number says nothing. */}
-        <li><button onClick={onSets} aria-label={workspace.decks.length + " Sets anzeigen"}><span className="metric-value"><Icon kind="library" />{workspace.decks.length}</span><small>Sets</small></button></li>
-        <li><span className="metric-value"><Icon kind="cards" />{cards}</span><small>Karten</small></li>
+        <li><button onClick={onSets} aria-label={plural(workspace.decks.length, "Set", "Sets") + " anzeigen"}><span className="metric-value"><Icon kind="library" />{workspace.decks.length}</span><small>{workspace.decks.length === 1 ? "Set" : "Sets"}</small></button></li>
+        <li><span className="metric-value"><Icon kind="cards" />{cards}</span><small>{cards === 1 ? "Karte" : "Karten"}</small></li>
         <li data-active={days > 0}><span className="metric-value"><Icon kind="flame" filled={days > 0} />{days}</span><small>{days === 1 ? "Tag Streak" : "Tage Streak"}</small></li>
       </ul>
     </section>
     {cards > 0 && <section aria-labelledby="calendar"><div className="section-head"><h2 id="calendar">Lernkalender</h2></div>
       {/* The fill shows how much of the goal was done, a full day is solid, a covered rest day has a dashed edge. */}
-      <div className="calendar" role="img" aria-label={"Tagesziel erreicht an " + month.filter(day => day.reached).length + " Tagen der letzten fünf Wochen"}>
+      <div className="calendar" role="img" aria-label={"Tagesziel erreicht an " + plural(month.filter(day => day.reached).length, "Tag", "Tagen") + " der letzten fünf Wochen"}>
         {["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map(day => <small key={day}>{day}</small>)}
         {month.map(day => <span key={day.key} data-reached={day.reached || undefined} data-rest={day.rest || undefined} data-today={day.today || undefined} data-future={day.future || undefined}
           style={{ "--share": day.share } as React.CSSProperties}>{Number(day.key.slice(8))}</span>)}</div>
@@ -68,7 +68,7 @@ export default function ProfileView({ workspace, now, profile, friends, onSets }
       {shown && <BadgeSheet badge={shown} workspace={workspace} now={now} onClose={() => setShown(null)} />}
     </section>}
     {friends.length > 0 && <section className="profile-friends" aria-labelledby="friends"><div className="section-head"><h2 id="friends">Freunde</h2></div><div className="friend-tiles">{friends.map(friend =>
-      <div key={friend.id} className="friend-tile"><Avatar name={friend.name} picture={friend.picture} size={44} /><span>{friend.name}</span><span className="friend-streak" aria-label={friend.shared + " Tage gemeinsam"} data-active={friend.shared > 0}><Icon kind="flame" filled={friend.shared > 0} size="s" />{friend.shared}</span></div>
+      <div key={friend.id} className="friend-tile"><Avatar name={friend.name} picture={friend.picture} size={44} /><span>{friend.name}</span><span className="friend-streak" aria-label={plural(friend.shared, "Tag", "Tage") + " gemeinsam"} data-active={friend.shared > 0}><Icon kind="flame" filled={friend.shared > 0} size="s" />{friend.shared}</span></div>
     )}</div></section>}
   </div>;
 }

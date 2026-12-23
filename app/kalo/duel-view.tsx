@@ -22,6 +22,8 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
   const [answers, setAnswers] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  /** Without its result on the server a finished duel does not count for the others. */
+  const [sending, setSending] = useState<"idle" | "busy" | "failed">("idle");
   const started = useRef(0);
 
   useEffect(() => {
@@ -42,21 +44,27 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
     return () => window.clearInterval(timer);
   }, [phase]);
 
+  async function send(given: string[], ms: number) {
+    setSending("busy");
+    const result = await mutate({ type: "duelResult", token, answers: given, ms }, { silent: true, queue: true });
+    setSending(result?.duel ? "idle" : "failed");
+    if (result?.duel) { setDuel(result.duel); play(result.duel.place === 0 ? "goal" : "correct"); }
+  }
+
   function pick(option: string) {
     if (!duel || picked !== null) return;
     const question = duel.questions[index];
     setPicked(option);
     play(option === question.answer ? "correct" : "wrong");
     const next = [...answers, option];
-    window.setTimeout(async () => {
+    window.setTimeout(() => {
       setPicked(null);
       setAnswers(next);
       if (index + 1 < duel.questions.length) { setIndex(index + 1); return; }
       const ms = Date.now() - started.current;
       setElapsed(ms);
       setPhase("done");
-      const result = await mutate({ type: "duelResult", token, answers: next, ms });
-      if (result?.duel) { setDuel(result.duel); play(result.duel.place === 0 ? "goal" : "correct"); }
+      void send(next, ms);
     }, 450);
   }
 
@@ -94,7 +102,8 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
     </LearnPanel></LearnScreen>;
 
   return <LearnScreen {...screen}
-    main={<button className="button primary" onClick={() => onShare(token, duel.title)}><Icon kind="share" /> Herausfordern</button>}
+    main={sending === "failed" ? <button className="button primary" onClick={() => void send(answers, elapsed)}><Icon kind="repeat" /> Erneut versuchen</button>
+      : <button className="button primary" onClick={() => onShare(token, duel.title)}><Icon kind="share" /> Herausfordern</button>}
     more={<button className="text-button" onClick={onHome}>Zu Home</button>}>
     <LearnPanel className="milestone" steady="done">
       {duel.place !== null && <Mascot scene={duel.place === 0 ? "cheer" : "sad"} size={96} />}
@@ -102,6 +111,8 @@ export default function DuelView({ token, mutate, onHome, onShare }: Props) {
       <ol className="duel-results">{duel.results.map((result, i) => <li key={result.name + i} data-first={i === 0} data-own={i === duel.place || undefined}>
         <span className="duel-rank">{i + 1}</span><strong>{i === duel.place ? "Du" : result.name}</strong><span>{result.correct}/{duel.questions.length} · {seconds(result.ms)}</span>
       </li>)}</ol>
-      {!duel.results.length && <p>Ergebnis wird gespeichert …</p>}
+      {sending === "idle" && duel.place === null && <p>Bei diesem Duell haben schon {duel.results.length} Leute mitgemacht. Dein Ergebnis zählt nicht mehr dazu.</p>}
+      {sending === "busy" && <p role="status">Ergebnis wird gespeichert …</p>}
+      {sending === "failed" && <p className="error-text" role="alert">Dein Ergebnis ist noch nicht gespeichert. Prüfe die Verbindung und versuche es nochmals.</p>}
     </LearnPanel></LearnScreen>;
 }

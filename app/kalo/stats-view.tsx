@@ -2,6 +2,7 @@
 
 import { dayOf, type Deck, type Workspace } from "../../lib/learning";
 import { goalOf, learningTime, sitting, streak, week } from "../../lib/progress";
+import { plural } from "../../lib/plural";
 import { Icon } from "./icons";
 import { MasteryRing, SubjectLevels } from "./progress-ui";
 
@@ -22,7 +23,7 @@ export default function StatsView({ workspace, now, onOpenDeck }: { workspace: W
     <header className="page-head"><h1>Statistik</h1></header>
 
     <div className="stat-grid">
-      <div className="stat-tile" aria-label={current.days + " Tage Streak"} title="Streak"><span className="flame" data-on={current.days > 0}><Icon kind="flame" filled={current.days > 0} /></span><strong>{current.days}</strong><small>{current.days === 1 ? "Tag Streak" : "Tage Streak"}</small></div>
+      <div className="stat-tile" aria-label={plural(current.days, "Tag Streak", "Tage Streak")} title="Streak"><span className="flame" data-on={current.days > 0}><Icon kind="flame" filled={current.days > 0} /></span><strong>{current.days}</strong><small>{current.days === 1 ? "Tag Streak" : "Tage Streak"}</small></div>
       <div className="stat-tile" aria-label={summary.cards + " Karten bearbeitet"} title="Bearbeitete Karten"><Icon kind="cards" /><strong>{summary.cards}</strong><small>Karten diese Woche</small></div>
       <div className="stat-tile" aria-label={summary.secured + " Karten gelernt"} title="Gelernte Karten"><Icon kind="sparkle" /><strong>{summary.secured}</strong><small>Neu gelernt</small></div>
       <div className="stat-tile" aria-label={accuracy === null ? "Noch keine bewerteten Antworten" : accuracy + " Prozent richtig"} title="Richtige Antworten"><Icon kind="target" /><strong>{accuracy === null ? "–" : accuracy + "%"}</strong><small>Richtig beim Abfragen</small></div>
@@ -34,7 +35,7 @@ export default function StatsView({ workspace, now, onOpenDeck }: { workspace: W
       <div className="week-bars" role="img" aria-label={"Punkte von Montag bis Sonntag: " + summary.days.map(item => item.points).join(", ") + ". Tagesziel " + goal + " Punkte."}>
         <span className="goal-mark" style={{ bottom: "calc(22px + (100% - 22px) * " + goal / top + ")" }} aria-hidden="true"><span className="goal-number">{goal}</span></span>
         {summary.days.map(item => <span key={item.key} className="week-bar" data-reached={item.reached} data-today={item.key === dayOf(now)}>
-          <i style={{ height: Math.max(2, (item.points / top) * 100) + "%" }} title={item.cards + " Karten bearbeitet · " + item.points + " Punkte"}>
+          <i style={{ height: Math.max(2, (item.points / top) * 100) + "%" }} title={plural(item.cards, "Karte", "Karten") + " bearbeitet · " + plural(item.points, "Punkt", "Punkte")}>
             {/* The number sits on its bar, so even a single day of data reads at a glance. */}
             {item.points > 0 && <b aria-hidden="true">{item.points}</b>}</i>
           <small>{weekday.format(Date.parse(item.key + "T12:00:00Z"))}</small>

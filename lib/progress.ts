@@ -1,5 +1,6 @@
-import { HISTORY_DAYS, DEFAULT_GOAL, LEARN_UNIT, dayOf, dueCards, lapsed, secure, type Day, type Deck, type Direction, type Workspace } from "./learning.ts";
+import { HISTORY_DAYS, DEFAULT_GOAL, LEARN_UNIT, dayOf, dueAt, dueCards, lapsed, secure, type Day, type Deck, type Direction, type Workspace } from "./learning.ts";
 import { MISSED_DAYS } from "./mascot.ts";
+import { plural } from "./plural.ts";
 
 const DAY = 86_400_000;
 /** Cards that sit, needed for each subject level. Level 1 starts at zero. */
@@ -168,6 +169,28 @@ export function homeDecks(state: Workspace, now: number) {
   return state.decks.filter(deck => !deck.examDate || deck.examDate > today);
 }
 
+export type DueSet = { deck: Deck; side: Direction; count: number; oldest: number };
+/** Home and the tiles at a glance: what is due where, and when the next card comes back. Looks at every card of the account. */
+export function overview(state: Workspace | undefined, now: number) {
+  const dueByDeck = new Map<string, number>();
+  if (!state) return { decks: [] as Deck[], dueSets: [] as DueSet[], dueCount: 0, dueByDeck, nextReview: Infinity };
+  const due = state.decks.flatMap(deck => (["front", "back"] as const).flatMap((side): DueSet[] => {
+    const cards = dueCards(state, deck.cards, side, now);
+    return cards.length ? [{ deck, side, count: cards.length, oldest: cards[0].due }] : [];
+  })).sort((a, b) => a.oldest - b.oldest);
+  for (const item of due) dueByDeck.set(item.deck.id, (dueByDeck.get(item.deck.id) ?? 0) + item.count);
+  const decks = homeDecks(state, now);
+  const onHome = new Set(decks.map(deck => deck.id));
+  const cardsOnHome = new Set(decks.flatMap(deck => deck.cards.map(card => card.id)));
+  const dueSets = due.filter(item => onHome.has(item.deck.id));
+  const nextReview = Object.keys(state.reviews).reduce((next, key) => {
+    if (!cardsOnHome.has(key.split(":")[0])) return next;
+    const at = dueAt(state, key, now);
+    return at > now ? Math.min(next, at) : next;
+  }, Infinity);
+  return { decks, dueSets, dueCount: dueSets.reduce((total, item) => total + item.count, 0), dueByDeck, nextReview };
+}
+
 /** When each set was last used: card passes and reviews count. Sets nobody has opened yet are missing. */
 export function lastUsed(state: Workspace, decks = state.decks) {
   const owner = new Map<string, string>();
@@ -224,7 +247,8 @@ export type Step =
   | { kind: "cram"; deckId: string; direction: Direction; count: number; label: string; detail: string }
   | { kind: "done"; label: string; detail: string };
 
-const minutes = (cards: number) => Math.max(1, Math.round(cards * 0.3));
+/** About how long that many cards take, in minutes. */
+export const reviewMinutes = (cards: number) => Math.max(1, Math.round(cards * 0.3));
 
 /**
  * The most useful next thing to do, so a finished unit never ends in a dead end:
@@ -238,12 +262,12 @@ export function nextStep(state: Workspace, now: number, focusDeckId?: string, de
   const due = decks.flatMap(deck => (["front", "back"] as const).map(direction => ({ deck, direction, count: dueCards(state, deck.cards, direction, now).length })))
     .filter(item => item.count > 0).sort((a, b) => b.count - a.count)[0];
   if (due) return { kind: "review", deckId: due.deck.id, direction: due.direction, count: due.count,
-    label: due.count + " fällige Karten in " + due.deck.title, detail: "Etwa " + minutes(due.count) + " Minuten" };
+    label: plural(due.count, "fällige Karte", "fällige Karten") + " in " + due.deck.title, detail: "Etwa " + plural(reviewMinutes(due.count), "Minute", "Minuten") };
 
   const exam = decks.map(deck => ({ deck, days: examIn(deck, now), open: openCards(state, deck).length }))
     .filter(item => item.days !== null && item.days <= 14 && item.open > 0).sort((a, b) => a.days! - b.days!)[0];
   if (exam) return { kind: "learn", deckId: exam.deck.id, count: Math.min(LEARN_UNIT, exam.open),
-    label: "Für die Prüfung: " + exam.deck.title, detail: (exam.days === 0 ? "Prüfung heute" : "Noch " + exam.days + (exam.days === 1 ? " Tag" : " Tage")) + " · " + exam.open + " Karten offen" };
+    label: "Für die Prüfung: " + exam.deck.title, detail: (exam.days === 0 ? "Prüfung heute" : "Noch " + plural(exam.days!, "Tag", "Tage")) + " · " + plural(exam.open, "Karte", "Karten") + " offen" };
 
   const focus = decks.find(deck => deck.id === (focusDeckId ?? session?.deckId));
   const ordered = focus ? [focus, ...decks.filter(deck => deck !== focus)] : decks;
@@ -252,20 +276,20 @@ export function nextStep(state: Workspace, now: number, focusDeckId?: string, de
   if (focus) {
     const shaky = (state.mistakes[focus.id + ":front"] ?? []).length;
     if (ahead?.deck === focus) return { kind: "learn", deckId: focus.id, count: Math.min(LEARN_UNIT, ahead.open),
-      label: "Nächste Einheit " + focus.title, detail: Math.min(LEARN_UNIT, ahead.open) + (ahead.open === 1 ? " Karte" : " Karten") + " · etwa " + minutes(LEARN_UNIT * 3) + " Minuten" };
-    if (shaky) return { kind: "cram", deckId: focus.id, direction: "front", count: shaky, label: shaky + " wacklige Karten pauken", detail: focus.title };
+      label: "Nächste Einheit " + focus.title, detail: plural(Math.min(LEARN_UNIT, ahead.open), "Karte", "Karten") + " · etwa " + plural(reviewMinutes(LEARN_UNIT * 3), "Minute", "Minuten") };
+    if (shaky) return { kind: "cram", deckId: focus.id, direction: "front", count: shaky, label: plural(shaky, "wacklige Karte", "wacklige Karten") + " pauken", detail: focus.title };
   }
   if (ahead) return { kind: "learn", deckId: ahead.deck.id, count: Math.min(LEARN_UNIT, ahead.open),
-    label: "Weiter mit " + ahead.deck.title, detail: ahead.open + " Karten noch nicht sicher" };
+    label: "Weiter mit " + ahead.deck.title, detail: plural(ahead.open, "Karte", "Karten") + " noch nicht sicher" };
   return { kind: "done", label: "Alles erledigt", detail: "Alle Karten sitzen. Die nächsten kommen, wenn sie fällig sind." };
 }
 
 const hourFormatter = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" });
 
-/** The greeting on Home, by the clock in Zurich. */
 /** The hour in Zurich. */
 export const hourOf = (now: number) => Number(hourFormatter.format(now));
 
+/** The greeting on Home, by the clock in Zurich. */
 export function dayGreeting(now: number) {
   const hour = hourOf(now);
   return hour >= 5 && hour < 11 ? "Guten Morgen" : hour >= 11 && hour < 17 ? "Guten Tag" : hour >= 17 && hour < 23 ? "Guten Abend" : "Hallo";
@@ -278,7 +302,7 @@ export function dayNote(state: Workspace, now: number) {
   if (!state.decks.length) return "Schön, dass du da bist.";
   if (daysAway(state, now) >= MISSED_DAYS) return "Kalo hat dich vermisst.";
   if (left <= 0) return current.days > 1 ? "Tagesziel erreicht, " + current.days + " Tage in Folge." : "Tagesziel erreicht.";
-  const points = left + (left === 1 ? " Punkt" : " Punkte");
+  const points = plural(left, "Punkt", "Punkte");
   if (current.atRisk) return "Noch " + points + " für Tag " + (current.days + 1) + " deines Streaks.";
   return dayStats(state, dayOf(now)).points > 0 ? "Noch " + points + " bis zum Tagesziel." : "Was lernst du heute?";
 }

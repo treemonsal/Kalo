@@ -2,8 +2,8 @@
 
 import { dayOf, type Workspace } from "../../lib/learning";
 import { dayStats, goalOf, levels, streak, week, type Step } from "../../lib/progress";
+import { plural } from "../../lib/plural";
 import { Icon } from "./icons";
-import { plural } from "./types";
 import { finePointer } from "./motion";
 
 
@@ -43,7 +43,7 @@ export function DailyHero({ workspace, now, onGoal }: { workspace: Workspace; no
     <button className="hero-goal" onClick={onGoal} aria-label={"Tagesziel ändern, " + today.points + " von " + goal + " Punkten"} title="Tagesziel" data-done={today.points >= goal}>
       <Icon kind="target" /><strong>{today.points}<span className="metric-goal">/{goal} Punkte</span></strong>
     </button>
-    <div className="hero-streak" data-active={current.days > 0} aria-label={current.days + " Tage Streak"} title="Streak">
+    <div className="hero-streak" data-active={current.days > 0} aria-label={plural(current.days, "Tag Streak", "Tage Streak")} title="Streak">
       <span className="flame"><Icon kind="flame" filled={current.days > 0} /></span><strong>{current.days}<span className="metric-goal"> {current.days === 1 ? "Tag" : "Tage"}</span></strong>
     </div>
     <div className="hero-week" role="img" aria-label={"Tagesziel erreicht an " + days.filter(day => day.reached).length + " von 7 Tagen dieser Woche"}>
@@ -55,8 +55,8 @@ export function DailyHero({ workspace, now, onGoal }: { workspace: Workspace; no
 /** The next step in a few words: what and how much, so one more round feels small and concrete. */
 export function stepAction(step: Step) {
   if (step.kind === "learn") return step.count === 1 ? "Nächste Karte lernen" : "Nächste " + step.count + " Karten";
-  if (step.kind === "review") return step.count + " fällige wiederholen";
-  if (step.kind === "cram") return step.count + " wacklige pauken";
+  if (step.kind === "review") return plural(step.count, "fällige Karte", "fällige Karten") + " wiederholen";
+  if (step.kind === "cram") return plural(step.count, "wacklige Karte", "wacklige Karten") + " pauken";
   if (step.kind === "resume") return "Runde fortsetzen";
   return step.label;
 }
@@ -74,10 +74,10 @@ export function nextDock(step: Step, deckId: string, onStep: (step: Step) => voi
 export function GoalBanner({ workspace, now }: { workspace: Workspace; now: number }) {
   const goal = goalOf(workspace);
   const today = dayStats(workspace, dayOf(now));
-  if (today.points < goal) return <p className="goal-line" aria-label={goal - today.points + " Punkte bis zum Tagesziel"}><GoalRing points={today.points} goal={goal} size={36} /><span>Noch {goal - today.points} bis zum Tagesziel</span></p>;
+  if (today.points < goal) return <p className="goal-line" aria-label={plural(goal - today.points, "Punkt", "Punkte") + " bis zum Tagesziel"}><GoalRing points={today.points} goal={goal} size={36} /><span>Noch {goal - today.points} bis zum Tagesziel</span></p>;
   const current = streak(workspace, now);
   return <p className="goal-line done"><GoalRing points={today.points} goal={goal} size={36} /><span>Tagesziel erreicht</span>
-    <span className="goal-streak"><Icon kind="flame" filled />{current.days} {current.days === 1 ? "Tag" : "Tage"} in Folge</span></p>;
+    <span className="goal-streak"><Icon kind="flame" filled />{plural(current.days, "Tag", "Tage")} in Folge</span></p>;
 }
 
 /** Own picture, or the first letter of the name without one. */

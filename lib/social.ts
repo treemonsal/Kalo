@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apply, choices, dayOf, dueCards, MAX_DECKS, shuffle, type CardInput } from "./learning.ts";
-import { dayStats, goalOf, homeDecks, sharedStreak, streak } from "./progress.ts";
+import { plural } from "./plural.ts";
+import { dayStats, goalOf, homeDecks, sharedStreak, streak, reviewMinutes } from "./progress.ts";
 import { pictureUrl } from "./picture.ts";
 import type { Account, AccountStore, SocialAccount } from "./service.ts";
 
@@ -13,7 +14,7 @@ const key = z.string().uuid();
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const socialShape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("publish"), deckId: key }),
-  z.object({ type: z.literal("importShare"), token: key }),
+  z.object({ type: z.literal("importShare"), token: key, /** The ID of the copy, so a second try after a lost answer does not make another one. */ newId: key.optional() }),
   z.object({ type: z.literal("invitePartner") }),
   z.object({ type: z.literal("acceptPartner"), token: key }),
   z.object({ type: z.literal("leavePartner") }),
@@ -171,13 +172,15 @@ export async function runSocial(store: AccountStore, me: Me, action: SocialActio
       const record = await store.getRecord<Share>("share:" + action.token);
       if (!record) throw new Refusal("Dieser Link ist ungültig oder wurde zurückgezogen.", 404);
       const share = record.data;
-      let deckId = "";
+      const deckId = action.newId ?? crypto.randomUUID();
+      let copied = false;
       const account = await updateAccount(store, me.id, current => {
+        copied = !current.workspace.decks.some(deck => deck.id === deckId);
+        if (!copied) return;
         if (current.workspace.decks.length >= MAX_DECKS) throw new Refusal("Du hast bereits " + MAX_DECKS + " Sets.");
-        current.workspace = apply(current.workspace, { type: "save", title: share.title, cards: share.cards }, now);
-        deckId = current.workspace.decks[0].id;
+        current.workspace = apply(current.workspace, { type: "save", newId: deckId, title: share.title, cards: share.cards }, now);
       });
-      if (share.owner !== me.id) await updateRecord<Share>(store, "share:" + action.token, data => ({ ...data, imports: data.imports + 1 })).catch(() => undefined);
+      if (copied && share.owner !== me.id) await updateRecord<Share>(store, "share:" + action.token, data => ({ ...data, imports: data.imports + 1 })).catch(() => undefined);
       return { status: 200, body: { account, deckId } };
     }
     if (action.type === "invitePartner" || action.type === "inviteFriend") {
@@ -266,7 +269,7 @@ const hour = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour:
 export function notice(account: Account, now: number) {
   const due = dueTotal(account, now);
   const current = streak(account.workspace, now);
-  if (current.atRisk && Number(hour.format(now)) >= 16) return { title: "Dein Streak von " + current.days + (current.days === 1 ? " Tag" : " Tagen") + " endet heute", body: "Ein paar Karten reichen, um ihn zu halten." };
-  if (due) return { title: due + (due === 1 ? " Karte ist fällig" : " Karten sind fällig"), body: "Das sind etwa " + Math.max(1, Math.round(due * 0.3)) + " Minuten." };
+  if (current.atRisk && Number(hour.format(now)) >= 16) return { title: "Dein Streak von " + plural(current.days, "Tag", "Tagen") + " endet heute", body: "Ein paar Karten reichen, um ihn zu halten." };
+  if (due) return { title: plural(due, "Karte ist fällig", "Karten sind fällig"), body: "Das sind etwa " + plural(reviewMinutes(due), "Minute", "Minuten") + "." };
   return { title: "Kalo", body: "Zeit für eine kurze Lerneinheit." };
 }

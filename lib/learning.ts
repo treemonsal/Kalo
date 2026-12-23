@@ -4,6 +4,8 @@ import "ts-fsrs/models/fsrs-7";
 import { z } from "zod";
 import { canon, closest, forms, misses } from "./spelling.ts";
 
+/** What one set holds, and with it one round and one pass through its cards. */
+export const MAX_CARDS = 400;
 const side = z.string().trim().min(1).max(1500);
 const key = z.string().uuid();
 export const cardInput = z.object({
@@ -15,13 +17,13 @@ export const cardInput = z.object({
 });
 export const deckInput = z.object({
   title: z.string().trim().min(1).max(120),
-  cards: z.array(cardInput).min(1).max(400),
+  cards: z.array(cardInput).min(1).max(MAX_CARDS),
 });
 const cardShape = cardInput.extend({ id: key });
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const detailShape = { examDate: dateKey.nullable().optional(), subject: z.string().trim().max(40).nullable().optional() };
 const deckShape = deckInput.extend({
-  id: key, cards: z.array(cardShape).min(1).max(400),
-  examDate: dateKey.nullable().optional(), subject: z.string().trim().max(40).nullable().optional(),
+  id: key, cards: z.array(cardShape).min(1).max(MAX_CARDS), ...detailShape,
   /** Typed answers have to be spelled exactly. Missing means the usual, relaxed way. */
   strict: z.boolean().optional(),
 });
@@ -41,9 +43,9 @@ const sessionShape = z.object({
   id: key, deckId: key, mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean(),
   /** Further sets in a mixed review. Questions from several sets interleave, as in an exam. */
   mixed: z.array(key).max(MAX_MIXED).optional(),
-  initial: z.array(key).max(400), queue: z.array(key).max(400), tally: z.record(tallyShape),
-  cursor: z.number().int().min(0).max(400), round: z.number().int().positive(), done: z.boolean(),
-  correct: z.number().int().nonnegative(), mistakes: z.array(key).max(400),
+  initial: z.array(key).max(MAX_CARDS), queue: z.array(key).max(MAX_CARDS), tally: z.record(tallyShape),
+  cursor: z.number().int().min(0).max(MAX_CARDS), round: z.number().int().positive(), done: z.boolean(),
+  correct: z.number().int().nonnegative(), mistakes: z.array(key).max(MAX_CARDS),
   combo: z.number().int().nonnegative().optional(), best: z.number().int().nonnegative().optional(),
   dueOnly: z.boolean().optional(),
 });
@@ -71,17 +73,16 @@ const lastSortShape = z.object({
 });
 /** Where someone stands in the card mode of a set, so leaving and coming back continues the same pass. */
 const passShape = z.object({
-  filter: filterShape, order: z.array(key).max(400), index: z.number().int().min(0).max(400),
-  known: z.array(key).max(400), later: z.array(key).max(400), done: z.boolean(), updated: z.number(),
+  filter: filterShape, order: z.array(key).max(MAX_CARDS), index: z.number().int().min(0).max(MAX_CARDS),
+  known: z.array(key).max(MAX_CARDS), later: z.array(key).max(MAX_CARDS), done: z.boolean(), updated: z.number(),
 });
-export type Pass = z.infer<typeof passShape>;
 export const MAX_PASSES = 40;
 export const passKey = (deckId: string, direction: Direction) => deckId + ":" + direction;
 
 export const workspaceShape = z.object({
   decks: z.array(deckShape).max(MAX_DECKS), session: sessionShape.nullable(),
   pausedSessions: z.array(sessionShape).optional(),
-  reviews: z.record(reviewShape), progress: z.record(tallyShape), mistakes: z.record(z.array(key).max(400)),
+  reviews: z.record(reviewShape), progress: z.record(tallyShape), mistakes: z.record(z.array(key).max(MAX_CARDS)),
   lastSort: lastSortShape.nullable().optional(),
   earlierSorts: z.array(lastSortShape).max(399).optional(),
   passes: z.record(passShape).optional(),
@@ -104,8 +105,12 @@ type Review = z.infer<typeof reviewShape>;
 
 const position = { sessionId: key, cursor: z.number().int().nonnegative() };
 export const actionShape = z.discriminatedUnion("type", [
-  deckInput.extend({ type: z.literal("save"), deckId: key.optional(), draftId: key.optional(), base: z.string().max(20).optional(),
-    cards: z.array(cardInput.extend({ id: key.optional() })).min(1).max(400) }),
+  /**
+   * `deckId` changes a set, `newId` is the ID a new one gets: a second try after a lost answer finds the set again.
+   * Exam date and subject stay as they are when they are missing.
+   */
+  deckInput.extend({ type: z.literal("save"), deckId: key.optional(), newId: key.optional(), draftId: key.optional(), base: z.string().max(20).optional(), ...detailShape,
+    cards: z.array(cardInput.extend({ id: key.optional() })).min(1).max(MAX_CARDS) }),
   z.object({ type: z.literal("delete"), deckId: key }),
   /** Every card of the set counts as new again. Points, streak, stars and the cards themselves stay. */
   z.object({ type: z.literal("resetDeck"), deckId: key }),
@@ -116,7 +121,7 @@ export const actionShape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addCard"), deckId: key, front: z.string().trim().min(1).max(1500), back: z.string().trim().min(1).max(1500) }),
   z.object({ type: z.literal("start"), deckId: key, mixed: z.array(key).max(MAX_MIXED).optional(), mode: modeShape, direction: directionShape, filter: filterShape, writing: z.boolean().default(false), dueOnly: z.boolean().optional(),
     /** The round as the device already built it: its ID and its cards in order. Device and server then ask the same questions. */
-    round: z.object({ id: key, cards: z.array(key).max(400), base: z.string().min(1).max(20).optional() }).optional() }),
+    round: z.object({ id: key, cards: z.array(key).max(MAX_CARDS), base: z.string().min(1).max(20).optional() }).optional() }),
   z.object({ type: z.literal("continueLearn"), sessionId: key, nextSessionId: key.optional(), base: z.string().min(1).max(20).optional() }),
   z.object({ type: z.literal("resumeSession"), sessionId: key }),
   z.object({ type: z.literal("answer"), ...position, round: z.number().int().positive(), answer: z.string().max(3000), self: z.boolean().optional() }),
@@ -124,9 +129,9 @@ export const actionShape = z.discriminatedUnion("type", [
   z.object({ type: z.literal("sortCard"), deckId: key, cardId: key, direction: directionShape, known: z.boolean(), sortId: key.optional(), previousSortId: key.optional() }),
   z.object({ type: z.literal("undoSort"), sortId: key }),
   z.object({ type: z.literal("cardPass"), deckId: key, direction: directionShape, filter: filterShape,
-    order: z.array(key).max(400), index: z.number().int().min(0).max(400), known: z.array(key).max(400), later: z.array(key).max(400), done: z.boolean() }),
+    order: z.array(key).max(MAX_CARDS), index: z.number().int().min(0).max(MAX_CARDS), known: z.array(key).max(MAX_CARDS), later: z.array(key).max(MAX_CARDS), done: z.boolean() }),
   z.object({ type: z.literal("setGoal"), goal: z.number().int().min(5).max(200) }),
-  z.object({ type: z.literal("setDeckMeta"), deckId: key, examDate: dateKey.nullable().optional(), subject: z.string().trim().max(40).nullable().optional(), strict: z.boolean().optional() }),
+  z.object({ type: z.literal("setDeckMeta"), deckId: key, ...detailShape, strict: z.boolean().optional() }),
   z.object({ type: z.literal("restore"), data: workspaceShape }),
 ]);
 export type Action = z.input<typeof actionShape>;
@@ -200,6 +205,10 @@ function hash(text: string) {
 export function deckDigest(deck: Pick<Deck, "title" | "cards">) {
   return hash(JSON.stringify([deck.title, deck.cards.map(c => [c.id, c.front, c.back, c.frontAliases, c.backAliases, ...(c.examples ? [c.examples] : [])])])).toString(36);
 }
+
+/** Everything the editor writes, without the IDs that only the server gives. */
+const wording = (deck: { title: string; cards: z.infer<typeof cardInput>[] }) =>
+  JSON.stringify([deck.title, deck.cards.map(c => [c.front, c.back, c.frontAliases, c.backAliases, c.examples ?? ""])]);
 
 /** Help text edits do not change the question that a saved swipe rating refers to. */
 export function cardLearningDigest(card: Card) {
@@ -298,6 +307,12 @@ export function readText(bytes: Uint8Array) {
   catch { return new TextDecoder("windows-1252").decode(bytes); }
 }
 
+/** What separates the two columns, judged by the first line with text. A tab never belongs to a word, so it wins. */
+export function guessSeparator(text: string): ImportSeparator {
+  const line = text.split(/\r\n?|\n/).find(item => item.trim()) ?? "";
+  return (["\t", ";", ","] as const).find(item => line.includes(item)) ?? "\t";
+}
+
 export function parseImport(text: string, separator: ImportSeparator = "\t") {
   const cards: CardInput[] = [];
   const errors: number[] = [];
@@ -308,7 +323,7 @@ export function parseImport(text: string, separator: ImportSeparator = "\t") {
   for (const { fields, line, invalid } of rows) {
     if (!invalid && fields.length === 1 && !fields[0].trim()) continue;
     const parsed = cardInput.safeParse({ front: fields[0], back: fields[1] });
-    if (invalid || fields.length !== 2 || !parsed.success || cards.length >= 400) errors.push(line);
+    if (invalid || fields.length !== 2 || !parsed.success || cards.length >= MAX_CARDS) errors.push(line);
     else cards.push(parsed.data);
   }
   return { cards, errors };
@@ -480,6 +495,13 @@ export function dueAt(state: Workspace, key: string, now: number) {
   return review ? dueOf(review, refreshes(state.decks, now).get(key.slice(0, key.lastIndexOf(":")))) : Infinity;
 }
 
+/** The cards of a set in the chosen selection. */
+export function selectedCards(state: Workspace, deck: Deck, direction: Direction, filter: Filter) {
+  if (filter === "all") return deck.cards;
+  const recent = state.mistakes[reviewKey(deck.id, direction)] ?? [];
+  return deck.cards.filter(card => filter === "starred" ? card.starred : recent.includes(card.id));
+}
+
 export function dueCards(state: Workspace, cards: Card[], direction: Direction, now: number) {
   return cards.flatMap(card => {
     const due = dueAt(state, reviewKey(card.id, direction), now);
@@ -516,6 +538,12 @@ export function previewIntervals(state: Workspace, cardId: string, direction: Di
   return ([1, 2, 3, 4] as Grade[]).map(grade => dueOf(schedule(state.reviews[id], id, grade, now), refresh) - now);
 }
 
+/** Undefined leaves a value as it is, null or an empty subject removes it. */
+function setDetails(deck: Deck, details: Pick<Deck, "examDate" | "subject">) {
+  if (details.examDate !== undefined) deck.examDate = details.examDate;
+  if (details.subject !== undefined) deck.subject = details.subject || null;
+}
+
 function clearCard(state: Workspace, id: string) {
   for (const direction of ["front", "back"] as const) {
     delete state.reviews[reviewKey(id, direction)];
@@ -547,6 +575,8 @@ function checkBackup(state: Workspace) {
 
 /** The only actions that change a set itself. All others share the card texts with the previous state. */
 const EDITS_DECKS: ReadonlySet<string> = new Set(["save", "setDeckMeta", "addExample", "addCard", "star"]);
+/** The set a save is about. A new one exists already when its first answer got lost on the way. */
+export const savedDeckId = (action: { deckId?: string; newId?: string }) => action.deckId ?? action.newId;
 /**
  * A copy that apply may change without touching the previous state. Copying every card text on every swipe made
  * large accounts stutter: entries of `reviews` and `progress` are only ever replaced, so a flat copy is enough. Of the
@@ -559,15 +589,17 @@ function draftOf(previous: Workspace, edited: string | undefined): Workspace {
 
 export function apply(previous: Workspace, raw: Action, now: number, order: Shuffle = shuffle): Workspace {
   const action = actionShape.parse(raw);
-  const state = draftOf(previous, EDITS_DECKS.has(action.type) && "deckId" in action ? action.deckId : undefined);
+  const state = draftOf(previous, action.type === "save" ? savedDeckId(action) : EDITS_DECKS.has(action.type) && "deckId" in action ? action.deckId : undefined);
   if (action.type === "restore") {
     checkBackup(action.data);
     delete action.data.earlierSorts;
     return { ...action.data, lastSort: null };
   }
   if (action.type === "save") {
-    const old = state.decks.find(d => d.id === action.deckId);
+    const old = state.decks.find(d => d.id === savedDeckId(action));
     if (action.deckId && !old) throw new Error("Dieses Set wurde nicht gefunden.");
+    // The same words again: the first answer got lost, or only the exam date or the subject is new. The cards stay as they are.
+    if (old && wording(old) === wording(action)) { setDetails(old, action); return state; }
     if (old && action.base && action.base !== deckDigest(old)) {
       throw new ConflictError("Dieses Set wurde inzwischen auf einem anderen Gerät geändert. Kopiere deine Änderungen und öffne den Editor neu.");
     }
@@ -595,11 +627,14 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       }
       old.title = action.title;
       old.cards = cards;
+      setDetails(old, action);
       const uses = (s: Session) => s.deckId === old.id || Boolean(s.mixed?.includes(old.id));
       if (state.session && uses(state.session) && changed.length) state.session = null;
       if (changed.length && state.pausedSessions) state.pausedSessions = state.pausedSessions.filter(s => !uses(s));
     } else {
-      state.decks = [{ id: crypto.randomUUID(), title: action.title, cards }, ...state.decks];
+      const created: Deck = { id: action.newId ?? crypto.randomUUID(), title: action.title, cards };
+      setDetails(created, action);
+      state.decks = [created, ...state.decks];
     }
     return state;
   }
@@ -641,8 +676,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   if (action.type === "setDeckMeta") {
     const deck = state.decks.find(item => item.id === action.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
-    if (action.examDate !== undefined) deck.examDate = action.examDate;
-    if (action.subject !== undefined) deck.subject = action.subject || null;
+    setDetails(deck, action);
     if (action.strict) deck.strict = true;
     else if (action.strict === false) delete deck.strict;
     return state;
@@ -657,7 +691,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   if (action.type === "addCard") {
     const deck = state.decks.find(item => item.id === action.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
-    if (deck.cards.length >= 400) throw new Error("Ein Set hat höchstens 400 Karten.");
+    if (deck.cards.length >= MAX_CARDS) throw new Error("Ein Set hat höchstens " + MAX_CARDS + " Karten.");
     if (!deck.cards.some(card => card.front === action.front && card.back === action.back)) {
       deck.cards.push({ id: crypto.randomUUID(), front: action.front, back: action.back, frontAliases: [], backAliases: [], starred: false });
     }
@@ -733,12 +767,11 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     const config = action.type === "start" ? action : finished!;
     const deck = state.decks.find(d => d.id === config.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
-    const recent = state.mistakes[reviewKey(deck.id, config.direction)] ?? [];
     const built = action.type === "start" ? action.round : undefined;
     if (built && (state.session?.id === built.id || state.pausedSessions?.some(s => s.id === built.id))) throw new Error("Die neue Lernrunde braucht eine eigene ID.");
     let cards = finished
       ? deck.cards.filter(c => finished.initial.includes(c.id) && finished.tally[c.id]?.streak < 2)
-      : deck.cards.filter(c => config.filter === "all" || (config.filter === "starred" ? c.starred : recent.includes(c.id)));
+      : selectedCards(state, deck, config.direction, config.filter);
     // A mixed review interleaves the due cards of several sets, so the answer is not given away by the set it sits in.
     const mixed = action.type === "start" && action.mode === "review" && action.mixed?.length
       ? [...new Set(action.mixed)].filter(id => id !== deck.id && state.decks.some(d => d.id === id)) : undefined;
@@ -749,7 +782,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
     } else if (action.type === "start" && action.mode === "review" && mixed?.length) {
       cards = order([deck, ...mixed.map(id => state.decks.find(d => d.id === id)!)]
         .flatMap(item => reviewQueue(state, item.cards, action.direction, now, action.dueOnly))).slice(0, 400);
-      // A saved session holds at most 400 cards. The remaining due cards stay available for the next round.
+      // A saved session holds at most MAX_CARDS. The remaining due cards stay available for the next round.
     } else if (action.type === "start" && action.mode === "review") cards = reviewQueue(state, cards, action.direction, now, action.dueOnly);
     else if (action.type === "start" && action.mode === "learn") {
       cards = order(cards).filter(c => learnable(state, c.id, action.direction)).slice(0, LEARN_UNIT);

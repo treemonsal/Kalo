@@ -14,7 +14,7 @@
     "db:generate": "drizzle-kit generate",
     "test": "node --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "e2e": "node tests/e2e/app.e2e.mjs"
+    "e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

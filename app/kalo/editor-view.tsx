@@ -2,16 +2,20 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
+import { MAX_CARDS, type Deck } from "../../lib/learning";
 import { Icon } from "./icons";
-import { row, type EditCard, type Editor } from "./types";
+import type { EditCard, Editor } from "./types";
+import { emptyRow } from "./use-editor";
 
 type Props = {
   editor: Editor; busy: boolean; subjects: string[];
+  /** The set as it is stored now. It fills exam date and subject until they are changed here. */
+  saved?: Deck;
   onChange: (update: (editor: Editor) => Editor) => void;
   onSave: (event: FormEvent) => void; onImport: () => void; onImportNew: () => void; onChat: () => void; onDiscard: () => void; onDelete: () => void;
 };
 
-export default function EditorView({ editor, busy, subjects, onChange, onSave, onImport, onImportNew, onChat, onDiscard, onDelete }: Props) {
+export default function EditorView({ editor, saved, busy, subjects, onChange, onSave, onImport, onImportNew, onChat, onDiscard, onDelete }: Props) {
   const list = useRef<HTMLDivElement>(null);
   const [filled] = useState(() => new Set(editor.cards.filter(card => card.examples || card.frontAliases?.length || card.backAliases?.length).map(card => card.row)));
   const isNew = !editor.deckId && !editor.draftId;
@@ -25,7 +29,7 @@ export default function EditorView({ editor, busy, subjects, onChange, onSave, o
   });
   /** The new card comes with the cursor in its first field. In one step with the tap, or the iPhone keeps its keyboard closed. */
   function add() {
-    flushSync(() => onChange(current => ({ ...current, cards: [...current.cards, row()] })));
+    flushSync(() => onChange(current => ({ ...current, cards: [...current.cards, emptyRow()] })));
     list.current?.lastElementChild?.querySelector("textarea")?.focus();
   }
   const lines = (value: string) => value.split("\n").map(s => s.trim()).filter(Boolean);
@@ -39,8 +43,8 @@ export default function EditorView({ editor, busy, subjects, onChange, onSave, o
     </div>}
     <div className="panel editor-title flow"><label>Setname<input required maxLength={120} placeholder="Zum Beispiel Englisch Wortschatz" value={editor.title} onChange={event => onChange(current => ({ ...current, title: event.target.value }))} /></label>
       <div className="meta-panel">
-        <label><span className="label-icon"><Icon kind="calendar" size="s" /> Prüfung</span><input type="date" value={editor.examDate ?? ""} onChange={event => onChange(current => ({ ...current, examDate: event.target.value }))} /></label>
-        <label><span className="label-icon"><Icon kind="library" size="s" /> Fach</span><input list="subjects" value={editor.subject ?? ""} maxLength={40} placeholder="Zum Beispiel W&G" onChange={event => onChange(current => ({ ...current, subject: event.target.value }))} /></label>
+        <label><span className="label-icon"><Icon kind="calendar" size="s" /> Prüfung</span><input type="date" value={editor.examDate ?? saved?.examDate ?? ""} onChange={event => onChange(current => ({ ...current, examDate: event.target.value }))} /></label>
+        <label><span className="label-icon"><Icon kind="library" size="s" /> Fach</span><input list="subjects" value={editor.subject ?? saved?.subject ?? ""} maxLength={40} placeholder="Zum Beispiel W&G" onChange={event => onChange(current => ({ ...current, subject: event.target.value }))} /></label>
         <datalist id="subjects">{subjects.map(item => <option key={item} value={item} />)}</datalist>
       </div>
     </div>
@@ -70,7 +74,7 @@ export default function EditorView({ editor, busy, subjects, onChange, onSave, o
     {/* The minus that closes the page stands at the right end of this row, in the bar of the app. */}
     <div className="actions editor-actions">
       <button className="button primary" disabled={busy}><Icon kind="check" /> Speichern</button>
-      <button type="button" className="button" disabled={editor.cards.length >= 400} onClick={add}><Icon kind="plus" /> Karte</button>
+      <button type="button" className="button" disabled={editor.cards.length >= MAX_CARDS} onClick={add}><Icon kind="plus" /> Karte</button>
     </div>
   </form>;
 }

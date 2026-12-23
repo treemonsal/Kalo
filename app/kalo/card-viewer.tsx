@@ -27,8 +27,8 @@ type Props = {
   /** Asks first, then every card of the set is new again. */
   onReset: () => void;
   onBookmark: (activity: LastActivity | null) => void;
-  /** Saves where this pass stands; immediate when leaving the card mode. */
-  onProgress: (snapshot: PassSnapshot, immediate?: boolean) => void;
+  /** Saves where this pass stands. */
+  onProgress: (snapshot: PassSnapshot) => void;
 };
 
 export default function CardViewer({ confirm, deck, start, direction, workspace, now, onStep, onStar, onSort, onUndo, onProblem, onBack, onHome, onReset, onBookmark, onProgress }: Props) {
@@ -70,17 +70,11 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
   }, [card?.id, deck.id, direction, flipped, sorted, order]);
 
   // The pass is stored on the server, so leaving the set, reloading or switching devices continues here.
-  const snapshot = useRef<PassSnapshot | null>(null);
   useEffect(() => {
-    snapshot.current = { order: visible, index: position, pass, done: sorted };
-    onProgress(snapshot.current);
+    onProgress({ order: visible, index: position, pass, done: sorted });
   // Saved whenever the place in the pass changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order, position, pass, sorted]);
-  // Leaving the card mode saves at once. The latest callback sits in a ref, so this runs only on unmount.
-  const progress = useRef(onProgress);
-  useEffect(() => { progress.current = onProgress; });
-  useEffect(() => () => { if (snapshot.current) progress.current(snapshot.current, true); }, []);
 
   function startOver() {
     setIndex(0);
@@ -102,12 +96,7 @@ export default function CardViewer({ confirm, deck, start, direction, workspace,
 
   function restart(ids: string[]) {
     setOrder(shuffle(ids));
-    setIndex(0);
-    setSorted(false);
-    setFlipped(false);
-    setHistory([]);
-    setPass({});
-    setEntry(null);
+    startOver();
   }
 
   /** Mixes what is still to come and keeps every rating. The card in front changes too, so the tap has a visible effect. */
