@@ -1,16 +1,16 @@
 {
- "skill": "f20da9d1.8fa68549",
+ "skill": "60bf71a4.fb380959",
  "harness": "1.1",
  "name": "Kalo Quiz",
- "prompt": "Widgets für meine Karteikarten-App Kalo mit Sachen, die Quizlet oder Duolingo auch haben, in der Farbpalette von Kalo und mit einer Schrift ähnlich wie in der Claude-App. Was genau und wie das Design aussieht, entscheidest du. Dazu Kalo, das Maskottchen der App, ein gelber Taro-Keimling mit mehreren Posen, der beim Lernen wächst und blüht. Er soll auch traurig sein können, zum Beispiel wenn man aufhört zu lernen. Das Gelb des Maskottchens nur sparsam, nicht für Balken.",
+ "prompt": "Widgets für meine Karteikarten-App Kalo mit Sachen, die Quizlet oder Duolingo auch haben, in der Farbpalette von Kalo. Was genau und wie das Design aussieht, entscheidest du. Dazu Kalo, das Maskottchen der App, ein gelber Taro-Keimling mit mehreren Posen, der beim Lernen wächst und blüht. Er soll auch traurig sein können, zum Beispiel wenn man aufhört zu lernen. Das Gelb des Maskottchens nur sparsam, nicht für Balken.",
  "look": {
   "level": 4,
   "style": "Antwortfelder",
   "idea": "Eine Frage beantworten, Treffer in Folge sammeln",
-  "hero": "Die Frage in Serif über ihren Antwortfeldern",
+  "hero": "Die Frage gross über ihren Antwortfeldern",
   "archetype": "tiles",
-  "palette": "Graphit #161513, Felder #2B2926, Warmweiss #EFE9DE auch für die Serie, Gelb #FFC94D nur für Kalo, Grün richtig, Rot falsch",
-  "type": "default, die Frage in Serif"
+  "palette": "Graphit #141414, Felder #2A2A2A, Weiss #FFFFFF auch für die Serie, Gelb #FFC94D nur für Kalo, Grün richtig, Rot falsch",
+  "type": "default, die Frage halbfett"
  },
  "hosts": [],
  "location": false,

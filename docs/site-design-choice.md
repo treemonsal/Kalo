@@ -215,4 +215,5 @@ Anlass: Tim wollte, dass auch Kalo nicht mehr nach Claude aussieht («ja, stell 
 - **Farben:** Text und Hauptknöpfe sind reinweiss, der Graphit ist ohne Farbstich (`--page #141414`, `--paper #1f1f1f`, `--raised #2a2a2a`). Gelb, Orange, Grün und Rot bleiben. Buch, Kopfhörer, Wolke und Lupe der Figur sind neutral grau und weiss.
 - **Schrift:** Nur noch Hanken Grotesk. Gruss und kurze Kartentexte sind fett, lange Kartentexte bleiben normal, weil man sie liest und nicht nur erkennt. Source Serif ist aus der App entfernt.
 - **Abzeichen:** Gewonnene sind dunkle Karten mit weisser Zahl. In Reinweiss sahen sie aus wie sieben Hauptknöpfe.
+- **Widgets:** Karte und Quiz haben dieselben Farben und keine Serifen mehr.
 - **App-Symbol und Startbilder** sind neu gezeichnet. Das Symbol heisst darum `kalo-gesicht-2-*`. Eine schon installierte App zeigt beides erst, wenn man sie neu zum Home-Bildschirm hinzufügt.

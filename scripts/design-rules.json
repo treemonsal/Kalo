@@ -7,20 +7,7 @@
     {"file": "app/styles/screens.css", "rule": "Gestrichelte Trennlinie", "text": "border-top: 1.5px dashed", "max": 1, "why": "Linie des Tagesziels im Diagramm"},
     {"file": "app/styles/screens.css", "rule": "Farbstrich am Rand", "text": "border-right: 2px solid", "max": 1, "why": "gezeichneter Pfeil am Auswahlfeld"},
     {"file": "app/styles/screens.css", "rule": "Farbstrich am Rand", "text": "border-left: 2px solid", "max": 1, "why": "graue Linie neben einem Zitat"},
-    {"file": "widgets/karte/widget.js", "rule": "Creme", "text": "#EFE9DE", "max": 1, "why": "Cremeweiss auf Graphit: bleibt, bis Tim es ändern will"},
-    {"file": "widgets/karte/widget.js", "rule": "Creme", "text": "#EFE9DEB3", "max": 1, "why": "Cremeweiss auf Graphit: bleibt, bis Tim es ändern will"},
-    {"file": "widgets/karte/widget.js", "rule": "Creme", "text": "#EFE9DE2E", "max": 2, "why": "Cremeweiss auf Graphit: bleibt, bis Tim es ändern will"},
-    {"file": "widgets/karte/widget.js", "rule": "Creme", "text": "#EFE9DE33", "max": 1, "why": "Cremeweiss auf Graphit: bleibt, bis Tim es ändern will"},
-    {"file": "widgets/karte/widget.js", "rule": "Serifenschrift", "text": "serif", "max": 1, "why": "Lesen in Serifen (Gruss und Karten): bleibt, bis Tim es ändern will"},
     {"file": "widgets/karte/widget.js", "rule": "Creme", "text": "#FFE3A0", "max": 1, "why": "Licht auf der Figur"},
-    {"file": "widgets/karte/widget.js", "rule": "Creme", "text": "#FBF3E6", "max": 1, "why": "Bauch der Figur"},
-    {"file": "widgets/karte/widget.js", "rule": "Getöntes Grau", "text": "#A39C90", "max": 2, "why": "Zubehör der Figur"},
-    {"file": "widgets/quiz/widget.js", "rule": "Creme", "text": "#EFE9DE", "max": 1, "why": "Cremeweiss auf Graphit: bleibt, bis Tim es ändern will"},
-    {"file": "widgets/quiz/widget.js", "rule": "Creme", "text": "#EFE9DEB3", "max": 1, "why": "Cremeweiss auf Graphit: bleibt, bis Tim es ändern will"},
-    {"file": "widgets/quiz/widget.js", "rule": "Creme", "text": "#EFE9DE2E", "max": 2, "why": "Cremeweiss auf Graphit: bleibt, bis Tim es ändern will"},
-    {"file": "widgets/quiz/widget.js", "rule": "Serifenschrift", "text": "serif", "max": 1, "why": "Lesen in Serifen (Gruss und Karten): bleibt, bis Tim es ändern will"},
-    {"file": "widgets/quiz/widget.js", "rule": "Creme", "text": "#FFE3A0", "max": 1, "why": "Licht auf der Figur"},
-    {"file": "widgets/quiz/widget.js", "rule": "Creme", "text": "#FBF3E6", "max": 1, "why": "Bauch der Figur"},
-    {"file": "widgets/quiz/widget.js", "rule": "Getöntes Grau", "text": "#A39C90", "max": 2, "why": "Zubehör der Figur"}
+    {"file": "widgets/quiz/widget.js", "rule": "Creme", "text": "#FFE3A0", "max": 1, "why": "Licht auf der Figur"}
   ]
 }
