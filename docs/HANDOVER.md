@@ -1,6 +1,6 @@
 # Kalo: Übergabe für einen neuen Agent
 
-Stand: 22.12.2026, GitHub `main`. Dieses Dokument ersetzt als Einstieg die älteren Übergaben unter `docs/` (siehe Abschnitt 13). Bei Widersprüchen gilt dieses Dokument, danach der Code.
+Stand: 23.12.2026, GitHub `main`. Dieses Dokument ersetzt als Einstieg die älteren Übergaben unter `docs/` (siehe Abschnitt 13). Bei Widersprüchen gilt dieses Dokument, danach der Code.
 
 ## 1. Produkt in einem Satz
 
@@ -55,7 +55,7 @@ app/
     motion.ts               Federn, Haptik, growFromPress, openDialog, trackInput, trackPress, pullToClose
     tab-bar.tsx, hold.ts, set-menu.tsx   Leiste, Halten und Gleiten, Schnellmenü
     focus-view.tsx, use-focus.ts, focus-sound.ts   Fokus-Timer und erzeugte Klänge
-    exam-view.tsx, sets-view.tsx, mascot.tsx   Probeprüfung, Sets-Tab, Kalo
+    exam-view.tsx, talk-view.tsx, sets-view.tsx, mascot.tsx   Probeprüfung, Plapperprobe, Sets-Tab, Kalo
     device.ts               Zahl am App-Icon, Bildschirm wach halten
     top-bar.tsx, sheet.tsx  Leiste oben mit Pillen, Fenster unten beim Daumen
     options-sheet, card-sheet, deck-menu   Lernoptionen, einzelne Karte, Menü «⋯»
@@ -77,6 +77,7 @@ lib/
   plural.ts                 Einzahl und Mehrzahl
   spelling.ts               Lockere und strenge Korrektur, abweichende Buchstaben
   exam.ts, badges.ts        Probeprüfung mit Note, Abzeichen
+  talk.ts                   Plapperprobe: welche Karten in einem freien Text vorkamen
   reminder-calendar.ts      Text des Kalendereintrags für die Erinnerung
   focus.ts, sets.ts, mascot.ts   Timer, Suche und Reihenfolge, Szene und Wachstum
   examples.ts               Lösung in Beispielen ausblenden, Lückentext
@@ -97,7 +98,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 ## 5. Bestehende Funktionen
 
 - **Home:** Tagesziel und Serie, eine Hauptaktion (Weiterlernen, Jetzt wiederholen = gemischt über alle aktiven Sets, nächster Schritt), Prüfungshinweis, Prüfungspensum, Entwürfe von ChatGPT, «Zuletzt» (3 Sets), Hinweis zum Aufräumen alter Sets, wenn der Speicher voll oder das Gerät langsam wird. Erster Start: drei Wege und ein Beispielset.
-- **Set:** Fortschrittslinie (grün = sitzt, orange = «Noch nicht»), Lernmodi (Lernen, Wiederholen, Pauken, Karten), unterbrochene Runden, Lernoptionen (Richtung, Filter, Schreiben, Streng korrigieren), Menü ⋯ (Teilen, Duell, Mit ChatGPT lernen), Prüfungsdatum mit Pensum, Kartenliste mit Sternen.
+- **Set:** Fortschrittslinie (grün = sitzt, orange = «Noch nicht»), Lernmodi (Lernen, Wiederholen, Karten, Pauken, Zuordnen, Probeprüfung, Plapperprobe), unterbrochene Runden, Lernoptionen (Richtung, Filter, Schreiben, Streng korrigieren), Menü ⋯ (Teilen, Duell, Mit ChatGPT lernen), Prüfungsdatum mit Pensum, Kartenliste mit Sternen.
 - **Kartenmodus:** Vollbilddialog, Wischen mit Federphysik (Bewertungsknöpfe nur für Tastatur und Sprachausgabe), Rückgängig, Stern, Mischen mitten im Durchgang, Von vorne, gespeicherter Durchgang, Ergebnis-Donut, einmalige Wisch-Demo, Drehung beim Umdrehen.
 - **Lernen, Pauken, Wiederholen:** Multiple Choice, danach Schreiben (eine Karte sitzt erst nach zwei geschriebenen richtigen Antworten), höchstens 4 Runden pro Einheit, Gold-Karten, Combo. Wiederholen mit 4 Stufen und angezeigtem nächstem Abstand. Wischen geht weiter. Nach einer falschen Antwort erscheint ein Beispiel.
 - **Beispiele:** Feld `examples` pro Karte. Vor dem Antworten ist die Lösung durch `___` ersetzt. Wiktionary-Beispiele lassen sich übernehmen, aus Beispielen entstehen Lückentext-Karten, und «In ChatGPT vertiefen» ist eingebaut.
@@ -108,6 +109,7 @@ docs/                       Übergaben, Pläne, Design-Doku
 - **Dritte Runde (22.12.):** Start und Lernrunden ohne Netz, Leiste mit Pillen, Fenster unten, einzelne Karten direkt im Set ändern und suchen, trauriger Kalo, Gelb nur für Kalo und den Lern-Knopf. Details in [site-design-choice.md](site-design-choice.md).
 - **Vierte Runde (22.12.):** feste Lernscreens ohne Verschieben, jede Prüfungsaufgabe nachträglich ansehen, Countdown beim Zuordnen, Streak-Einblendung, Hürde beim Fokus, Abzeichen mit Details, elfmal mehr Speicher, neues App-Symbol. Details in [site-design-choice.md](site-design-choice.md).
 - **Fünfte Runde (22.12.):** lockere Korrektur getippter Antworten mit Schalter «Streng korrigieren» pro Set (`lib/spelling.ts`), Auffrischen vor der Prüfung, vergessene Karten sitzen nicht mehr. Details in [site-design-choice.md](site-design-choice.md).
+- **Plapperprobe (23.12.):** zwei Minuten frei über ein Set reden oder schreiben, danach sieht man nur, was gefehlt hat. Der Text bleibt auf dem Gerät und ändert den Lernplan nicht. Details in [site-design-choice.md](site-design-choice.md).
 - **Quizlet-Runde (30.11.):** Vorschaukarte auf der Set-Seite, Liste nach Stand, Zuordnen-Spiel, Vorlesen, automatisches Weiter nach richtigen Antworten. Details und Begründungen in [PRODUCT-AUDIT.md](PRODUCT-AUDIT.md).
 - **Sozial:** Set per Link teilen und importieren, Duell (gleiche Fragen, ein Versuch), Freunde mit gemeinsamer Serie.
 - **ChatGPT-Plugin (MCP):** Werkzeuge `kalo_read_selection` (freigegebene Karten per Code, eine Stunde gültig) und `kalo_create_draft` (Entwurf, den man in der App prüft).
@@ -212,7 +214,7 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 - Testkonto leeren: `POST /api/workspace {action:{type:"restore",data:{decks:[],session:null,reviews:{},progress:{},mistakes:{}}}}` oder `wrangler d1 execute … --command "DELETE FROM accounts"`.
 - Die Wisch-Demo im ersten Kartenmodus mit `localStorage.setItem("kalo-swipe-demo","done")` abschalten.
-- Unit-Tests: 205 grün, Browserprüfungen: 56 grün (23.12.2026). `KALO_ONLY="Name"` startet einzelne Browserprüfungen.
+- Unit-Tests: 217 grün, Browserprüfungen: 57 grün (23.12.2026). `KALO_ONLY="Name"` startet einzelne Browserprüfungen.
 
 ## 11. Git, CI und Deploy
 

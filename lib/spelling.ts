@@ -64,7 +64,7 @@ const single = (word: string) => word.replace(/(.)\1+/gu, "$1");
  * Slips of the finger in one word, Infinity when it is another word. The longer the word, the surer the slip: «Huas» can
  * only be «Haus», but «Maus» is an animal. The first letter has to fit, because Import and Export differ there.
  */
-function slips(typed: string, word: string) {
+export function slips(typed: string, word: string) {
   if (typed === word) return 0;
   const size = word.length;
   if (size < 3 || Math.abs(typed.length - size) > 2 || !/^\p{L}+$/u.test(typed + word)) return Infinity;

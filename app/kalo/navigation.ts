@@ -6,7 +6,7 @@ import type { View } from "./types";
 export type Tab = "home" | "sets" | "focus" | "profile";
 export const tabName: Record<Tab, string> = { home: "Home", sets: "Sets", focus: "Fokus", profile: "Profil" };
 const isTab = (view: View): view is Tab => view in tabName;
-const ROUNDS: View[] = ["study", "cards", "exam", "match"];
+const ROUNDS: View[] = ["study", "cards", "exam", "match", "talk"];
 /** What each browser history entry remembers about the app. */
 type Entry = { kaloView: View; deckId: string; tab: Tab; prev: View; scroll?: number };
 /** Views that need state that only lives in memory; after a reload their history entries fall back. */

@@ -239,6 +239,67 @@ await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, asyn
   await page.locator(".mode[data-mode=match]", { hasText: /\d\.\d s/ }).waitFor();
 });
 
+await scenario("Plapperprobe: frei erzählen, nur Fehlendes sehen, «Hatte ich», genau diese Karten üben", phone, async page => {
+  await save(page, "Plappern", [{ front: "Aktiven", back: "Vermögen eines Unternehmens" }, { front: "Passiven", back: "Fremdkapital und Eigenkapital" },
+    { front: "Liquidität", back: "Zahlungsfähigkeit" }, { front: "Abschreibung", back: "Wertverminderung" }]);
+  await openDeck(page, "Plappern");
+  const tile = page.locator(".mode[data-mode=talk]");
+  assert.match(await tile.innerText(), /frei reden/);
+  await tile.click();
+  await page.getByRole("button", { name: "Loslegen" }).click();
+  const field = page.locator(".talk-field textarea"), clock = page.locator(".learn-time");
+  assert.ok(await field.evaluate(element => element === document.activeElement), "das Feld ist im selben Tipp aktiv, sonst öffnet das iPhone keine Tastatur");
+  await page.waitForTimeout(1300);
+  assert.equal(await clock.innerText(), "2:00", "die Zeit wartet auf das erste Wort");
+  assert.ok(await page.getByRole("button", { name: "Fertig" }).isDisabled());
+  await field.fill("Aktiven sind das Vermögen vom Unternehmen, und Liquidität");
+  await page.getByText("1 von 4", { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector(".learn-time").textContent < "2:00");
+
+  // A call comes in, the app is closed: the words and the time are still there.
+  await page.reload(); await page.waitForLoadState("networkidle");
+  await openDeck(page, "Plappern"); await tile.click();
+  await page.getByRole("heading", { name: "Du warst mitten im Reden" }).waitFor();
+  await page.getByRole("button", { name: "Weiterreden" }).click();
+  assert.match(await field.inputValue(), /und Liquidität$/);
+  await page.getByText("Die Zeit läuft ab dem ersten Wort.").waitFor();
+  await field.press("End"); await field.pressSequentially(" ist auch wichtig.");
+  await page.getByRole("button", { name: "Fertig" }).click();
+
+  const list = title => page.locator(".talk-review section", { has: page.getByRole("heading", { name: title }) }).locator("li strong").allInnerTexts();
+  assert.deepEqual(await list("Hat gefehlt"), ["Passiven", "Abschreibung"]);
+  assert.deepEqual(await list("Nur halb"), ["Liquidität"]);
+  assert.ok(!(await page.locator(".talk-list").allInnerTexts()).join().includes("Vermögen"), "was da war, steht nicht mehr da");
+  assert.equal(await page.locator(".talk-score").innerText().then(text => text.replace(/\s+/g, " ")), "1 von 4 kam vor");
+  const own = page.getByRole("button", { name: "Hatte ich: Passiven" });
+  // Places in the layout: the button itself springs for a moment under the finger, as every button does.
+  const places = () => page.locator(".talk-list li > *, .talk-review h2").evaluateAll(all => all.map(item => [item.offsetLeft, item.offsetTop, item.offsetWidth, item.offsetHeight]));
+  const before = await places();
+  await own.click();
+  assert.equal(await own.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await places(), before, "beim Antippen verschiebt sich nichts");
+  assert.equal(await page.locator(".talk-score strong").innerText(), "2");
+
+  // The schedule stays as it was, and the round holds the two missing cards only.
+  const state = () => page.evaluate(async () => (await (await fetch("/api/workspace")).json()).workspace);
+  const untouched = await state();
+  assert.deepEqual([untouched.reviews, untouched.progress, untouched.mistakes], [{}, {}, {}], "nicht erwähnt heisst nicht vergessen");
+  await page.getByRole("button", { name: "2 Karten üben" }).click();
+  await page.locator("#prompt").waitFor();
+  await page.getByText("0 von 2 beantwortet").waitFor();
+  await until(page, async () => (await (await fetch("/api/workspace")).json()).workspace.session?.mode === "cram", "die Runde kommt auf dem Server an");
+  const { session, decks } = await state();
+  assert.deepEqual(session.initial.map(id => decks[0].cards.find(card => card.id === id).front).sort(), ["Abschreibung", "Liquidität"]);
+  await page.getByRole("button", { name: "Lernen unterbrechen" }).click();
+  await page.locator(".mode[data-mode=talk]", { hasText: "2 von 4" }).waitFor();
+
+  await page.locator(".mode[data-mode=talk]").click();
+  await page.getByRole("button", { name: "Loslegen" }).click();
+  await field.fill("Aktiven sind Vermögen. Passiven sind Fremdkapital und Eigenkapital. Liquidität ist Zahlungsfähigkeit. Abschreibung ist eine Wertverminderung.");
+  await page.getByRole("button", { name: "Fertig" }).click();
+  await page.getByRole("heading", { name: "Nichts vergessen" }).waitFor();
+});
+
 await scenario("Korrektur: Tippfehler zählen als richtig und zeigen die Schreibweise, streng nicht", phone, async page => {
   await save(page, "Korrektur", [{ front: "das Unternehmen", back: "l'entreprise" }]);
   await openDeck(page, "Korrektur");
@@ -449,6 +510,8 @@ await scenario("Fest: kein Lernmodus lässt sich verschieben, Weiter liegt über
   assert.ok(Math.abs(middle[0] - middle[1]) <= 1 && Math.abs(middle[2]) <= 1, "«Deine Antwort» steht in der Mitte der Zeile: " + middle);
   await enter("exam"); await check("Probeprüfung Start");
   await page.getByRole("button", { name: "Prüfung starten" }).click(); await page.locator("#prompt").waitFor(); await check("Probeprüfung");
+  await enter("talk"); await check("Plapperprobe Start");
+  await page.getByRole("button", { name: "Loslegen" }).click(); await page.locator(".talk-field").waitFor(); await check("Plapperprobe");
   await enter("match"); await check("Zuordnen Start"); await startMatch(page); await check("Zuordnen");
   await enter("cards"); await page.locator(".flashcard").waitFor();
   assert.equal(await page.locator(".learn-head .icon-button").count(), 3, "oben rechts nur zwei Knöpfe neben Zurück");

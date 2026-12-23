@@ -1,7 +1,7 @@
 import type { FocusState } from "./focus.ts";
 
 /** What Kalo, the mascot, is doing. The drawings live in app/kalo/mascot.tsx. */
-export const SCENES = ["idle", "wave", "read", "music", "sleep", "cheer", "think", "coffee", "write", "search", "flame", "juggle", "rain"] as const;
+export const SCENES = ["idle", "wave", "read", "music", "sleep", "cheer", "think", "coffee", "write", "search", "flame", "juggle", "rain", "talk"] as const;
 /** Moods that need a reason: they show up when a round is left, a grade is low or nobody came by for days, never by chance. */
 export const MOODS = ["sad", "plead", "gloom"] as const;
 export type Scene = typeof SCENES[number] | typeof MOODS[number];

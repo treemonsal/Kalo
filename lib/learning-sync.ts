@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { applyTracked } from "./badges.ts";
-import { actionShape, MAX_MIXED, roundDigest, type Action, type Shuffle, type Workspace } from "./learning.ts";
+import { actionShape, MAX_MIXED, roundDigest, shuffle, type Action, type Shuffle, type Workspace } from "./learning.ts";
 
 type DurableType = "answer" | "rate" | "sortCard" | "undoSort" | "star" | "cardPass" | "continueLearn" | "start" | "resumeSession";
 export type DurableAction = Extract<Action, { type: DurableType }>;
@@ -14,11 +14,13 @@ export function isDurableAction(action: { type: string }): action is DurableActi
 }
 
 /** Builds the round here, so it opens at once and also without a connection. */
-export function startHere(workspace: Workspace, action: Extract<Action, { type: "start" }>, now: number): Extract<Action, { type: "start" }> {
+export function startHere(workspace: Workspace, action: Extract<Action, { type: "start" }>, now: number, only?: string[]): Extract<Action, { type: "start" }> {
   // Home supplies sets in due order. Take one batch and leave the others due for the next round.
   const batch = action.mixed && action.mixed.length > MAX_MIXED
     ? { ...action, mixed: [...new Set(action.mixed)].filter(id => id !== action.deckId).slice(0, MAX_MIXED) } : action;
-  const session = applyTracked(workspace, batch, now).session!;
+  // A hand-picked round, such as what was missing in a talk, is dealt here; every other one is built from the selection.
+  const dealt = only ? { ...batch, round: { id: crypto.randomUUID(), cards: shuffle(only) } } : batch;
+  const session = applyTracked(workspace, dealt, now).session!;
   return { ...batch, round: { id: session.id, cards: session.queue, base: roundDigest(workspace, session) } };
 }
 
