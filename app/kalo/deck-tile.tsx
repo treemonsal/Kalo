@@ -3,11 +3,11 @@
 import { useContext, useRef, useState } from "react";
 import type { Deck, Workspace } from "../../lib/learning";
 import { examIn, sitting } from "../../lib/progress";
+import { plural } from "../../lib/plural";
 import { useHold } from "./hold";
 import { Icon } from "./icons";
 import { MasteryRing } from "./progress-ui";
 import { SetActionsContext, SetMenu } from "./set-menu";
-import { plural } from "./types";
 
 /** One set in a grid: how much sits, how many cards, what is due, the exam and the subject. Holding it opens a quick menu. */
 export function DeckTile({ workspace, deck, now, due, onOpen }: { workspace: Workspace; deck: Deck; now: number; due: number; onOpen: (deck: Deck) => void }) {

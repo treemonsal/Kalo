@@ -110,7 +110,6 @@ function withoutOldPasses(items: QueuedAction[], next: DurableAction): QueuedAct
 /** Save before sending. A missing reply is retried with the same identity, never as a new rating. */
 export class DurableQueue<T extends { error?: string; revision?: number; retryable?: boolean }> {
   private items: QueuedAction[];
-  private waiters = new Map<string, (result: T | null) => void>();
   private running = false;
   private flight?: Promise<void>;
   private stopped = false;
@@ -118,7 +117,7 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
   private lastAt = 0;
   private readonly key: string;
   private readonly fallbackClient = crypto.randomUUID();
-  private readonly options: { owner: string; storage: Storage; send: (item: QueuedAction) => Promise<Reply<T>>; read?: () => Promise<T>;
+  private readonly options: { owner: string; storage: Storage; send: (item: QueuedAction) => Promise<Reply<T>>;
     lock?: <R>(work: () => R) => Promise<R>; accept: (result: T) => void; changed: (state: SyncState) => void };
 
   constructor(options: DurableQueue<T>["options"]) {
@@ -205,13 +204,6 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
     return item;
   }
 
-  async submit(action: DurableAction, at = Date.now(), content?: string): Promise<T | null> {
-    const item = await this.append(action, at, content);
-    const reply = new Promise<T | null>(resolve => this.waiters.set(item.id, resolve));
-    void this.retry();
-    return reply;
-  }
-
   retry(manual = false): Promise<void> {
     if (this.flight) return this.flight;
     if (this.stopped || this.current.phase === "blocked" && !manual) return Promise.resolve();
@@ -247,18 +239,6 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
         this.options.accept(reply.result);
         try { await this.locked(() => this.save(this.read().filter(pending => pending.id !== item.id))); }
         catch { this.notify("waiting", 0, "Dein Browser konnte den Speicherstand nicht aktualisieren."); return; }
-        this.waiters.get(item.id)?.(reply.result);
-        this.waiters.delete(item.id);
-      }
-      // Another tab may have delivered one of our requests. Read its actual server result.
-      if (this.waiters.size && this.options.read && !this.stopped) {
-        try {
-          const latest = await this.options.read();
-          if (this.stopped) return;
-          this.options.accept(latest);
-          for (const resolve of this.waiters.values()) resolve(latest);
-          this.waiters.clear();
-        } catch { this.notify("waiting", 0); return; }
       }
       this.notify("idle");
     } finally { this.running = false; }
@@ -267,10 +247,8 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
   async discard() {
     if (this.running) return;
     await this.locked(() => this.save([], { clientId: crypto.randomUUID(), sequence: 0 }));
-    for (const resolve of this.waiters.values()) resolve(null);
-    this.waiters.clear();
     this.notify("idle");
   }
 
-  dispose() { this.stopped = true; this.waiters.clear(); }
+  dispose() { this.stopped = true; }
 }

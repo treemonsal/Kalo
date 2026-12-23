@@ -131,6 +131,19 @@ test("Beispiele bleiben in ChatGPT Entwürfen, gespeicherten und geteilten Sets 
   assert.notEqual(imported.workspace.decks[0].cards[0].id, deck.cards[0].id);
 });
 
+test("Ein Entwurf wird genau einmal zum Set, auch wenn die Antwort verloren geht", async () => {
+  const { store, request, now } = setup();
+  await mcp(request("alice", tool("kalo_create_draft", { title: "Entwurf", cards: [{ front: "A", back: "B" }] })), store, now);
+  const draft = (await store.read("alice")).drafts[0];
+  const action = { type: "save", draftId: draft.id, newId: crypto.randomUUID(), title: draft.title, cards: draft.cards };
+  assert.equal((await api(request("alice", { action }), store, now)).status, 200);
+  const again = await api(request("alice", { action }), store, now);
+  assert.equal(again.status, 200);
+  const { workspace } = await data<ApiReply>(again);
+  assert.deepEqual(workspace.decks.map(deck => deck.id), [action.newId]);
+  assert.equal((await api(request("alice", { action: { ...action, newId: crypto.randomUUID() } }), store, now)).status, 409, "ein fremder zweiter Versuch bleibt abgelehnt");
+});
+
 test("Eine lokal gespeicherte Wischbewertung bleibt nach einer reinen Beispieländerung zustellbar", async () => {
   const { store, request, now } = setup();
   const saved = await data<ApiReply>(api(request("alice", { action: { type: "save", title: "Beispiele", cards: [{ front: "A", back: "B", examples: "Erstes Beispiel" }] } }), store, now));
@@ -259,6 +272,10 @@ test("Sets per Link teilen: Kopie für andere, Zähler für die Besitzerin", asy
   assert.notEqual(imported.workspace.decks[0].id, deck.id, "eine eigene Kopie");
   assert.equal((await data<Social>(api(request("alice", undefined, "/api/workspace?share=" + token), store, now))).share?.imports, 1);
   assert.equal((await call(post("alice", { type: "publish", deckId: deck.id }))).token, token, "derselbe Link bleibt");
+  const again = { type: "importShare", token, newId: crypto.randomUUID() };
+  const first = await call(post("bob", again)), second = await call(post("bob", again));
+  assert.deepEqual([first.deckId, second.deckId, second.workspace.decks.length], [again.newId, again.newId, 2], "ein zweiter Versuch legt keine weitere Kopie an");
+  assert.equal((await data<Social>(api(request("alice", undefined, "/api/workspace?share=" + token), store, now))).share?.imports, 2, "und zählt nicht doppelt");
   assert.equal((await api(request("bob", { action: { type: "importShare", token: crypto.randomUUID() } }), store, now)).status, 404);
 });
 

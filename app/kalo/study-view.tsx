@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
-import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, closestAnswer, continuationDigest, learnable, previewIntervals, question, secure, sessionDecks, type Workspace } from "../../lib/learning";
+import { LEARN_UNIT, MAX_LEARN_ROUNDS, accepts, closestAnswer, continuationDigest, learnable, previewIntervals, question, secure, selectedCards, sessionDecks, type Workspace } from "../../lib/learning";
 import { nextStep, type Step } from "../../lib/progress";
 import { canon, spelling } from "../../lib/spelling";
 import LearnScreen, { LearnPanel } from "./learn-screen";
@@ -385,7 +385,7 @@ function useAnswer({ key, q, busy, direction, submit: saveAnswer, rate: saveRate
       zone: <p className="revealed-answer" {...fitText(q.answer)}>{q.answer}</p>,
       main: q.kind === "rate"
         ? grades.map((label, i) => <button key={label} className="button grade" data-grade={i + 1} disabled={busy} onClick={() => rate((i + 1) as 1 | 2 | 3 | 4)}
-            aria-label={label + (intervals ? ", wieder in " + span(intervals[i]) : "")}><span className="grade-label"><Key>{String(i + 1)}</Key>{label}</span>{intervals && <small className="grade-next">{span(intervals[i])}</small>}</button>)
+            aria-label={label + (intervals ? ", nächstes Mal: " + span(intervals[i]) : "")}><span className="grade-label"><Key>{String(i + 1)}</Key>{label}</span>{intervals && <small className="grade-next">{span(intervals[i])}</small>}</button>)
         : <><button key="again" className="button rate-again" disabled={busy} onClick={() => submit("", false, false)}><Icon kind="repeat" /> Noch nicht</button>
           <button key="known" className="button rate-known" disabled={busy} autoFocus={finePointer()} onClick={() => submit(answer, true, false)}><Icon kind="check" /> Kann ich</button></>,
     };
@@ -402,8 +402,7 @@ type FinishProps = {
 function Finish({ screen, session, workspace, busy, mastered, open, front, now, onBack, onStart, onContinue, onStep, onHome }: FinishProps) {
   const step = nextStep(workspace, now, session.deckId);
   const deck = workspace.decks.find(item => item.id === session.deckId);
-  const recent = workspace.mistakes[session.deckId + ":" + session.direction] ?? [];
-  const selection = deck?.cards.filter(card => session.filter === "all" || (session.filter === "starred" ? card.starred : recent.includes(card.id))) ?? [];
+  const selection = deck ? selectedCards(workspace, deck, session.direction, session.filter) : [];
   const otherOpen = selection.filter(card => !session.initial.includes(card.id) && learnable(workspace, card.id, session.direction)).length;
   const stop = <button className="text-button" onClick={onHome}>Fertig für heute</button>;
   // After every kind of round the same pair: one more small step, or stop for today.

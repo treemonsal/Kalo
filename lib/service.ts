@@ -2,7 +2,7 @@ import { ACCOUNT_LIMIT, BACKUP_LIMIT, LEARNING_LIMIT } from "./storage-limits.ts
 export { ACCOUNT_LIMIT, LEARNING_LIMIT } from "./storage-limits.ts";
 import { z } from "zod";
 import { applyTracked } from "./badges.ts";
-import { ConflictError, actionShape, cardLearningDigest, deckInput, empty, type Card, type CardInput, type Workspace } from "./learning.ts";
+import { ConflictError, actionShape, cardLearningDigest, deckInput, empty, MAX_CARDS, type Card, type CardInput, type Workspace } from "./learning.ts";
 import type { PushSettings } from "./push.ts";
 import { friendSummaries, notice, publicDuel, runSocial, socialShape, type Duel, type FriendRef, type Share } from "./social.ts";
 import { isDurableAction, actionShuffle, slimWorkspace } from "./learning-sync.ts";
@@ -337,7 +337,9 @@ function change(account: Account, action: Mutation, now: number, identity?: stri
   } else if (action.type === "discard") {
     account.drafts = account.drafts.filter(draft => draft.id !== action.draftId);
   } else {
-    if (action.type === "save" && action.draftId && !account.drafts.some(d => d.id === action.draftId)) {
+    if (action.type === "save" && action.draftId && !account.drafts.some(d => d.id === action.draftId)
+      // Its set is there: the draft was taken over, only the answer got lost.
+      && !account.workspace.decks.some(d => d.id === action.newId)) {
       throw new Rejection("Dieser Entwurf wurde bereits übernommen oder entfernt.", 409);
     }
     try { account.workspace = applyTracked(account.workspace, action, now, identity ? actionShuffle(identity) : undefined); }
@@ -501,7 +503,7 @@ const tools = [
       type: "object", required: ["title", "cards"], additionalProperties: false,
       properties: {
         title: { type: "string", maxLength: 120 },
-        cards: { type: "array", minItems: 1, maxItems: 400, items: {
+        cards: { type: "array", minItems: 1, maxItems: MAX_CARDS, items: {
           type: "object", required: ["front", "back"], additionalProperties: false,
           properties: {
             front: { type: "string", maxLength: 1500 }, back: { type: "string", maxLength: 1500 },
@@ -555,7 +557,7 @@ export async function mcp(req: Request, store: AccountStore, now = Date.now()) {
     }
     if (input.params?.name === tools[1].name) {
       const args = deckInput.safeParse(input.params.arguments);
-      if (!args.success) return content("Der Entwurf benötigt einen Titel und 1 bis 400 vollständige Textkarten.", true);
+      if (!args.success) return content("Der Entwurf benötigt einen Titel und 1 bis " + MAX_CARDS + " vollständige Textkarten.", true);
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const account = await store.read(owner);
         const candidate = JSON.stringify(args.data.cards);

@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import type { Deck } from "../../lib/learning";
+import { plural } from "../../lib/plural";
 import { Icon } from "./icons";
-import { plural, type Mutate } from "./types";
+import type { Mutate } from "./types";
 
 type Props = {
   deck?: Deck; presetCard?: string; busy: boolean; chatUrl: string; mutate: Mutate;

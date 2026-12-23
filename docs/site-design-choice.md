@@ -79,7 +79,7 @@ Auftrag von Tim: Kalo soll auch traurig sein können, Gelb viel seltener, Symbol
 
 ### Nachkontrolle am 22.12.2026
 
-- **Zurücknehmen gilt sofort.** Aktionen werden der Reihe nach geprüft und auf dem Gerät gesichert (`localChain` in `app.tsx`). «Rückgängig» direkt nach einer Bewertung kommt darum nie zu früh. Tasten werden zusammen mit dem Bild erneuert (`useLayoutEffect`), sonst nahm ein sehr schnelles Z die vorletzte Bewertung zurück. Änderungen am Set warten auf Bewertungen, die gerade gesichert werden.
+- **Zurücknehmen gilt sofort.** Aktionen werden der Reihe nach geprüft und auf dem Gerät gesichert (`localChain` in `use-library.ts`). «Rückgängig» direkt nach einer Bewertung kommt darum nie zu früh. Tasten werden zusammen mit dem Bild erneuert (`useLayoutEffect`), sonst nahm ein sehr schnelles Z die vorletzte Bewertung zurück. Änderungen am Set warten auf Bewertungen, die gerade gesichert werden.
 - **Kein Rücksprung beim Abgleich.** Eine bestätigte Aktion verlässt das Journal erst, wenn der neue Stand übernommen ist.
 - **Zurück mit offenen Beispielen** gibt die Seite wieder frei. Die Scrollsperre zählt die offenen Fenster, die Reihenfolge beim Schliessen spielt keine Rolle.
 - **Beispiele** messen ihre Grösse erst im nächsten Bild neu (sonst «ResizeObserver loop»), und derselbe Satz steht nur einmal da.
@@ -192,3 +192,13 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 - Ein Streak wächst auch nach 190 Tagen weiter. Vorher behielt das Konto nur 190 Lerntage, und die Zahl blieb dort stehen. Jetzt sind es 800, so weit zählt der Streak zurück.
 - Eine getippte Antwort zählt auch dann als getippt, wenn ein anderes Gerät inzwischen die vierte Karte ergänzt hat und die Frage dort eine Auswahl wäre. Vorher blockierte sie die Warteschlange.
 - «Erneut versuchen» nach einem Netzfehler im Editor schliesst das Speichern ganz ab, mit dem Text, der jetzt dasteht. Vorher blieb der Editor offen, und ein zweites «Speichern» legte das neue Set doppelt an.
+
+## Audit vom 23.12.2026
+
+- **Speichern ist wiederholbar.** Ein neues Set bekommt seine Kennung schon im Editor (`newId`). Geht nur die Antwort des Servers verloren, legt «Erneut versuchen» kein zweites Set an und meldet kein «anderes Gerät». Dasselbe gilt für Entwürfe von ChatGPT und für geteilte Sets.
+- Prüfungsdatum und Fach schickt der Editor nur mit, wenn jemand sie dort geändert hat. Vorher setzte ein offener Editor ein auf dem anderen Gerät geändertes Datum stillschweigend zurück.
+- Angefangenes geht nie ohne Frage verloren: Ein Import über ungespeicherten Text und das Kreuz bei «weiterbearbeiten» auf Home fragen nach. Ein leeres neues Set gilt nicht als angefangen.
+- **Duell:** Kommt das Ergebnis nicht an, steht das da, mit «Erneut versuchen». Vorher sah das Duell fertig aus, und niemand erfuhr davon. Bei mehr als 30 Teilnehmenden sagt Kalo, dass das Ergebnis nicht mehr zählt.
+- Der Import erkennt Tabulator, Semikolon oder Komma selber, auch bei eingefügtem Text. Die Auswahl bleibt und geht vor.
+- Einzahl stimmt überall («1 fällige Karte», «1 Set»).
+- `app.tsx` ist aufgeteilt (Daten in `use-library.ts`, Editor in `use-editor.ts`), die Browserprüfungen sind es nach Bereich auch. Welche Karten zu «Alle», «Markiert» und «Letzte Fehler» gehören, steht nur noch an einer Stelle (`selectedCards`).

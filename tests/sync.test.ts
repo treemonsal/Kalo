@@ -15,8 +15,8 @@ test("Warteschlange übersteht einen Neustart, behält Reihenfolge, Zeit und Anf
   const disk = storage();
   const sent: QueuedAction[] = [];
   const first = new DurableQueue({ owner: "alice", storage: disk, send: async () => { throw new Error("offline"); }, accept: () => undefined, changed: () => undefined });
-  void first.submit(action, 1000);
-  void first.submit({ ...action, known: false, sortId: crypto.randomUUID() }, 2000);
+  void first.enqueue(action, 1000);
+  void first.enqueue({ ...action, known: false, sortId: crypto.randomUUID() }, 2000);
   await tick();
   assert.equal(first.state.phase, "waiting");
   assert.equal(first.state.pending, 2);
@@ -33,23 +33,25 @@ test("Warteschlange übersteht einen Neustart, behält Reihenfolge, Zeit und Anf
 test("Ein Konflikt bleibt gespeichert und stoppt spätere Bewertungen bis zur Prüfung", async () => {
   const disk = storage(); const sent: QueuedAction[] = [];
   const queue = new DurableQueue({ owner: "alice", storage: disk, send: async item => { sent.push(item); return { status: 400, result: { error: "Set gelöscht" } }; }, accept: () => undefined, changed: () => undefined });
-  const one = queue.submit(action);
-  const two = queue.submit({ ...action, sortId: crypto.randomUUID() });
+  void queue.enqueue(action);
+  void queue.enqueue({ ...action, sortId: crypto.randomUUID() });
   await tick();
   assert.equal(queue.state.phase, "blocked");
   assert.equal(queue.state.pending, 2);
   assert.equal(sent.length, 1);
+  await assert.rejects(queue.enqueue(action), /Prüfe zuerst/);
   await queue.discard();
-  assert.deepEqual(await Promise.all([one, two]), [null, null]);
+  assert.equal(queue.state.phase, "idle");
+  assert.deepEqual(queue.pendingActions, []);
 });
 
 test("Eine abgebrochene Antwort wird mit derselben ID erneut zugestellt", async () => {
-  let attempts = 0; const sent: string[] = [];
-  const queue = new DurableQueue({ owner: "alice", storage: storage(), send: async item => { sent.push(item.id); if (++attempts === 1) throw new Error("Antwort verloren"); return { status: 200, result: { revision: 1 } }; }, accept: () => undefined, changed: () => undefined });
-  const result = queue.submit(action);
+  let attempts = 0; const sent: string[] = [], accepted: number[] = [];
+  const queue = new DurableQueue({ owner: "alice", storage: storage(), send: async item => { sent.push(item.id); if (++attempts === 1) throw new Error("Antwort verloren"); return { status: 200, result: { revision: 1 } }; }, accept: result => { accepted.push(result.revision); }, changed: () => undefined });
+  void queue.enqueue(action);
   await tick();
   await queue.retry();
-  assert.equal((await result)?.revision, 1);
+  assert.deepEqual(accepted, [1]);
   assert.deepEqual(sent, [sent[0], sent[0]]);
 });
 
@@ -58,8 +60,8 @@ test("Zwei offene Tabs überschreiben ihre noch nicht gesendeten Bewertungen nic
   const options = { owner: "alice", storage: disk, send: async () => { throw new Error("offline"); }, accept: () => undefined, changed: () => undefined };
   const first = new DurableQueue(options);
   const second = new DurableQueue(options);
-  void first.submit(action, 1000);
-  void second.submit({ ...action, sortId: crypto.randomUUID() }, 2000);
+  void first.enqueue(action, 1000);
+  void second.enqueue({ ...action, sortId: crypto.randomUUID() }, 2000);
   await tick(); first.dispose(); second.dispose();
   const sent: QueuedAction[] = [];
   const restored = new DurableQueue({ ...options, send: async item => { sent.push(item); return { status: 200, result: { revision: sent.length } }; } });

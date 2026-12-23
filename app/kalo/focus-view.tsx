@@ -8,6 +8,7 @@ import { useScreenAwake } from "./device";
 import FocusGate from "./focus-gate";
 import { FOCUS_SOUND_KEY, setSoundscape, soundscapeOf, type Soundscape } from "./focus-sound";
 import { Mascot } from "./mascot";
+import { plural } from "../../lib/plural";
 import { haptic } from "./motion";
 import { useStored, writeStored } from "./storage";
 import { toggleFocus, useFocus, writeFocus } from "./use-focus";
@@ -55,7 +56,7 @@ export default function FocusView({ decks, onLearn }: { decks: readonly Deck[]; 
     <h1 id="focus-title" className="sr-only">Fokus</h1>
     <div className="focus-kalo"><Mascot scene={quit && untouched ? "sad" : focusScene(state, left, sound)} growth={state.phase === "break" ? 3 : growthOf(state.minutes * 60_000 - left, state.minutes * 60_000)} size={184} /></div>
     <p className="focus-clock" role="timer" aria-label={(state.phase === "break" ? "Pause, " : "Fokus, ") + clock(left) + " übrig"}>{clock(left)}</p>
-    <p className="focus-state">{state.phase === "break" ? "Pause" : running ? "Fokus" : untouched ? (quit ? "Beim nächsten Mal klappts" : done ? "Heute " + done + " Minuten" : "Kalo lernt mit") : "Kalo wartet auf dich"}</p>
+    <p className="focus-state">{state.phase === "break" ? "Pause" : running ? "Fokus" : untouched ? (quit ? "Beim nächsten Mal klappts" : done ? "Heute " + plural(done, "Minute", "Minuten") : "Kalo lernt mit") : "Kalo wartet auf dich"}</p>
     {/* Both rows keep their place, so the main button never moves under the thumb. */}
     <div className="focus-actions">
       {!running ? <button className="button primary" onClick={toggle}>{untouched ? "Starten" : "Weiter"}</button>

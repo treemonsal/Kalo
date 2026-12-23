@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import type { Card, Deck } from "../../lib/learning";
+import { MAX_CARDS, type Card, type Deck } from "../../lib/learning";
 import { Icon } from "./icons";
 import { finePointer } from "./motion";
 import { Sheet } from "./sheet";
@@ -67,7 +67,7 @@ export function CardSheet({ deck, card, busy, onEdit, onClose }: { deck: Deck; c
       <div className="card-sheet-actions">
         {card && deck.cards.length > 1 && <button type="button" className="icon-button danger" aria-label="Karte löschen" title="Karte löschen" disabled={busy}
           onClick={async () => { if (await store(target => known(target).same ? target.cards.filter(item => item.id !== card.id) : null)) onClose(); }}><Icon kind="trash" /></button>}
-        <button className="button primary" disabled={busy || !complete || !changed || !card && deck.cards.length >= 400}>{card ? "Speichern" : "Hinzufügen"}</button>
+        <button className="button primary" disabled={busy || !complete || !changed || !card && deck.cards.length >= MAX_CARDS}>{card ? "Speichern" : "Hinzufügen"}</button>
       </div>
     </form>
   </Sheet>;

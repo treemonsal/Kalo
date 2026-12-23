@@ -1,17 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { dayOf, refreshing, type Deck, type Direction, type Workspace } from "../../lib/learning";
-import { dayGreeting, dayNote, dayStats, daysAway, examIn, examLabel, examPace, goalOf, hourOf, nextReviewLabel, openCards, recentDecks, streak, type Step } from "../../lib/progress";
+import { dayOf, refreshing, type Deck, type Workspace } from "../../lib/learning";
+import { dayGreeting, dayNote, dayStats, daysAway, examIn, examLabel, examPace, goalOf, hourOf, nextReviewLabel, openCards, recentDecks, streak, type DueSet, type Step } from "../../lib/progress";
 import { growthOf, homeScene, nextScene, SCENES, type Growth, type Scene } from "../../lib/mascot";
+import { plural } from "../../lib/plural";
 import { DeckTile } from "./deck-tile";
 import { DailyHero, stepAction } from "./progress-ui";
 import { Icon, RowIcon } from "./icons";
 import { Mascot } from "./mascot";
 import { haptic } from "./motion";
-import { plural, type Draft } from "./types";
+import type { Draft } from "./types";
 
-export type DueSet = { deck: Deck; side: Direction; count: number; oldest: number };
 export type Recent = { deckId: string; title: string; mode: string; detail: string; progress: number; onOpen: () => void };
 type Props = {
   workspace: Workspace; decks: Deck[]; busy: boolean; dueSets: DueSet[]; dueCount: number; dueByDeck: Map<string, number>; tidy?: { text: string; open: () => void; later: () => void }; nextReview: number; now: number; name?: string;
@@ -105,13 +105,13 @@ export default function HomeView({ workspace, decks, busy, dueSets, dueCount, du
       {dueSets.length > 1 && <details className="due-sets"><summary><Icon kind="library" size="s" /> Aus {dueSets.length} Sets</summary>
         <ul className="due-list">{dueSets.map(item => <li key={item.deck.id + item.side}>
           <div><strong>{item.deck.title}</strong><span>{item.count} · {item.side === "front" ? "Vorderseite" : "Rückseite"}</span></div>
-          <button className="icon-button" disabled={busy} onClick={() => onReview(item)} aria-label={item.deck.title + " wiederholen, " + item.count + " Karten"}><Icon kind="forward" /></button>
+          <button className="icon-button" disabled={busy} onClick={() => onReview(item)} aria-label={item.deck.title + " wiederholen, " + plural(item.count, "Karte", "Karten")}><Icon kind="forward" /></button>
         </li>)}</ul>
       </details>}
     </section>}
 
-    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><RowIcon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{examLabel(exam.days!)}{exam.open ? " · " + exam.open + " Karten offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
-    {paces.length > 1 && <p className="exam-pace"><Icon kind="target" size="s" /> Für alle Prüfungen: {perDay} Karten pro Tag</p>}
+    {nextExam && <button className="home-exam" onClick={() => onOpenDeck(exam.deck)}><RowIcon kind="calendar" /><span><strong>{exam.deck.title}</strong><span>{examLabel(exam.days!)}{exam.open ? " · " + plural(exam.open, "Karte", "Karten") + " offen" : ""}{examFocus ? " · " + examFocus.perDay + " pro Tag" : ""}</span></span><Icon kind="chevronRight" size="s" /></button>}
+    {paces.length > 1 && <p className="exam-pace"><Icon kind="target" size="s" /> Für alle Prüfungen: {plural(perDay, "Karte", "Karten")} pro Tag</p>}
 
     {others.length > 0 && <section aria-labelledby="recent" className="sets">
       <div className="section-head"><h2 id="recent">{primaryDeck || nextExam ? "Weitere Sets" : "Zuletzt"}</h2>

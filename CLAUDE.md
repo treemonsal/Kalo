@@ -22,7 +22,7 @@ npm run dev   # in zweitem Terminal, dann:
 npm run e2e
 ```
 
-Neue lokale Datenbank einmal migrieren: siehe HANDOVER.md, Abschnitt 10. Neue Abläufe bekommen einen Unit-Test (`tests/*.test.ts`) und bei Gesten oder UI eine Browserprüfung (`tests/e2e/app.e2e.mjs`).
+Neue lokale Datenbank einmal migrieren: siehe HANDOVER.md, Abschnitt 10. Neue Abläufe bekommen einen Unit-Test (`tests/*.test.ts`) und bei Gesten oder UI eine Browserprüfung (`tests/e2e/`, nach Bereich aufgeteilt).
 
 ## Deploy
 
