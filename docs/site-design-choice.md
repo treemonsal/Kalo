@@ -180,3 +180,15 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 - Kalo zeigt bei Tippfehlern die nächste gültige Schreibweise aus den hinterlegten Lösungen, auch bei Alternativen und identischen Fragen. In einfachen Formeln bleiben Minus und Divisionszeichen unterscheidbar.
 - Die Probeprüfung berechnet Antwortvorschläge nur für Aufgaben, die sie brauchen. Für lange, identische Lösungen ohne falsche Alternative zeigt sie die richtige Aussage zur Beurteilung.
 - Die Kalenderdatei verwendet für «morgen» den nächsten Zürcher Kalendertag. Das verhindert einen übersprungenen Tag beim Wechsel auf Sommerzeit. Auch Änderungen innerhalb einer Minute erhalten sekundengenaue Versionsnummern.
+
+## Zweite Nachprüfung vom 22.12.2026
+
+- Französische Umkehrfragen («Quel âge a-t-il ?») sind keine Formeln: Akzente und kleine Tippfehler zählen dort wie überall nicht. Bei Buchstabenpaaren wie «A/B» oder «x - y» bleibt nur das Zeichen dazwischen fest, die Wörter daneben werden locker korrigiert.
+- Eine Notiz hinter einer Zahl muss niemand mitschreiben: Bei «1848 (Bundesverfassung)» genügt «1848». Eine Einheit gehört zur Antwort, ihre Klammern nicht: Bei «4 (kg)» zählt «4 kg», «4» allein nicht.
+- Ohne Netz bleibt vom Kartendurchgang nur die neuste Stelle ganz im lokalen Journal. Vorher legte jeder Wisch die Reihenfolge aller Karten noch einmal ab: Bei einem Set mit 300 Karten war der Browserspeicher nach rund 290 Wischen voll, und Kalo nahm keine Bewertung mehr an. Die Bewertungen selbst und ihre Reihenfolge bleiben unverändert.
+- Bewertungen eines Geräts behalten ihre zeitliche Reihenfolge, auch wenn es zwischen zwei Wischen seine Uhr zurückstellt. Vorher hielt der Server die spätere für die eines anderen Geräts und blockierte die ganze Warteschlange.
+- Beispiele verdecken auch Lösungen mit «l'» («l'entreprise» in «Cette entreprise»), egal ob der Apostroph gerade oder geschwungen ist. Vorher stand die Lösung vor dem Umdrehen offen im Beispiel, und die Lückentext-Karte fehlte.
+- Beim Import behält eine Liste ihre Umlaute auch dann, wenn Excel sie als einfaches CSV (Windows-1252) oder als «Unicode Text» (UTF-16) gespeichert hat. Vorher wurde aus «Prüfung» «Pr�fung». Dieselbe Datei lässt sich nach einer Korrektur nochmals öffnen.
+- Ein Streak wächst auch nach 190 Tagen weiter. Vorher behielt das Konto nur 190 Lerntage, und die Zahl blieb dort stehen. Jetzt sind es 800, so weit zählt der Streak zurück.
+- Eine getippte Antwort zählt auch dann als getippt, wenn ein anderes Gerät inzwischen die vierte Karte ergänzt hat und die Frage dort eine Auswahl wäre. Vorher blockierte sie die Warteschlange.
+- «Erneut versuchen» nach einem Netzfehler im Editor schliesst das Speichern ganz ab, mit dem Text, der jetzt dasteht. Vorher blieb der Editor offen, und ein zweites «Speichern» legte das neue Set doppelt an.

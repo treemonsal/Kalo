@@ -96,6 +96,17 @@ export function fullWorkspace(base: Workspace, reply: Workspace | SlimWorkspace)
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 type Reply<T> = { status: number; result: T };
 
+/**
+ * Only the newest place in a pass counts. The entries before it keep their ID and sequence but not the order of all cards:
+ * a few hundred swipes without a connection would otherwise fill the storage of the browser and slow down every further one.
+ * Without an order `apply` leaves the pass as it is.
+ */
+function withoutOldPasses(items: QueuedAction[], next: DurableAction): QueuedAction[] {
+  if (next.type !== "cardPass") return items;
+  return items.map(item => item.action.type === "cardPass" && item.action.deckId === next.deckId && item.action.direction === next.direction
+    ? { ...item, action: { ...item.action, order: [], index: 0, known: [], later: [], done: false } } : item);
+}
+
 /** Save before sending. A missing reply is retried with the same identity, never as a new rating. */
 export class DurableQueue<T extends { error?: string; revision?: number; retryable?: boolean }> {
   private items: QueuedAction[];
@@ -104,6 +115,7 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
   private flight?: Promise<void>;
   private stopped = false;
   private current: SyncState;
+  private lastAt = 0;
   private readonly key: string;
   private readonly fallbackClient = crypto.randomUUID();
   private readonly options: { owner: string; storage: Storage; send: (item: QueuedAction) => Promise<Reply<T>>; read?: () => Promise<T>;
@@ -176,8 +188,10 @@ export class DurableQueue<T extends { error?: string; revision?: number; retryab
     await this.locked(() => {
       const latest = this.journal();
       if (latest.items.length >= 1024) throw new Error("Verbinde Kalo mit dem Internet, um deine Bewertungen zu speichern.");
-      item = { id: crypto.randomUUID(), clientId: latest.clientId, sequence: latest.sequence + 1, at, action, content };
-      try { this.save([...latest.items, item], item); }
+      // A device may set its clock back between two swipes. The later one must not look older: the server would take that for another device.
+      this.lastAt = Math.max(at, this.lastAt, latest.items[latest.items.length - 1]?.at ?? 0);
+      item = { id: crypto.randomUUID(), clientId: latest.clientId, sequence: latest.sequence + 1, at: this.lastAt, action, content };
+      try { this.save([...withoutOldPasses(latest.items, action), item], item); }
       catch { throw new Error("Dein Browser blockiert das lokale Speichern. Die Bewertung wurde nicht übernommen."); }
     });
     this.notify(this.running ? "saving" : "waiting");

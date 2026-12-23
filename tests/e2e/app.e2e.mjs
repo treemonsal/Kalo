@@ -1210,6 +1210,26 @@ await scenario("Editor: neue Karte mit Cursor, halbe Karte wird benannt, Variant
   assert.deepEqual(await page.locator(".edit-card details").evaluateAll(all => all.map(item => item.open)), [true, false], "offen nur, wo etwas drinsteht");
 });
 
+await scenario("Editor: «Erneut versuchen» nach einem Netzfehler speichert einmal und schliesst ab", phone, async page => {
+  const context = page.context();
+  await page.getByRole("button", { name: "Neues Set erstellen" }).click();
+  await page.getByLabel("Setname").fill("Netzprobe");
+  await page.locator(".edit-card textarea").nth(0).fill("Haus");
+  await page.locator(".edit-card textarea").nth(1).fill("house");
+  await page.getByLabel("Fach").fill("Englisch");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await page.getByRole("button", { name: "Erneut versuchen" }).waitFor();
+  // What is typed after the failure belongs to the set too.
+  await page.locator(".edit-card textarea").nth(1).fill("the house");
+  await context.setOffline(false);
+  await page.getByRole("button", { name: "Erneut versuchen" }).click();
+  await page.getByText("Set gespeichert").waitFor();
+  assert.equal(await page.locator("form.editor").count(), 0, "der Editor ist zu");
+  const decks = (await page.evaluate(async () => (await fetch("/api/workspace")).json())).workspace.decks;
+  assert.deepEqual(decks.map(deck => [deck.title, deck.subject, deck.cards[0].back]), [["Netzprobe", "Englisch", "the house"]]);
+});
+
 await scenario("Zurück mit offenen Beispielen: die Seite lässt sich danach wieder scrollen", { width: 390, height: 600 }, async page => {
   await save(page, "Zurück", vocabulary);
   await openDeck(page);
@@ -1422,7 +1442,13 @@ await scenario("Kartenmodus: mitten im Durchgang mischen, ohne neu zu beginnen",
   assert.equal(await page.locator(".card-position").innerText(), "4 von 14", "die Stelle bleibt");
   assert.deepEqual(await page.locator(".sort-count").allInnerTexts(), ["1", "2"], "das Ergebnis bleibt");
   const seen = [];
-  for (let i = 3; i < 14; i++) { await page.waitForTimeout(550); seen.push(await front()); await page.keyboard.press("ArrowRight"); }
+  for (let i = 3; i < 14; i++) {
+    // A slow machine still shows the leaving card: wait for the next one, not for a fixed time.
+    await page.waitForFunction(([place, last]) => document.querySelector(".card-position")?.textContent.trim() === place && document.querySelector(".card-faces .card-copy")?.innerText !== last, [i + 1 + " von 14", seen.at(-1) ?? null]);
+    await page.waitForTimeout(400);
+    seen.push(await front());
+    await page.keyboard.press("ArrowRight");
+  }
   await page.getByRole("heading", { name: "Set durchgesehen" }).waitFor();
   assert.deepEqual([...seen].sort(), cards.slice(3).map(item => item.front).sort(), "jede restliche Karte kommt genau einmal");
   assert.notDeepEqual(seen, cards.slice(3).map(item => item.front));

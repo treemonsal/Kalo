@@ -317,3 +317,12 @@ test("Eine Sicherung bringt frühere Bestwerte und das ursprüngliche Abzeichend
   const restored = applyTracked(current, { type: "restore", data: backup }, now);
   assert.deepEqual(restored.records, { cards: 100, streak: 14, dates: { cards10: day(-10), streak7: day(-3), streak14: day(-2) } });
 });
+
+test("Ein Streak wächst auch nach einem halben Jahr weiter", () => {
+  const start = Date.parse("2026-12-22T12:00:00Z"), day = 86_400_000;
+  let state = apply(empty(), { type: "save", title: "Lang", cards: Array.from({ length: 5 }, (_, i) => ({ front: "F" + i, back: "A" + i })) }, start);
+  state = apply(state, { type: "setGoal", goal: 5 }, start);
+  const deck = state.decks[0];
+  for (let i = 0; i < 230; i++) for (const card of deck.cards) state = apply(state, { type: "sortCard", deckId: deck.id, cardId: card.id, direction: "front", known: true }, start + i * day);
+  assert.equal(streak(state, start + 229 * day).days, 230);
+});

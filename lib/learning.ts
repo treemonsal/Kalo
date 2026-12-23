@@ -139,6 +139,8 @@ export const dayOf = (now: number) => dayFormatter.format(now);
 export const DEFAULT_GOAL = 20;
 /** Breaks shorter than this count as learning time. */
 const ACTIVE_GAP = 5 * 60_000;
+/** Days with learning that an account keeps, and how far back a streak is counted. */
+export const HISTORY_DAYS = 800;
 const emptyDay = (): Day => ({ cards: 0, points: 0, correct: 0, secured: 0, ms: 0 });
 
 function track(state: Workspace, now: number, change: { points?: number; correct?: boolean; secured?: boolean; cards?: number }) {
@@ -155,9 +157,9 @@ function track(state: Workspace, now: number, change: { points?: number; correct
   if (change.secured) day.secured += 1;
   if (stats.lastAt && now > stats.lastAt && now - stats.lastAt < ACTIVE_GAP) day.ms += now - stats.lastAt;
   stats.lastAt = Math.max(stats.lastAt ?? 0, now);
-  // Keep about half a year of history.
+  // As many days as streakOf() looks back; with fewer a long streak would stop growing.
   const keys = Object.keys(stats.days).sort();
-  for (const old of keys.slice(0, Math.max(0, keys.length - 190))) delete stats.days[old];
+  for (const old of keys.slice(0, Math.max(0, keys.length - HISTORY_DAYS))) delete stats.days[old];
 }
 const blank = () => ({ seen: false, streak: 0, missed: false });
 const reverse = (side: Direction): Direction => side === "front" ? "back" : "front";
@@ -286,6 +288,14 @@ function csvRows(text: string, separator: ";" | ",") {
   }
   rows.push({ fields: [...fields, field], line: start, invalid: invalid || quoted });
   return rows;
+}
+
+/** The text of an opened list. Excel saves a plain CSV in Windows-1252 and «Unicode Text» in UTF-16; read as UTF-8, every umlaut is lost. */
+export function readText(bytes: Uint8Array) {
+  const mark = bytes[0] << 8 | bytes[1];
+  if (mark === 0xfffe || mark === 0xfeff) return new TextDecoder(mark === 0xfffe ? "utf-16le" : "utf-16be").decode(bytes);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder("windows-1252").decode(bytes); }
 }
 
 export function parseImport(text: string, separator: ImportSeparator = "\t") {
@@ -596,6 +606,8 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   if (action.type === "cardPass") {
     const deck = state.decks.find(item => item.id === action.deckId);
     if (!deck) throw new Error("Dieses Set wurde nicht gefunden.");
+    // A newer place of the same pass is on its way, see withoutOldPasses() in learning-sync.ts. Until then the last one stays.
+    if (!action.order.length) return state;
     const ids = new Set(deck.cards.map(card => card.id));
     const keepKnown = (list: string[]) => list.filter(id => ids.has(id));
     const passes = state.passes ??= {};
@@ -768,8 +780,9 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
   } else {
     if (s.mode === "review" || action.round !== s.round) throw new Error("Diese Frage wurde bereits bearbeitet.");
     // An empty answer is «Weiss ich nicht»: allowed for every kind of question, and wrong.
-    if (q.kind === "choice" && action.answer !== "" && !q.options.includes(action.answer)) throw new Error("Wähle eine angebotene Antwort.");
-    const correct = action.self ?? (action.answer !== "" && (q.kind === "choice" ? matches(q.card, s.direction, action.answer) : accepts(q.deck, q.card, s.direction, action.answer)));
+    // Another device may have added the fourth card meanwhile: what was typed here stays a typed answer and never blocks the journal.
+    const chosen = q.kind === "choice" && (action.answer === "" || q.options.includes(action.answer));
+    const correct = action.self ?? (action.answer !== "" && (chosen ? matches(q.card, s.direction, action.answer) : accepts(q.deck, q.card, s.direction, action.answer)));
     if (correct) s.correct += 1;
     else if (!s.mistakes.includes(q.card.id)) s.mistakes.push(q.card.id);
     s.combo = correct ? (s.combo ?? 0) + 1 : 0;
@@ -782,7 +795,7 @@ export function apply(previous: Workspace, raw: Action, now: number, order: Shuf
       tally.missed = !correct;
       const before = tally.streak;
       if (!correct) tally.streak = 0;
-      else if (q.kind !== "choice") tally.streak = Math.min(2, tally.streak + 1);
+      else if (!chosen) tally.streak = Math.min(2, tally.streak + 1);
       state.progress[id] = tally;
       secured = before < 2 && tally.streak === 2;
       // Two written answers bring a card into the spaced repetition schedule, also one that was swiped away or forgotten
