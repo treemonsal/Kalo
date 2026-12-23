@@ -139,6 +139,8 @@ export const dayOf = (now: number) => dayFormatter.format(now);
 export const DEFAULT_GOAL = 20;
 /** Breaks shorter than this count as learning time. */
 const ACTIVE_GAP = 5 * 60_000;
+/** Days with learning that an account keeps, and how far back a streak is counted. */
+export const HISTORY_DAYS = 800;
 const emptyDay = (): Day => ({ cards: 0, points: 0, correct: 0, secured: 0, ms: 0 });
 
 function track(state: Workspace, now: number, change: { points?: number; correct?: boolean; secured?: boolean; cards?: number }) {
@@ -155,9 +157,9 @@ function track(state: Workspace, now: number, change: { points?: number; correct
   if (change.secured) day.secured += 1;
   if (stats.lastAt && now > stats.lastAt && now - stats.lastAt < ACTIVE_GAP) day.ms += now - stats.lastAt;
   stats.lastAt = Math.max(stats.lastAt ?? 0, now);
-  // Keep about half a year of history.
+  // As many days as streakOf() looks back; with fewer a long streak would stop growing.
   const keys = Object.keys(stats.days).sort();
-  for (const old of keys.slice(0, Math.max(0, keys.length - 190))) delete stats.days[old];
+  for (const old of keys.slice(0, Math.max(0, keys.length - HISTORY_DAYS))) delete stats.days[old];
 }
 const blank = () => ({ seen: false, streak: 0, missed: false });
 const reverse = (side: Direction): Direction => side === "front" ? "back" : "front";

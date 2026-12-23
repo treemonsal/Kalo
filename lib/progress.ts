@@ -1,4 +1,4 @@
-import { DEFAULT_GOAL, LEARN_UNIT, dayOf, dueCards, lapsed, secure, type Day, type Deck, type Direction, type Workspace } from "./learning.ts";
+import { HISTORY_DAYS, DEFAULT_GOAL, LEARN_UNIT, dayOf, dueCards, lapsed, secure, type Day, type Deck, type Direction, type Workspace } from "./learning.ts";
 import { MISSED_DAYS } from "./mascot.ts";
 
 const DAY = 86_400_000;
@@ -43,7 +43,7 @@ export function streakOf(reached: (key: string) => boolean, now: number): Streak
   let days = 0;
   const restDays: string[] = [];
   const usedWeeks = new Set<number>();
-  for (let i = 0; i < 800; i += 1) {
+  for (let i = 0; i < HISTORY_DAYS; i += 1) {
     if (reached(key)) days += 1;
     else {
       const week = weekOf(key);

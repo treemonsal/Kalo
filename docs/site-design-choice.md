@@ -189,3 +189,4 @@ Anlass: Tim fragte, ob zwischen den Updates etwas Wichtiges verloren ging, und v
 - Bewertungen eines Geräts behalten ihre zeitliche Reihenfolge, auch wenn es zwischen zwei Wischen seine Uhr zurückstellt. Vorher hielt der Server die spätere für die eines anderen Geräts und blockierte die ganze Warteschlange.
 - Beispiele verdecken auch Lösungen mit «l'» («l'entreprise» in «Cette entreprise»), egal ob der Apostroph gerade oder geschwungen ist. Vorher stand die Lösung vor dem Umdrehen offen im Beispiel, und die Lückentext-Karte fehlte.
 - Beim Import behält eine Liste ihre Umlaute auch dann, wenn Excel sie als einfaches CSV (Windows-1252) oder als «Unicode Text» (UTF-16) gespeichert hat. Vorher wurde aus «Prüfung» «Pr�fung». Dieselbe Datei lässt sich nach einer Korrektur nochmals öffnen.
+- Ein Streak wächst auch nach 190 Tagen weiter. Vorher behielt das Konto nur 190 Lerntage, und die Zahl blieb dort stehen. Jetzt sind es 800, so weit zählt der Streak zurück.
