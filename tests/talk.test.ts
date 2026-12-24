@@ -113,3 +113,19 @@ test("Plapperprobe: Zeit nach Grösse des Sets, Entwurf und Wörter", () => {
   assert.ok(isTalkDraft({ text: "Hallo", used: 0 }));
   assert.ok(![null, {}, { text: " ", used: 1 }, { text: "a", used: "1" }].some(isTalkDraft));
 });
+
+test("Plapperprobe lässt bei kurzen Mengen die Einheit allein nicht gelten", () => {
+  const cards = [card("Verjährung", "10 Jahre"), card("Rabatt", "7,5 Prozent")];
+  assert.equal(hear(cards, "Die Verjährung ist drei Jahre.").Verjährung, "term");
+  assert.equal(hear(cards, "Die Verjährung ist zehn Jahre.").Verjährung, "said");
+  assert.equal(hear(cards, "Der Rabatt beträgt 7 Prozent.").Rabatt, "term");
+  assert.equal(hear(cards, "Der Rabatt beträgt 7.5 Prozent.").Rabatt, "said");
+});
+
+test("Plapperprobe erkennt auch eine fehlende Verneinung und respektiert positive Varianten", () => {
+  const rule = card("Rücktritt", "ohne Grund nicht erlaubt");
+  const sentence = "Rücktritt ist ohne Grund erlaubt";
+  assert.deepEqual(listener([rule])(sentence).get(rule.id), { verdict: "unsure", quote: sentence });
+  assert.equal(hear([rule], "Rücktritt ist ohne Grund nicht erlaubt").Rücktritt, "said");
+  assert.equal(hear([{ ...rule, backAliases: ["ohne Grund verboten"] }], "Rücktritt ist ohne Grund verboten").Rücktritt, "said");
+});
