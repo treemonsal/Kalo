@@ -131,7 +131,7 @@ const parts = (text: string) => text.split(/(?<=[.!?;])\s+|\n+/u).flatMap(senten
     // The whole sentence reads better, as long as there is one.
     .map(part => ({ part, quote: (sentence.length <= 100 ? sentence : part).trim().replace(/[.,;:]$/, "") })));
 
-type Phrase = { words: number[]; weights: number[]; total: number; rarest: number; common: boolean };
+type Phrase = { words: number[]; figures: number[]; weights: number[]; total: number; rarest: number; common: boolean };
 /** Half of a short answer has to come up, less of a long one: nobody repeats three sentences word for word. */
 const needed = (words: number) => Math.max(0.3, 0.5 - Math.max(0, words - 4) * 0.025);
 /** Term and answer belong together when they fall within about fifteen seconds. */
@@ -159,7 +159,11 @@ export function listener(cards: Card[]) {
     // A card that asks for nothing but the short form needs both: «SNB» and what it stands for.
     const asks = front.flatMap(reworded).some(text => back.some(side => core(side) === core(text)));
     const both = (side: string[]) => read(asks ? side : [...side, ...side.flatMap(reworded)], owner);
-    return { card, front: both(front), back: both(back), denied: denies(tokens([...front, ...back].join(" "))) };
+    // A negative question may have a positive answer. Only require a denial when all answers need it.
+    const negativeFront = front.some(text => denies(tokens(text)));
+    const negatives = back.map(text => denies(tokens(text)));
+    return { card, front: both(front), back: both(back), denied: negativeFront || negatives.some(Boolean),
+      needsDenial: !negativeFront && negatives.every(Boolean) };
   });
 
   // Endings only differ after the third letter, so words that start differently never have to be compared.
@@ -170,11 +174,13 @@ export function listener(cards: Card[]) {
   const weight = vocabulary.map(word => 1 / new Set(relatives(word, INFLECTED).flatMap(id => [...usedBy[id]])).size);
   const phrase = ({ words, common }: { words: number[]; common: boolean }): Phrase => {
     const weights = words.map(id => weight[id]);
-    return { words, weights, common, total: weights.reduce((sum, value) => sum + value, 0), rarest: Math.max(...weights) };
+    // In a short quantity, «Jahre» alone cannot stand for «10 Jahre».
+    const figures = words.length <= 3 ? words.filter(id => /^\d/.test(vocabulary[id])) : [];
+    return { words, figures, weights, common, total: weights.reduce((sum, value) => sum + value, 0), rarest: Math.max(...weights) };
   };
-  const known = raw.map(({ card, front, back, denied }) => {
+  const known = raw.map(({ card, front, back, denied, needsDenial }) => {
     const sides = { front: front.map(phrase), back: back.map(phrase) };
-    return { card, denied, ...sides, words: [...new Set([...sides.front, ...sides.back].flatMap(item => item.words))],
+    return { card, denied, needsDenial, ...sides, words: [...new Set([...sides.front, ...sides.back].flatMap(item => item.words))],
       span: SPAN + 2 * Math.max(0, ...[...sides.front, ...sides.back].map(item => item.words.length)),
       // A question is not repeated in a talk: one word of it next to the answer is enough.
       question: /\?\s*$/.test(card.front) || sides.front.every(item => item.words.length >= 5) };
@@ -213,6 +219,7 @@ export function listener(cards: Card[]) {
     });
     const within = (id: number, from: number, to: number) => Boolean(places.get(id)?.some(at => at >= from && at <= to));
     const covered = (side: Phrase[], from: number, to: number) => side.some(item => {
+      if (item.figures.some(id => !within(id, from, to))) return false;
       let sum = 0, rare = false;
       item.words.forEach((id, i) => { if (within(id, from, to)) { sum += item.weights[i]; rare ||= item.weights[i] === item.rarest; } });
       const over = sum / item.total - needed(item.words.length);
@@ -224,13 +231,13 @@ export function listener(cards: Card[]) {
     /** Which cards had their term in a piece of the talk. */
     const terms = pieces.map(({ from, to }) => known.filter(({ front }) => telling(front) && covered(front, from, to)));
     /** Both sides came up. Was it said in one breath, and the right way round? */
-    function check({ card, front, back, words, denied }: typeof known[number]): Heard {
+    function check({ card, front, back, words, denied, needsDenial }: typeof known[number]): Heard {
       let doubt = "";
       if (!front.length || !back.length) return { verdict: "said" };
       for (const [index, { quote, from, to, denies }] of pieces.entries()) {
         if (!covered(back, from, to)) continue;
         const own = covered(front, from, to);
-        if (own && (denied || !denies)) return { verdict: "said" };
+        if (own && (denies ? denied : !needsDenial)) return { verdict: "said" };
         // «Aktiven» in the answer to «Bilanz» is no other term.
         const other = terms[index].some(other => other.card.id !== card.id && !other.front.some(item => item.words.every(id => words.includes(id))));
         if (own || other) doubt ||= quote;
