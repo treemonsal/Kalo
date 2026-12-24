@@ -4,7 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Card, Deck } from "../../lib/learning";
 import { plural } from "../../lib/plural";
-import { TALK_MIN_CARDS, isTalkDraft, listener, talkMinutes, type Verdict } from "../../lib/talk";
+import { TALK_MIN_CARDS, isTalkDraft, listener, talkMinutes, type Heard } from "../../lib/talk";
 import { Icon } from "./icons";
 import LearnScreen, { LearnPanel } from "./learn-screen";
 import { Mascot } from "./mascot";
@@ -68,7 +68,7 @@ export default function TalkView({ deck, cards: selected, onBack, onPractise }: 
     writeStored(draftKey, value.trim() ? JSON.stringify({ text: value, used }) : null);
   }
 
-  const gap = (verdicts: Map<string, Verdict>, mine: Set<string>) => cards.filter(card => verdicts.get(card.id) !== "said" && !mine.has(card.id));
+  const gap = (heard: Map<string, Heard>, mine: Set<string>) => cards.filter(card => heard.get(card.id)?.verdict !== "said" && !mine.has(card.id));
 
   function finish() {
     // The last words may still be on their way into the deferred copy.
@@ -130,14 +130,13 @@ export default function TalkView({ deck, cards: selected, onBack, onPractise }: 
       <p>Alle {cards.length} Karten kamen vor.</p>
     </LearnPanel></LearnScreen>;
 
-  const gone = cards.filter(card => heard.get(card.id) === "missing");
-  const half = cards.filter(card => heard.get(card.id) === "term" || heard.get(card.id) === "answer");
+  const those = (...verdicts: Heard["verdict"][]) => cards.filter(card => verdicts.includes(heard.get(card.id)!.verdict));
   const said = cards.length - missing.length;
   const rows = (items: Card[]) => <ul className="talk-list">{items.map(card => {
-    const verdict = heard.get(card.id), mine = own.has(card.id);
+    const { verdict, quote } = heard.get(card.id)!, mine = own.has(card.id);
     return <li key={card.id} data-mine={mine || undefined}>
       <div><strong>{card.front}</strong><p>{card.back}</p>
-        {verdict !== "missing" && <small>{verdict === "term" ? "Gehört: nur die Vorderseite" : "Gehört: nur die Rückseite"}</small>}</div>
+        {verdict !== "missing" && <small>{quote ? `Du sagtest: «${quote}»` : verdict === "term" ? "Gehört: nur die Vorderseite" : "Gehört: nur die Rückseite"}</small>}</div>
       <button className="button small" aria-pressed={mine} aria-label={"Hatte ich: " + card.front} onClick={() => toggle(card)}>{mine && <Icon kind="check" size="s" />}Hatte ich</button>
     </li>;
   })}</ul>;
@@ -150,8 +149,8 @@ export default function TalkView({ deck, cards: selected, onBack, onPractise }: 
         <Mascot scene={said * 3 >= cards.length * 2 ? "cheer" : said * 3 >= cards.length ? "coffee" : "think"} size={84} />
         <p className="talk-score" role="status"><strong>{said}</strong><span>von {cards.length} {said === 1 ? "kam" : "kamen"} vor</span></p>
       </header>
-      {gone.length > 0 && <section aria-labelledby="talk-gone"><h2 id="talk-gone">Hat gefehlt</h2>{rows(gone)}</section>}
-      {half.length > 0 && <section aria-labelledby="talk-half"><h2 id="talk-half">Nur halb</h2>{rows(half)}</section>}
+      {([["Klingt verdreht", those("unsure")], ["Hat gefehlt", those("missing")], ["Nur halb", those("term", "answer")]] as const).map(([title, items]) =>
+        items.length > 0 && <section key={title} aria-label={title}><h2>{title}</h2>{rows(items)}</section>)}
       <p className="talk-note">Kalo vergleicht nur Wörter, nicht den Sinn. Hast du es anders gesagt, tippe auf «Hatte ich».</p>
       <details className="talk-text"><summary>Dein Text</summary><p>{text}</p></details>
     </LearnPanel></LearnScreen>;

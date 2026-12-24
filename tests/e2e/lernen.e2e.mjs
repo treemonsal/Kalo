@@ -300,6 +300,24 @@ await scenario("Plapperprobe: frei erzählen, nur Fehlendes sehen, «Hatte ich»
   await page.getByRole("heading", { name: "Nichts vergessen" }).waitFor();
 });
 
+await scenario("Plapperprobe: Abkürzungen zählen, verdrehte Aussagen stehen mit dem eigenen Satz da", phone, async page => {
+  await save(page, "Verdreht", [{ front: "SNB", back: "Schweizerische Nationalbank, sorgt für Preisstabilität" }, { front: "Aktiven", back: "Vermögen eines Unternehmens" },
+    { front: "Passiven", back: "Fremdkapital und Eigenkapital" }]);
+  await openDeck(page, "Verdreht");
+  await page.locator(".mode[data-mode=talk]").click();
+  await page.getByRole("button", { name: "Loslegen" }).click();
+  await page.locator(".talk-field textarea").fill("Die Nationalbank sorgt für Preisstabilität. Aktiven sind Fremdkapital und Eigenkapital. Passiven sind das Vermögen eines Unternehmens.");
+  await page.getByRole("button", { name: "Fertig" }).click();
+  const twisted = page.getByRole("region", { name: "Klingt verdreht" });
+  assert.deepEqual(await twisted.locator("li strong").allInnerTexts(), ["Aktiven", "Passiven"]);
+  await twisted.getByText("Du sagtest: «Aktiven sind Fremdkapital und Eigenkapital»").waitFor();
+  assert.equal(await page.locator(".talk-score strong").innerText(), "1", "die Nationalbank ist die SNB");
+  // Kalo only hears words. The last word belongs to the person.
+  await page.getByRole("button", { name: "Hatte ich: Aktiven" }).click();
+  assert.equal(await page.locator(".talk-score strong").innerText(), "2");
+  await page.getByRole("button", { name: "1 Karte üben" }).waitFor();
+});
+
 await scenario("Korrektur: Tippfehler zählen als richtig und zeigen die Schreibweise, streng nicht", phone, async page => {
   await save(page, "Korrektur", [{ front: "das Unternehmen", back: "l'entreprise" }]);
   await openDeck(page, "Korrektur");

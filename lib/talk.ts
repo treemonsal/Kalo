@@ -1,6 +1,7 @@
 /**
  * «Plapperprobe»: which cards of a set came up in a free talk, shared by the view and the tests. Everything stays on the
- * device and is compared word by word. It hears whether a card came up, never whether the sentence around it was true.
+ * device and is compared word by word. It hears whether a card came up, never whether the sentence around it was true; it
+ * only notices two signs of a mistake, and then the person decides.
  */
 import type { Card } from "./learning.ts";
 import { canon, forms, slips } from "./spelling.ts";
@@ -9,8 +10,10 @@ export const TALK_MIN_CARDS = 3;
 /** Two minutes are enough for about twenty cards. A bigger set gets more time, but nobody talks longer than ten minutes. */
 export const talkMinutes = (cards: number) => Math.min(10, Math.max(1, Math.ceil(cards / 20)) * 2);
 
-/** «term»: only the front came up. «answer»: only the back. */
-export type Verdict = "said" | "term" | "answer" | "missing";
+/** «term»: only the front came up. «answer»: only the back. «unsure»: both, but denied or next to the term of another card. */
+export type Verdict = "said" | "unsure" | "term" | "answer" | "missing";
+/** The sentence that made it unsure, in the words of the person. */
+export type Heard = { verdict: Verdict; quote?: string };
 export type TalkDraft = { text: string; used: number };
 export function isTalkDraft(value: unknown): value is TalkDraft {
   const draft = value as Partial<TalkDraft> | null;
@@ -76,6 +79,58 @@ function content(text: string) {
   return telling.length ? { words: telling, common: false } : { words: all, common: true };
 }
 
+/** Short forms of the Swiss commercial schools. A set adds its own: «Gesamtarbeitsvertrag (GAV)» or a card «GAV | Gesamtarbeitsvertrag». */
+const SHORT_FORMS: [string, string[]][] = Object.entries({
+  AG: "Aktiengesellschaft", GmbH: "Gesellschaft mit beschränkter Haftung", KMU: "kleine und mittlere Unternehmen", GV: "Generalversammlung", VR: "Verwaltungsrat",
+  OR: "Obligationenrecht", ZGB: "Zivilgesetzbuch", StGB: "Strafgesetzbuch", BV: "Bundesverfassung", GAV: "Gesamtarbeitsvertrag",
+  EK: "Eigenkapital", FK: "Fremdkapital", AV: "Anlagevermögen", UV: "Umlaufvermögen", ER: "Erfolgsrechnung", MWST: "Mehrwertsteuer", MwSt: "Mehrwertsteuer",
+  AHV: "Alters- und Hinterlassenenversicherung", IV: "Invalidenversicherung", ALV: "Arbeitslosenversicherung", EO: "Erwerbsersatzordnung",
+  SNB: "Schweizerische Nationalbank|Nationalbank", EZB: "Europäische Zentralbank", BIP: "Bruttoinlandprodukt|Bruttoinlandsprodukt", IWF: "Internationaler Währungsfonds",
+  WTO: "Welthandelsorganisation", EU: "Europäische Union", UNO: "Vereinte Nationen", USA: "Vereinigte Staaten",
+}).map(([short, long]) => [short, long.split("|")]);
+const SHORT_FORM = /^(?=.*\p{Lu}.*\p{Lu})\p{L}{2,6}$/u;
+/** Whether the words spell the short form, each with its first letter: SNB is «Schweizerische Nationalbank». */
+function spells(short: string, words: string[]): boolean {
+  if (!words.length) return !short;
+  const [word, ...others] = words;
+  if (!short || word[0] !== short[0]) return false;
+  for (let used = 1, at = 0; ; used++) {
+    if (spells(short.slice(used), others)) return true;
+    at = used < short.length ? word.indexOf(short[used], at + 1) : -1;
+    if (at < 0) return false;
+  }
+}
+/** The short forms that the set explains itself. */
+function shortForms(cards: Card[]) {
+  const found: [string, string[]][] = [];
+  const learn = (short: string, words: string[]) => {
+    if (!SHORT_FORM.test(short)) return;
+    const telling = words.filter(word => !FILLER.has(fold(word.toLowerCase())));
+    for (let size = 1; size <= Math.min(short.length, telling.length); size++)
+      if (spells(fold(short.toLowerCase()), telling.slice(0, size).map(word => fold(word.toLowerCase())))) { found.push([short, [telling.slice(0, size).join(" ")]]); return; }
+  };
+  const split = (text: string) => text.match(/[\p{L}\p{M}]+/gu) ?? [];
+  for (const { front, back } of cards) {
+    learn(front.trim(), split(back)); learn(back.trim(), split(front));
+    for (const text of [front, back]) for (const [, before, inside] of text.matchAll(/([\p{L}\p{M} -]+)\(([^()]+)\)/gu)) {
+      const words = split(before);
+      for (let from = Math.max(0, words.length - 6); from < words.length; from++) learn(inside.trim(), words.slice(from));
+      learn(words.at(-1) ?? "", split(inside));
+    }
+  }
+  return [...SHORT_FORMS, ...found];
+}
+const pattern = (words: string, flags: string) => new RegExp("(?<!\\p{L})" + words.replace(/[^\p{L}\s-]/gu, "") + "(?!\\p{L})", flags);
+
+/** Somebody who says «nicht» turns the card around, unless the card says so too. */
+const DENIALS = new Set(list("nicht kein keine keinen keiner keines nie niemals not never pas jamais"));
+const denies = (words: string[]) => words.some((word, at) => DENIALS.has(word) && words[at + 1] !== "nur" && words[at + 1] !== "only");
+/** Pieces of a talk that say one thing. Dictation often leaves the punctuation out, so «und» separates too. */
+const parts = (text: string) => text.split(/(?<=[.!?;])\s+|\n+/u).flatMap(sentence =>
+  sentence.split(/(?<=[,:])\s+|\s+(?=(?:und|aber|während|and|but|et|mais)\s)/iu).filter(part => part.trim())
+    // The whole sentence reads better, as long as there is one.
+    .map(part => ({ part, quote: (sentence.length <= 100 ? sentence : part).trim().replace(/[.,;:]$/, "") })));
+
 type Phrase = { words: number[]; weights: number[]; total: number; rarest: number; common: boolean };
 /** Half of a short answer has to come up, less of a long one: nobody repeats three sentences word for word. */
 const needed = (words: number) => Math.max(0.3, 0.5 - Math.max(0, words - 4) * 0.025);
@@ -94,7 +149,18 @@ export function listener(cards: Card[]) {
       return id;
     }) }] : [];
   });
-  const raw = cards.map((card, owner) => ({ card, front: read([card.front, ...card.frontAliases], owner), back: read([card.back, ...card.backAliases], owner) }));
+  const pairs = shortForms(cards).map(([short, long]) => ({ short, long, find: pattern(short, "u"), spelled: long.map(words => pattern(words, "iu")) }));
+  /** The same text with a short form written out or the other way round. */
+  const reworded = (text: string) => pairs.flatMap(({ short, long, find, spelled }) =>
+    find.test(text) ? long.map(words => text.replace(find, words)) : spelled.filter(words => words.test(text)).slice(0, 1).map(words => text.replace(words, short)));
+  const core = (text: string) => content(text).words.join(" ");
+  const raw = cards.map((card, owner) => {
+    const front = [card.front, ...card.frontAliases], back = [card.back, ...card.backAliases];
+    // A card that asks for nothing but the short form needs both: «SNB» and what it stands for.
+    const asks = front.flatMap(reworded).some(text => back.some(side => core(side) === core(text)));
+    const both = (side: string[]) => read(asks ? side : [...side, ...side.flatMap(reworded)], owner);
+    return { card, front: both(front), back: both(back), denied: denies(tokens([...front, ...back].join(" "))) };
+  });
 
   // Endings only differ after the third letter, so words that start differently never have to be compared.
   const near = new Map<string, number[]>();
@@ -106,9 +172,9 @@ export function listener(cards: Card[]) {
     const weights = words.map(id => weight[id]);
     return { words, weights, common, total: weights.reduce((sum, value) => sum + value, 0), rarest: Math.max(...weights) };
   };
-  const known = raw.map(({ card, front, back }) => {
+  const known = raw.map(({ card, front, back, denied }) => {
     const sides = { front: front.map(phrase), back: back.map(phrase) };
-    return { card, ...sides, words: [...new Set([...sides.front, ...sides.back].flatMap(item => item.words))],
+    return { card, denied, ...sides, words: [...new Set([...sides.front, ...sides.back].flatMap(item => item.words))],
       span: SPAN + 2 * Math.max(0, ...[...sides.front, ...sides.back].map(item => item.words.length)),
       // A question is not repeated in a talk: one word of it next to the answer is enough.
       question: /\?\s*$/.test(card.front) || sides.front.every(item => item.words.length >= 5) };
@@ -131,8 +197,13 @@ export function listener(cards: Card[]) {
     return ids;
   };
 
-  return (text: string): Map<string, Verdict> => {
-    const said = tokens(text), places = new Map<number, number[]>();
+  return (text: string): Map<string, Heard> => {
+    const said: string[] = [], places = new Map<number, number[]>();
+    const pieces = parts(text).map(({ part, quote }) => {
+      const from = said.length, words = tokens(part);
+      said.push(...words);
+      return { quote, from, to: said.length - 1, denies: denies(words) };
+    });
     const note = (id: number, at: number) => { const all = places.get(id); if (!all) places.set(id, [at]); else if (all.at(-1) !== at) all.push(at); };
     said.forEach((word, at) => {
       for (const id of remember(single, word, hears)) note(id, at);
@@ -150,17 +221,35 @@ export function listener(cards: Card[]) {
     });
     const telling = (side: Phrase[]) => side.some(item => !item.common);
 
-    return new Map(known.map(({ card, front, back, words, span, question }) => {
+    /** Which cards had their term in a piece of the talk. */
+    const terms = pieces.map(({ from, to }) => known.filter(({ front }) => telling(front) && covered(front, from, to)));
+    /** Both sides came up. Was it said in one breath, and the right way round? */
+    function check({ card, front, back, words, denied }: typeof known[number]): Heard {
+      let doubt = "";
+      if (!front.length || !back.length) return { verdict: "said" };
+      for (const [index, { quote, from, to, denies }] of pieces.entries()) {
+        if (!covered(back, from, to)) continue;
+        const own = covered(front, from, to);
+        if (own && (denied || !denies)) return { verdict: "said" };
+        // «Aktiven» in the answer to «Bilanz» is no other term.
+        const other = terms[index].some(other => other.card.id !== card.id && !other.front.some(item => item.words.every(id => words.includes(id))));
+        if (own || other) doubt ||= quote;
+      }
+      return doubt ? { verdict: "unsure", quote: doubt } : { verdict: "said" };
+    }
+
+    return new Map(known.map(item => {
+      const { card, front, back, words, span, question } = item;
       let term = false, answer = false;
       for (const from of [...new Set(words.flatMap(id => places.get(id) ?? []))].sort((a, b) => a - b)) {
         const to = from + span, first = covered(front, from, to), second = covered(back, from, to);
         // A side of nothing but signs, such as «√» or «→», cannot be heard. Then the other one decides.
         const asked = first || !front.length || question && telling(back) && front.some(item => item.words.some(id => within(id, from, to)));
-        if (asked && (second || !back.length)) return [card.id, "said"];
+        if (asked && (second || !back.length)) return [card.id, first ? check(item) : { verdict: "said" }];
         term ||= first && telling(front);
         answer ||= second && telling(back);
       }
-      return [card.id, term ? "term" : answer ? "answer" : "missing"];
+      return [card.id, { verdict: term ? "term" : answer ? "answer" : "missing" }];
     }));
   };
 }

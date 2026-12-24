@@ -5,7 +5,7 @@ import { SAMPLE_SET } from "../lib/sample.ts";
 import { isTalkDraft, listener, talkMinutes, tokens } from "../lib/talk.ts";
 
 const card = (front: string, back: string, extra: Partial<Card> = {}): Card => ({ id: front, front, back, frontAliases: [], backAliases: [], starred: false, ...extra });
-const hear = (cards: Card[], text: string) => Object.fromEntries(listener(cards)(text));
+const hear = (cards: Card[], text: string) => Object.fromEntries([...listener(cards)(text)].map(([id, heard]) => [id, heard.verdict]));
 const accounting = SAMPLE_SET.cards.map(item => card(item.front, item.back));
 
 test("Plapperprobe erkennt eine frei erzählte Buchhaltung, auch mit anderen Endungen und Zusammensetzungen", () => {
@@ -43,6 +43,31 @@ test("Plapperprobe verwechselt Verkäufer und Käufer nicht und verzeiht Vertipp
   assert.equal(heard.Käufer, "missing");
   assert.equal(hear(accounting, "Abschreibnug ist die Wertverminderung vom Anlagevermögen").Abschreibung, "said");
   assert.equal(hear(accounting, "Die Erfolgs Rechnung stellt Aufwand und Ertrag gegenüber, über einen Zeitraum").Erfolgsrechnung, "said", "das Diktat trennt lange Wörter");
+});
+
+test("Plapperprobe kennt Abkürzungen, die üblichen und die eigenen des Sets", () => {
+  const cards = [card("SNB", "sorgt für stabile Preise"), card("Welches Gesetz regelt Verträge?", "das OR"), card("LAP", "Lehrabschlussprüfung"),
+    card("Qualifikationsverfahren (QV)", "die Prüfung am Ende der Lehre"), card("Zeitpunkt des QV", "im Juni")];
+  const heard = hear(cards, "Die Nationalbank sorgt dafür, dass die Preise stabil bleiben. Verträge regelt das Obligationenrecht. Das QV ist die Prüfung am Schluss der Lehre. Der Zeitpunkt vom Qualifikationsverfahren ist im Juni.");
+  assert.deepEqual(heard, { SNB: "said", "Welches Gesetz regelt Verträge?": "said", LAP: "missing", "Qualifikationsverfahren (QV)": "said", "Zeitpunkt des QV": "said" });
+  assert.equal(hear(cards, "Die Lehrabschlussprüfung ist bald").LAP, "answer", "wer nur die lange Form sagt, hat die Abkürzung nicht genannt");
+  assert.equal(hear(cards, "Die LAP ist die Lehrabschlussprüfung").LAP, "said");
+});
+
+test("Plapperprobe fragt nach, wenn eine Aussage verdreht oder verneint klingt", () => {
+  const cards = [card("Debitoren", "Forderungen"), card("Kreditoren", "Verbindlichkeiten"), card("Aktiven", "Vermögen"), card("Rücktritt", "ohne Grund nicht erlaubt")];
+  const swapped = listener(cards)("Debitoren sind Verbindlichkeiten, Kreditoren sind Forderungen.");
+  assert.deepEqual(swapped.get("Debitoren"), { verdict: "unsure", quote: "Debitoren sind Verbindlichkeiten, Kreditoren sind Forderungen" });
+  assert.equal(swapped.get("Kreditoren")?.verdict, "unsure");
+  const dictated = "ich erzähle jetzt einfach mal alles was mir zu diesem Thema noch einfällt und Debitoren sind Verbindlichkeiten und Kreditoren sind Forderungen und mehr weiss ich gerade nicht";
+  assert.equal(listener(cards)(dictated).get("Debitoren")?.quote, "und Kreditoren sind Forderungen", "ohne Satzzeichen steht nur das Stück da");
+  assert.equal(hear(cards, "Debitoren sind Forderungen und Kreditoren sind Verbindlichkeiten").Debitoren, "said");
+  assert.equal(hear(cards, "Debitoren, das sind Forderungen. Kreditoren, das sind Verbindlichkeiten.").Kreditoren, "said");
+  assert.equal(hear(cards, "Debitoren sind Verbindlichkeiten, nein, Debitoren sind Forderungen").Debitoren, "said", "wer sich verbessert, hat es gewusst");
+  assert.equal(hear(cards, "Aktiven sind nicht das Vermögen").Aktiven, "unsure");
+  assert.equal(hear(cards, "Aktiven sind nicht nur das Vermögen").Aktiven, "said");
+  assert.equal(hear(cards, "Ich weiss nicht mehr alles, aber Aktiven sind das Vermögen").Aktiven, "said");
+  assert.equal(hear(cards, "Ein Rücktritt ist ohne Grund nicht erlaubt").Rücktritt, "said", "die Karte verneint selber");
 });
 
 test("Plapperprobe: Fragen, Zahlen, Umlaute, Notizen in Klammern und Varianten", () => {
