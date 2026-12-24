@@ -238,17 +238,8 @@ npm run e2e                 # braucht laufenden Dev-Server
 
 ## 13. Offene und nicht abgeschlossene Punkte
 
-- **Quizlet-Ideen:** am 30.11. auf Tims Auftrag umgesetzt (blätterbare Karte, Zähler, Liste nach Stand, Aussprache, kurze Ermutigungen, Zuordnen). Ursprüngliche Liste:
-  - blätterbare Karte direkt auf der Set-Seite
-  - Zähler «Noch nicht» und «Kann ich» links und rechts im Kartenmodus
-  - Kartenliste nach Stand gruppiert
-  - Aussprache per Browser-Stimme
-  - sparsame kurze Ermutigungen
-  - Spielmodus «Zuordnen» auf Zeit
-
-  Vor dem Bau bei Tim nachfragen.
 - Kalendereintrag auf einem echten iPhone prüfen (auch aus der installierten App), Entscheid zu Push mit Zeitgeber ausserhalb von Sites, iPhone-Prüfung, ob die zuletzt gemergten Stände in Sites veröffentlicht sind (bei Tim erfragen).
-- README auf diesen Stand bringen, alte Branches aufräumen (Rechte nötig).
+- Alten Branch `sync/gitlab-main-20261126` löschen (Rechte bei Tim).
 
 Ältere Dokumente (Historie, teils überholt):
 - [Designregeln](DESIGN.md): fest, gültig.
