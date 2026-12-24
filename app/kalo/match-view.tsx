@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Card, Deck } from "../../lib/learning";
-import { PENALTY_MS, pickPairs, seconds, tileSize, tilesFor, type Tile } from "../../lib/match";
+import { PENALTY_MS, pickPairs, seconds, textSide, tilesFor, type Tile } from "../../lib/match";
 import LearnScreen, { LearnPanel } from "./learn-screen";
-import { finePointer, fitText, haptic, motionDuration } from "./motion";
+import { finePointer, haptic, longestWord, motionDuration } from "./motion";
 import { Mascot } from "./mascot";
 import { play } from "./sound";
 import { bestTime, saveBestTime } from "./match-best";
@@ -13,6 +13,12 @@ type Phase = "ready" | "count" | "play" | "done";
 /** «3, 2, 1» as short as at the start of a race: enough to look up, too short to wait. */
 const COUNT_MS = 380;
 const clock = () => Date.now();
+
+/** A word stays whole down to a readable size. A giant like «Gewährleistungsansprüche» breaks once at a syllable instead and stays large. */
+function tileType(text: string) {
+  const word = longestWord(text), giant = word > 18;
+  return { "data-giant": giant || undefined, style: { "--side": textSide(text), "--word": giant ? Math.ceil(word * .65) : word } as CSSProperties };
+}
 
 type Props = { deck: Deck; cards: Card[]; onBack: () => void };
 
@@ -132,7 +138,7 @@ export default function MatchView({ deck, cards, onBack }: Props) {
         return <button key={tile.key} className="match-tile" data-state={state}
           disabled={counting || state === "gone" || state === "hit"} aria-pressed={state === "selected"} onClick={() => tap(tile)}>
           {/* The words come with the clock. Until then the tiles only show where they will be. */}
-          <span {...fitText(tile.text)} data-size={tileSize(tile.text)}>{counting ? "" : tile.text}</span>
+          <span {...tileType(tile.text)}>{counting ? "" : tile.text}</span>
         </button>;
       })}
       {counting && <strong className="match-count" key={count} role="status">{count}</strong>}

@@ -239,6 +239,20 @@ await scenario("Zuordnen: Paare finden, Strafzeit, Bestzeit bleibt", phone, asyn
   await page.locator(".mode[data-mode=match]", { hasText: /\d\.\d s/ }).waitFor();
 });
 
+await scenario("Zuordnen mit langen Definitionen: vier grosse Paare, lesbare Schrift, kein Wort läuft aus der Kachel", phone, async page => {
+  const definitions = { "Mängelrüge": "Mitteilung an den Verkäufer, dass die Ware Mängel hat. Sie muss sofort nach der Prüfung der Ware erfolgen.", "Gewährleistungsansprüche": "Rechte des Käufers bei Mängeln: Wandelung, Minderung oder Ersatz der mangelhaften Ware durch einwandfreie.",
+    "Nachfrist": "Angemessene Frist, die der Käufer dem Verkäufer setzt, damit dieser die verspätete Lieferung noch erbringen kann.", "Lieferverzug": "Die Lieferung trifft nicht zum vereinbarten Termin ein, und der Käufer hat den Verkäufer deswegen gemahnt.",
+    "Annahmeverzug": "Der Käufer nimmt die richtig gelieferte Ware ohne Grund nicht an und trägt darum die Kosten für das Lagern." };
+  await save(page, "Kaufvertrag", Object.entries(definitions).map(([front, back]) => ({ front, back })));
+  await openDeck(page);
+  await page.locator(".mode", { hasText: "Zuordnen" }).click();
+  await startMatch(page);
+  const tiles = await page.locator(".match-tile").evaluateAll(all => all.map(tile => { const text = tile.firstElementChild;
+    return { text: text.textContent, size: parseFloat(getComputedStyle(text).fontSize), fits: text.scrollHeight <= text.clientHeight + 1 && text.scrollWidth <= text.clientWidth + 1 && text.offsetHeight <= tile.clientHeight }; }));
+  assert.equal(tiles.length, 8);
+  for (const tile of tiles) { assert.ok(tile.fits, "passt nicht: " + tile.text); assert.ok(tile.size >= (tile.text.length > 40 ? 14 : 16), tile.size + " px für " + tile.text); }
+});
+
 await scenario("Plapperprobe: frei erzählen, nur Fehlendes sehen, «Hatte ich», genau diese Karten üben", phone, async page => {
   await save(page, "Plappern", [{ front: "Aktiven", back: "Vermögen eines Unternehmens" }, { front: "Passiven", back: "Fremdkapital und Eigenkapital" },
     { front: "Liquidität", back: "Zahlungsfähigkeit" }, { front: "Abschreibung", back: "Wertverminderung" }]);

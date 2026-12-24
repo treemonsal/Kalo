@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Card } from "../lib/learning.ts";
-import { MATCH_PAIRS, pickPairs, seconds, tileSize, tilesFor } from "../lib/match.ts";
+import { LONG_PAIRS, MATCH_PAIRS, pickPairs, seconds, textSide, tilesFor } from "../lib/match.ts";
 import { guessLanguage } from "../lib/speech.ts";
 
 const card = (id: string, front: string, back: string): Card => ({ id, front, back, frontAliases: [], backAliases: [], starred: false });
@@ -24,11 +24,25 @@ test("Zuordnen lässt doppelte oder gleiche Texte weg, damit kein Paar zweideuti
   assert.ok(pairs.length >= 2 && pairs.length <= 3);
 });
 
-test("Zeit und Kachelgrösse sind lesbar", () => {
+test("Lange Definitionen gibt es nur in grossen Kacheln: höchstens vier Paare, sobald eine mitspielt", () => {
+  const long = (id: string) => card("lang" + id, "Begriff " + id, id + " Mitteilung an den Verkäufer, dass die Ware Mängel hat und nicht dem Vertrag entspricht.");
+  const short = (id: string) => card("kurz" + id, "Wort " + id, "Antwort " + id);
+  const ids = ["1", "2", "3", "4", "5", "6", "7"];
+  assert.equal(pickPairs(ids.map(long)).length, LONG_PAIRS);
+  const mixed = pickPairs([...ids.map(long), short("1"), short("2")]);
+  assert.equal(mixed.length, LONG_PAIRS);
+  assert.equal(mixed.filter(item => item.id.startsWith("kurz")).length, 2);
+  // Five short pairs play alone instead of shrinking for a sixth, long one.
+  const five = pickPairs([...ids.map(long), ...ids.slice(0, 5).map(short)]);
+  assert.equal(five.length, 5);
+  assert.ok(five.every(item => item.id.startsWith("kurz")));
+});
+
+test("Zeit und Kachelschrift sind lesbar", () => {
   assert.equal(seconds(23_456), "23.4 s");
-  assert.equal(tileSize("Soll"), "l");
-  assert.equal(tileSize("Erfolgsrechnung"), "m");
-  assert.equal(tileSize("Übersicht über Vermögen (Aktiven) und Kapital (Passiven) an einem Stichtag"), "s");
+  assert.equal(textSide("Soll"), 2);
+  assert.equal(textSide(" "), 1);
+  assert.ok(textSide("Übersicht über Vermögen (Aktiven) und Kapital (Passiven) an einem Stichtag") > textSide("Erfolgsrechnung"));
 });
 
 test("Zuordnen findet zwei mögliche Paare auch nach einem blockierenden ersten Paar", context => {

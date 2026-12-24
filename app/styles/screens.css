@@ -426,16 +426,14 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
   .match-grid[data-count="4"] { --cols: 2; --rows: 2; }
 }
 .match-tile {
-  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; min-height: 0; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius-surface);
+  container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-width: 0; min-height: 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-surface);
   background: var(--paper); color: var(--ink); text-align: center; font-weight: 600; line-height: 1.2; overflow: hidden; touch-action: none;
   transition: transform var(--t-quick) var(--ease-settle), border-color var(--t-quick) ease, background var(--t-quick) ease;
 }
-.match-tile > span { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; animation: fade-in var(--t-base) ease; }
-.match-tile > [data-fit] { --glyph: .58; font-size: max(.625rem, min(var(--step), calc(100cqi / (var(--word) * var(--glyph))))); line-height: 1.2; }
-.match-tile > [data-size="l"] { --step: 1.125rem; }
-.match-tile > [data-size="m"] { --step: 1rem; }
-.match-tile > [data-size="s"] { --step: .8125rem; font-weight: 550; }
-.match-tile > [data-size="xs"] { --step: .6875rem; font-weight: 500; }
+/* The type fills the tile: its side (mean of width and height) divided by the root of the text's length, never cutting a long word. */
+.match-tile > span { display: -webkit-box; -webkit-line-clamp: var(--lines, 6); -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: clamp(.6875rem, min((50cqw + 50cqh) * 1.02 / var(--side), 100cqw / (var(--word) * .58)), 1.125rem); animation: fade-in var(--t-base) ease; }
+.match-tile > [data-giant] { hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 12 5 8; -webkit-hyphenate-limit-after: 8; }
+.match-grid:is([data-count="8"], [data-count="6"], [data-count="4"]) { --lines: 9; }
 .match-tile[data-state="selected"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--raised); transform: scale(1.03); }
 .match-tile[data-state="hit"] { border-color: var(--known-ink); background: var(--known-bg); color: var(--known-ink); animation: tile-out calc(420ms * var(--motion-scale)) var(--ease-exit) calc(120ms * var(--motion-scale)) forwards; }
 .match-tile[data-state="gone"] { visibility: hidden; }
@@ -626,8 +624,9 @@ details:not(.more-menu) > summary { display: flex; align-items: center; min-heig
 .hold-button::before { content: ""; position: absolute; inset: 0; background: #ffffff2e; transform: scaleX(0); transform-origin: left; transition: transform var(--t-base) ease; }
 .hold-button[data-holding]::before { transform: none; transition: transform var(--hold) linear; }
 .hold-button span { position: relative; }
-/* Small phones: everything including the sound stays above the tab bar. */
+/* Small phones: four long answers fit, and in the focus everything including the sound stays above the tab bar. */
 @media (max-height: 740px) {
+  .answer { min-height: 48px; padding-block: var(--space-2); }
   .shell[data-view="focus"] .main { align-content: start; padding-top: 0; }
   .focus-kalo { margin: 16px 0 var(--space-2); }
   .focus-kalo .kalo-mascot { width: 112px; height: 112px; }
