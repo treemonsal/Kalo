@@ -232,3 +232,12 @@ Anlass: Idee aus Tims Werkstatt («bau danach die Plapperprobe»). Alle anderen 
 - **Datenschutz:** Der Text geht nie an den Server. Ein unterbrochener Text liegt als Entwurf auf dem Gerät und ist nach «Fertig» weg. Ein eigener Mikrofonknopf fehlt mit Absicht: Die Spracherkennung im Browser schickt den Ton an fremde Dienste.
 - **Set-Seite:** Mit sieben Modi steht die Hauptaktion überall in einer eigenen Zeile, die sechs anderen darunter zu zweit (Handy) oder zu dritt.
 - **Kalo** hat dafür eine neue Szene: Er redet.
+
+## Lange Texte lesbar, 24.12.2026
+
+Anlass: Durchgang mit echten Definitionen aus Wirtschaft und Recht. Beim Zuordnen standen sie in 11 bis 13 px und wurden abgeschnitten, obwohl die Kacheln halb leer waren.
+
+- **Zuordnen:** Die Schrift füllt die Kachel (Seite der Kachel geteilt durch die Wurzel der Textlänge, 11 bis 18 px). Hat ein Set weniger als vier Paare mit kurzen Texten, spielen genau vier Paare in grossen Kacheln. Lange Texte ergänzen nur bis vier, nie bis sechs.
+- **Riesenwörter** über 18 Buchstaben («Gewährleistungsansprüche») trennen in der Kachel einmal an der Silbe und bleiben gross. Alle kürzeren Wörter bleiben ganz.
+- **Trennen überall sonst:** Ein Wort trennt erst ab 12 Buchstaben und nie nach einem Stummel. «Kaufvertrag» rutscht ganz auf die nächste Zeile statt als «Kauf-vertrag».
+- **Kleine Handys** (bis 740 px hoch): Antworten sind etwas flacher, damit vier lange Antworten auf den Bildschirm passen.

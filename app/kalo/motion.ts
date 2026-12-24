@@ -71,13 +71,15 @@ export function textSize(text: string): "xl" | "l" | "m" | "s" {
   return "s";
 }
 
+/** Letters of the longest part that must stay on one line. */
+export const longestWord = (text: string) => Math.max(1, ...(text.match(/[^\s\-\u2013\u2014]+[-\u2013\u2014]?/g) ?? []).map(part => part.length));
+
 /**
  * Attributes of a text that is being learned: its size step and its longest word. The type then shrinks until that word
  * fits (.fit in styles/learning.css), because a word cut in two is harder to learn than a smaller one.
  */
 export function fitText(text: string) {
-  const word = Math.max(1, ...(text.match(/[^\s\-\u2013\u2014]+[-\u2013\u2014]?/g) ?? []).map(part => part.length));
-  return { "data-size": textSize(text), "data-fit": "", style: { "--word": word } as CSSProperties };
+  return { "data-size": textSize(text), "data-fit": "", style: { "--word": longestWord(text) } as CSSProperties };
 }
 
 /** True on devices with a precise pointer, where focusing a field does not pop up a keyboard. */
