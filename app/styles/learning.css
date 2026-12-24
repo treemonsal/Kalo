@@ -42,7 +42,7 @@
 /* The stack: the next card waits underneath and grows into place while the top card leaves. */
 .card-stage {
   --progress: 0; --known: 0; --again: 0;
-  position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; padding-bottom: 12px; isolation: isolate;
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; padding-bottom: 12px; isolation: isolate;
 }
 :is(.card-under, .flashcard, .card-faces, .card-face) { height: 100%; min-height: 0; }
 .card-under, .flashcard { grid-area: 1 / 1; }
@@ -100,7 +100,7 @@
 [data-fit][data-size="m"] { --step: 1.15rem; line-height: 1.4; letter-spacing: -.01em; }
 [data-fit][data-size="s"] { --step: .97rem; line-height: 1.5; letter-spacing: 0; }
 /* The line keeps its room when it is empty, so the first card sits exactly where all others do. */
-.card-hint { min-height: 1.5em; color: var(--faint); font-size: var(--fs-caption); font-weight: 600; line-height: 1.5; }
+.card-hint { min-height: 1.5em; font-size: var(--fs-caption); font-weight: 600; line-height: 1.5; }
 .swipe-stamp {
   position: absolute; z-index: 2; top: 50%; left: 50%; display: inline-flex; align-items: center; gap: var(--space-2);
   padding: .35em .7em; border: 2px solid currentColor; border-radius: var(--radius-pill); background: var(--raised);
@@ -138,7 +138,6 @@
 .answer-text { flex: 1; min-width: 0; }
 .answer-text[data-fit] { --step: var(--fs-body); --beside: 36px; line-height: 1.35; letter-spacing: 0; }
 .answer:disabled { opacity: 1; }
-.answer[data-result="faded"] { opacity: .5; }
 .answer[data-result="correct"] { animation: pop calc(380ms * var(--motion-scale)) var(--ease-spring); }
 .answer-mark { display: grid; flex: none; place-items: center; width: 20px; height: 20px; }
 @media (hover: hover) and (pointer: fine) { .answer:hover:not(:disabled) { border-color: var(--line-strong); background: var(--soft); } }
@@ -167,7 +166,6 @@ legend.setting-label { margin-bottom: var(--space-2); }
   .two, .answers { grid-template-columns: 1fr; }
   .row-open { grid-template-columns: minmax(0, 1fr); }
   .card-face { padding: var(--space-5) var(--space-5) var(--space-4); }
-  .due-list li { flex-wrap: wrap; }
 }
 
 /* iPhone keyboard: while typing, the dock steps aside so it never covers the field or its buttons. */
